@@ -1,0 +1,12 @@
+{
+  "effect-ui": {
+    "repository": "Effect-TS/ui",
+    "ref": "87a704b",
+    "commit": "87a704bef41b40de8fa7bced97cae5d69c4233a0",
+    "license": "MIT",
+    "copies": {
+      "EFFECT_UI.md": "LLMS.md"
+    },
+    "treeSha256": "230142b8a50d42337b9c05636f96ab18bfdeef0745f3a5726662e419cadbef41"
+  }
+}

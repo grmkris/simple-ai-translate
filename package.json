@@ -1,0 +1,90 @@
+{
+  "name": "simple-ai-translate",
+  "private": true,
+  "workspaces": {
+    "packages": [
+      "apps/*",
+      "packages/*"
+    ],
+    "catalog": {
+      "effect": "4.1.5",
+      "@effect/platform-node": "4.1.5",
+      "@effect/vitest": "4.1.5",
+      "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@87a704b",
+      "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@87a704b",
+      "@effect/ui-devtools": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-devtools@87a704b",
+      "zyzz": "0.0.46",
+      "vite": "8.3.8",
+      "vitest": "5.1.1",
+      "@types/bun": "1.4.5",
+      "@types/node": "26.6.6"
+    }
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "bun run --cwd apps/web dev",
+    "build": "bun run --cwd apps/web build",
+    "typecheck": "bun tools/typecheck.ts",
+    "typecheck:reference": "tsrs --noEmit -p tsconfig.json",
+    "lint": "bun tools/oxlint.ts -c oxlint.config.ts . --max-warnings 0",
+    "lint:workflows": "bun tools/actionlint.ts",
+    "lint:secrets": "bun tools/gitleaks.ts",
+    "lint:secrets:history": "bun tools/gitleaks.ts --history",
+    "format": "oxfmt -c oxfmt.config.ts --write",
+    "format:check": "oxfmt -c oxfmt.config.ts --check",
+    "test": "bun run test:unit",
+    "test:unit": "vitest run --exclude **/*.native.test.ts",
+    "unused:check": "knip --no-progress",
+    "unused:production": "knip --production --no-progress",
+    "duplicates:check": "jscpd --config .jscpd.json",
+    "graph:check": "bun tools/graph-check.ts",
+    "suppressions:check": "bun tools/suppressions-check.ts",
+    "canaries:check": "bun tools/checker-canaries.ts",
+    "bundle:check": "bun tools/bundle-check.ts",
+    "vendor:check": "bun tools/vendored.ts",
+    "agents:sync": "repoagents",
+    "agents:check": "repoagents check",
+    "check:files": "bun tools/check-files.ts",
+    "check:static": "bun tools/check-static.ts",
+    "check:static:unit": "bun tools/check-static.ts --with-unit",
+    "check": "bun run check:static:unit",
+    "setup:worktree": "bun tools/worktree-setup.ts",
+    "prune:worktrees": "bun tools/prune-worktrees.ts",
+    "deps:outdated": "bun tools/outdated.ts"
+  },
+  "devDependencies": {
+    "@effect/tsgo": "0.73.2",
+    "@effect/ui": "catalog:",
+    "@effect/ui-devtools": "catalog:",
+    "@effect/ui-kit": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@oxlint/plugins": "1.94.0",
+    "@types/bun": "catalog:",
+    "@types/node": "catalog:",
+    "effect": "catalog:",
+    "jscpd": "5.4.3",
+    "knip": "6.47.0",
+    "oxc-parser": "0.159.0",
+    "oxfmt": "0.79.0",
+    "oxlint": "1.94.0",
+    "oxlint-plugin-complexity": "4.1.0",
+    "repoagents": "1.1.1",
+    "tsrs": "7.1.0-beta.tsrs3",
+    "typescript": "7.0.2",
+    "vite": "catalog:",
+    "vitest": "catalog:",
+    "zyzz": "catalog:"
+  },
+  "overrides": {
+    "@effect/platform-browser": "4.1.5",
+    "@effect/platform-bun": "4.1.5",
+    "@effect/platform-node": "4.1.5",
+    "@effect/platform-node-shared": "4.1.5",
+    "@effect/vitest": "4.1.5",
+    "effect": "4.1.5"
+  },
+  "packageManager": "bun@1.4.4",
+  "trustedDependencies": [
+    "esbuild"
+  ]
+}

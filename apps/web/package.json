@@ -1,0 +1,25 @@
+{
+  "name": "@simple-ai-translate/web",
+  "private": true,
+  "type": "module",
+  "sideEffects": [
+    "./src/entry.ts",
+    "**/*.css"
+  ],
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@effect/ui": "catalog:",
+    "@effect/ui-devtools": "catalog:",
+    "@effect/ui-kit": "catalog:",
+    "@simple-ai-translate/protocol": "workspace:*",
+    "effect": "catalog:",
+    "zyzz": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "vite": "catalog:"
+  }
+}

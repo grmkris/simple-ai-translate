@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "effect-ui": {
+      "type": "http",
+      "url": "http://127.0.0.1:4774/mcp"
+    },
+    "cloudflare": {
+      "type": "http",
+      "url": "https://mcp.cloudflare.com/mcp"
+    }
+  }
+}

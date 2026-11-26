@@ -1,0 +1,6 @@
+{
+  "js/ts.experimental.useTsgo": true,
+  "js/ts.tsdk.path": "./node_modules/tsrs/tsdk",
+  "oxc.enable.oxlint": true,
+  "oxc.path.tsgolint": "${workspaceFolder}/node_modules/.bin/tsrs-lint"
+}

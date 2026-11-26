@@ -1,0 +1,10 @@
+{
+  "browserInitialGzip": {
+    "bytes": 95000,
+    "why": "Setup 0.1 baseline: Effect 4 + @effect/ui + @effect/ui-kit Button + zyzz styles"
+  },
+  "browserAllGzip": {
+    "bytes": 120000,
+    "why": "Setup 0.1 baseline: all client chunks + CSS gzipped"
+  }
+}

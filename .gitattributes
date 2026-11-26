@@ -1,0 +1,13 @@
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.woff2 binary
+*.mp4 binary
+*.webm binary
+bun.lock linguist-generated=true
+repos/** linguist-vendored=true
+tools/oxlint/anti-slop/** linguist-vendored=true

@@ -1,0 +1,36 @@
+import type { KnipConfig } from 'knip'
+
+export default {
+  workspaces: {
+    '.': {
+      entry: [
+        'tools/claude-post-edit-format.ts!',
+        'tools/oxlint/*.ts!',
+        'tools/lint-effect-boundaries.ts!',
+        'tools/lint-test-sleep-allowlist.ts!',
+        'tools/**/*.test.ts',
+        '*.config.ts',
+      ],
+      project: ['tools/**/*.ts', '*.ts'],
+      ignoreDependencies: [
+        '@effect/language-service',
+        '@effect/tsgo',
+        '@effect/ui',
+        '@effect/ui-devtools',
+        '@effect/ui-kit',
+      ],
+    },
+    'apps/web': {
+      entry: ['src/entry.server.ts!', 'src/GlobalStyles.ts!', 'test/**/*.test.ts'],
+      project: ['src/**/*.ts!', 'test/**/*.ts'],
+      ignoreExportsUsedInFile: true,
+    },
+    'packages/protocol': {
+      project: ['src/**/*.ts!', 'test/**/*.ts'],
+    },
+    'packages/server': {
+      project: ['src/**/*.ts!', 'test/**/*.ts'],
+    },
+  },
+  ignore: ['tools/oxlint/anti-slop/**'],
+} satisfies KnipConfig

@@ -1,0 +1,12 @@
+{
+  "name": "@simple-ai-translate/server",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@simple-ai-translate/protocol": "workspace:*",
+    "effect": "catalog:"
+  }
+}

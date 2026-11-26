@@ -1,0 +1,20 @@
+title = "simple-ai-translate gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Vendored upstream reference repositories"
+paths = ['''^repos/''', '''^EFFECT_UI\.md$''']
+
+[[allowlists]]
+description = "Non-secret test fixtures, docs, and skills"
+rules = ["generic-api-key"]
+paths = [
+  '''\.test\.[cm]?[jt]sx?$''',
+  '''(?:^|/)test/''',
+  '''(?:^|/)__fixtures__/''',
+  '''(?:^|/)fixtures/''',
+  '''^docs/''',
+  '''^\.agents/skills/''',
+]
