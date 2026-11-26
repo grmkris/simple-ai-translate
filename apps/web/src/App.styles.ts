@@ -1,140 +1,388 @@
 import { style } from './zyzz.config.ts'
 
-export const page = style({
-  maxInlineSize: '960px',
-  marginInline: 'auto',
-  paddingBlock: '48px',
-  paddingInline: '20px',
+export const shell = style({
   display: 'grid',
-  gap: 'page',
+  gridTemplateRows: 'auto 1fr auto',
+  blockSize: '100dvh',
+  backgroundColor: 'canvas',
 })
 
-export const header = style({
-  display: 'grid',
-  gap: 'tight',
-})
-
-export const title = style({
-  fontSize: 'title',
-  lineHeight: 1.1,
-  letterSpacing: '-0.02em',
-  fontWeight: 650,
-})
-
-export const subtitle = style({
-  color: 'inkMuted',
-  fontSize: 'body',
-})
-
-export const card = style({
+export const topBar = style({
+  borderBlockEndWidth: '1px',
+  borderBlockEndStyle: 'solid',
+  borderBlockEndColor: 'border',
   backgroundColor: 'surface',
-  borderWidth: '1px',
-  borderStyle: 'solid',
-  borderColor: 'border',
-  borderRadius: 'panel',
-  boxShadow: 'card',
-  padding: '24px',
-  display: 'grid',
-  gap: 'section',
+  paddingBlock: '10px',
+  paddingInline: '16px',
 })
 
-export const controls = style({
+export const topBarInner = style({
+  maxInlineSize: '860px',
+  marginInline: 'auto',
   display: 'flex',
   flexWrap: 'wrap',
-  alignItems: 'end',
-  gap: 'related',
-})
-
-export const fieldGroup = style({
-  display: 'grid',
-  gap: 'tight',
-})
-
-export const label = style({
-  fontSize: 'label',
-  fontWeight: 600,
-  color: 'inkMuted',
-})
-
-export const select = style({
-  minBlockSize: '42px',
-  paddingInline: '12px',
-  backgroundColor: 'surfaceMuted',
-  borderWidth: '1px',
-  borderStyle: 'solid',
-  borderColor: 'border',
-  borderRadius: 'field',
-})
-
-export const panes = style({
-  display: 'grid',
-  gap: 'grid',
-  gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-})
-
-export const textarea = style({
-  inlineSize: '100%',
-  minBlockSize: '160px',
-  padding: '14px',
-  backgroundColor: 'surfaceMuted',
-  borderWidth: '1px',
-  borderStyle: 'solid',
-  borderColor: 'border',
-  borderRadius: 'field',
-  resize: 'vertical',
-})
-
-export const output = style({
-  display: 'block',
-  minBlockSize: '160px',
-  padding: '14px',
-  backgroundColor: 'surfaceMuted',
-  borderWidth: '1px',
-  borderStyle: 'solid',
-  borderColor: 'border',
-  borderRadius: 'field',
-  whiteSpace: 'pre-wrap',
-})
-
-export const actions = style({
-  display: 'flex',
   alignItems: 'center',
   justifyContent: 'space-between',
   gap: 'related',
 })
 
-export const primaryButton = style({
-  minBlockSize: '42px',
-  paddingInline: '20px',
-  backgroundColor: 'accent',
-  color: 'onAccent',
-  borderWidth: '0',
-  borderRadius: 'pill',
-  fontWeight: 600,
-  cursor: 'pointer',
-  transitionProperty: 'opacity, transform',
-  transitionDuration: 'fast',
-  transitionTimingFunction: 'standard',
-  '&:disabled': {
-    opacity: 0.6,
-    cursor: 'not-allowed',
-  },
+export const brandRow = style({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 'snug',
 })
 
-export const secondaryButton = style({
-  minBlockSize: '42px',
-  paddingInline: '14px',
+export const brandTitle = style({
+  fontSize: 'brand',
+  fontWeight: 700,
+  letterSpacing: '-0.015em',
+})
+
+export const controlsRow = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: 'snug',
+})
+
+export const langGroup = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 'hairline',
+})
+
+export const select = style({
+  minBlockSize: '40px',
+  paddingInline: '10px',
+  fontSize: 'control',
+  fontWeight: 500,
   backgroundColor: 'surfaceMuted',
-  color: 'ink',
   borderWidth: '1px',
   borderStyle: 'solid',
   borderColor: 'border',
-  borderRadius: 'field',
-  fontWeight: 600,
+  borderRadius: 'inner',
   cursor: 'pointer',
 })
 
-export const meta = style({
+export const ghostButton = style({
+  minBlockSize: '40px',
+  minInlineSize: '40px',
+  paddingInline: '12px',
+  fontSize: 'control',
+  fontWeight: 600,
+  color: 'ink',
+  backgroundColor: 'surfaceMuted',
+  borderWidth: '1px',
+  borderStyle: 'solid',
+  borderColor: 'border',
+  borderRadius: 'inner',
+  cursor: 'pointer',
+  transitionProperty: 'background-color, transform',
+  transitionDuration: 'press',
+  transitionTimingFunction: 'standard',
+  '&:hover': { backgroundColor: 'surfaceHover' },
+  '&:active': { transform: 'scale(0.96)' },
+})
+
+export const switchField = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 'snug',
+  fontSize: 'control',
+  fontWeight: 500,
+  color: 'ink',
+})
+
+export const threadScroll = style({
+  overflowY: 'auto',
+  paddingBlock: '24px',
+  paddingInline: '16px',
+})
+
+export const threadInner = style({
+  maxInlineSize: '780px',
+  marginInline: 'auto',
+  display: 'grid',
+  gap: 'grid',
+})
+
+export const emptyState = style({
+  paddingBlockStart: '48px',
+  display: 'grid',
+  gap: 'section',
+  justifyItems: 'start',
+})
+
+export const emptyHeading = style({
+  fontSize: 'heading',
+  fontWeight: 650,
+  letterSpacing: '-0.02em',
+  lineHeight: 1.2,
+})
+
+export const emptyBody = style({
+  color: 'inkMuted',
+  maxInlineSize: '54ch',
+})
+
+export const starterGrid = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: 'snug',
+})
+
+export const starterChip = style({
+  minBlockSize: '44px',
+  paddingInline: '14px',
+  paddingBlock: '10px',
+  fontSize: 'control',
+  fontWeight: 500,
+  backgroundColor: 'surface',
+  borderWidth: '1px',
+  borderStyle: 'solid',
+  borderColor: 'border',
+  borderRadius: 'chip',
+  boxShadow: 'card',
+  cursor: 'pointer',
+  textAlign: 'start',
+  transitionProperty: 'background-color, transform',
+  transitionDuration: 'press',
+  transitionTimingFunction: 'standard',
+  '&:hover': { backgroundColor: 'surfaceMuted' },
+  '&:active': { transform: 'scale(0.96)' },
+})
+
+export const userRow = style({
+  display: 'flex',
+  justifyContent: 'flex-end',
+})
+
+export const userBubble = style({
+  maxInlineSize: '82%',
+  paddingBlock: '12px',
+  paddingInline: '16px',
+  backgroundColor: 'accent',
+  color: 'onAccent',
+  borderRadius: 'card',
+  display: 'grid',
+  gap: 'snug',
+})
+
+export const assistantRow = style({
+  display: 'flex',
+  justifyContent: 'flex-start',
+})
+
+export const assistantCard = style({
+  inlineSize: '100%',
+  maxInlineSize: '92%',
+  paddingBlock: '16px',
+  paddingInline: '18px',
+  backgroundColor: 'surface',
+  borderRadius: 'card',
+  boxShadow: 'card',
+  display: 'grid',
+  gap: 'related',
+})
+
+export const translationPrimary = style({
+  fontSize: 'translation',
+  fontWeight: 500,
+  lineHeight: 1.45,
+  whiteSpace: 'pre-wrap',
+  overflowWrap: 'anywhere',
+})
+
+export const translationNote = style({
+  paddingBlockStart: '10px',
+  borderBlockStartWidth: '1px',
+  borderBlockStartStyle: 'solid',
+  borderBlockStartColor: 'border',
+  fontSize: 'control',
+  color: 'inkMuted',
+  whiteSpace: 'pre-wrap',
+})
+
+export const messageFooter = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 'snug',
+})
+
+export const messageActions = style({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 'snug',
+})
+
+export const smallAction = style({
+  minBlockSize: '38px',
+  paddingInline: '12px',
+  fontSize: 'small',
+  fontWeight: 600,
+  backgroundColor: 'surfaceMuted',
+  color: 'ink',
+  borderWidth: '0',
+  borderRadius: 'pill',
+  cursor: 'pointer',
+  transitionProperty: 'background-color, transform',
+  transitionDuration: 'press',
+  transitionTimingFunction: 'standard',
+  '&:hover': { backgroundColor: 'surfaceHover' },
+  '&:active': { transform: 'scale(0.96)' },
+})
+
+export const speakingBadge = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  paddingBlock: '4px',
+  paddingInline: '10px',
+  borderRadius: 'pill',
+  fontSize: 'small',
+  fontWeight: 600,
+  backgroundColor: 'liveBg',
+  color: 'live',
+})
+
+export const metaText = style({
   fontSize: 'small',
   color: 'inkMuted',
+  fontVariantNumeric: 'tabular-nums',
+})
+
+export const errorBanner = style({
+  paddingBlock: '10px',
+  paddingInline: '14px',
+  borderRadius: 'inner',
+  backgroundColor: 'dangerBg',
+  color: 'danger',
+  fontSize: 'control',
+  fontWeight: 500,
+})
+
+export const thumbGrid = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: 'snug',
+})
+
+export const thumbWrap = style({
+  position: 'relative',
+  inlineSize: '72px',
+  blockSize: '72px',
+  borderRadius: 'inner',
+  overflow: 'hidden',
+  outlineWidth: '1px',
+  outlineStyle: 'solid',
+  outlineColor: 'imageOutline',
+  outlineOffset: '-1px',
+})
+
+export const thumbImage = style({
+  display: 'block',
+  inlineSize: '100%',
+  blockSize: '100%',
+  objectFit: 'cover',
+})
+
+export const thumbRemove = style({
+  position: 'absolute',
+  insetBlockStart: '4px',
+  insetInlineEnd: '4px',
+  inlineSize: '24px',
+  blockSize: '24px',
+  borderRadius: 'pill',
+  borderWidth: '0',
+  backgroundColor: 'ink',
+  color: 'surface',
+  fontSize: 'small',
+  fontWeight: 700,
+  cursor: 'pointer',
+})
+
+export const composerDock = style({
+  paddingBlock: '12px',
+  paddingInline: '16px',
+  backgroundColor: 'canvas',
+})
+
+export const composerBox = style({
+  maxInlineSize: '780px',
+  marginInline: 'auto',
+  padding: '8px',
+  borderRadius: 'composer',
+  backgroundColor: 'surface',
+  boxShadow: 'composer',
+  borderWidth: '1px',
+  borderStyle: 'solid',
+  borderColor: 'border',
+  display: 'grid',
+  gap: 'snug',
+})
+
+export const composerInputRow = style({
+  display: 'grid',
+  gridTemplateColumns: 'auto 1fr auto',
+  alignItems: 'end',
+  gap: 'snug',
+})
+
+export const attachLabel = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  minBlockSize: '44px',
+  paddingInline: '14px',
+  borderRadius: 'inner',
+  backgroundColor: 'surfaceMuted',
+  fontSize: 'control',
+  fontWeight: 600,
+  cursor: 'pointer',
+  transitionProperty: 'background-color, transform',
+  transitionDuration: 'press',
+  transitionTimingFunction: 'standard',
+  '&:hover': { backgroundColor: 'surfaceHover' },
+  '&:active': { transform: 'scale(0.96)' },
+})
+
+export const hiddenInput = style({
+  position: 'absolute',
+  inlineSize: '1px',
+  blockSize: '1px',
+  overflow: 'hidden',
+  clipPath: 'inset(50%)',
+})
+
+export const composerTextarea = style({
+  inlineSize: '100%',
+  minBlockSize: '44px',
+  maxBlockSize: '160px',
+  paddingBlock: '10px',
+  paddingInline: '12px',
+  borderWidth: '0',
+  borderRadius: 'inner',
+  backgroundColor: 'transparent !custom',
+  resize: 'none',
+  fontSize: 'body',
+  lineHeight: 1.4,
+})
+
+export const sendButton = style({
+  minBlockSize: '44px',
+  paddingInline: '18px',
+  borderWidth: '0',
+  borderRadius: 'inner',
+  backgroundColor: 'accent',
+  color: 'onAccent',
+  fontSize: 'control',
+  fontWeight: 600,
+  cursor: 'pointer',
+  transitionProperty: 'background-color, opacity, transform',
+  transitionDuration: 'press',
+  transitionTimingFunction: 'standard',
+  '&:hover': { backgroundColor: 'accentHover' },
+  '&:active': { transform: 'scale(0.96)' },
+  '&:disabled': { opacity: 0.45, cursor: 'not-allowed' },
 })

@@ -61,6 +61,7 @@
           "effect/http-api",
           "effect/rpc",
           "effect/crypto",
+          "effect/encoding",
           "effect/ai"
         ],
         "allowedExperimentalApis": ["@effect/ui", "@effect/ui-kit", "@effect/ui-devtools"],

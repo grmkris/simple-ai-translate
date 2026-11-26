@@ -1,10 +1,10 @@
 {
   "browserInitialGzip": {
-    "bytes": 95000,
-    "why": "Setup 0.1 baseline: Effect 4 + @effect/ui + @effect/ui-kit Button + zyzz styles"
+    "bytes": 130000,
+    "why": "Task 0.2 baseline (115.7 KB gzip): Effect 4 + Effect UI + @ui-sdk/web (switch, segmented-control) + zyzz; kokoro-js isolated in lazy Web Worker"
   },
   "browserAllGzip": {
-    "bytes": 120000,
-    "why": "Setup 0.1 baseline: all client chunks + CSS gzipped"
+    "bytes": 150000,
+    "why": "Task 0.2 baseline: all main client chunks + CSS gzipped"
   }
 }

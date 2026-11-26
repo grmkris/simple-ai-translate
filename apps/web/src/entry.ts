@@ -2,6 +2,8 @@ import { DevTools } from '@effect/ui-devtools'
 import { BrowserHost, HtmlHydrate } from '@effect/ui/html'
 import { Effect, Layer, Option, Schema } from 'effect'
 import { App } from './App.ts'
+import { ChatTransport } from './chat/ChatClient.ts'
+import { SpeechSynthesizer } from './tts/TtsService.ts'
 
 const HydratedState = Schema.StructWithRest(
   Schema.Struct({
@@ -23,10 +25,12 @@ const devToolsLayer = import.meta.env.DEV
   ? DevTools.layer({ position: 'BottomRight', webMcp: { dispatch: true } })
   : Layer.empty
 
+const Services = Layer.mergeAll(ChatTransport.layerLive, SpeechSynthesizer.layerBrowser, devToolsLayer)
+
 const Main = (
   Option.isSome(hydratedState)
     ? HtmlHydrate.hydrate(App, {}, root, hydratedState.value)
     : BrowserHost.mount(App, {}, root)
-).pipe(Layer.provide(devToolsLayer))
+).pipe(Layer.provide(Services))
 
 Layer.launch(Main).pipe(Effect.runFork)

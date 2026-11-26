@@ -1,24 +1,35 @@
 import { HtmlLocator, HtmlPlay } from '@effect/ui/html/testing'
-import { TestHost } from '@effect/ui/testing'
-import { describe, it } from '@effect/vitest'
-import { Effect } from 'effect'
-import { TestClock } from 'effect/testing'
+import { Locator, TestHost } from '@effect/ui/testing'
+import { assert, describe, it } from '@effect/vitest'
+import { Effect, Layer } from 'effect'
 import { App } from '../src/App.ts'
-
-const sourceInput = HtmlLocator.label('Source text')
-const translateButton = HtmlLocator.role('button', { name: 'Translate' })
-const output = HtmlLocator.role('status')
+import { ChatTransport } from '../src/chat/ChatClient.ts'
+import { SpeechSynthesizer, type SpeakRequest } from '../src/tts/TtsService.ts'
 
 describe('App play', () => {
-  it.effect('runs the real TranslateText command with TestClock and renders the result', () =>
+  it.effect('streams a translation through ChatTransport and speaks it via SpeechSynthesizer', () =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(App, {})
-      yield* play.type(sourceInput, 'Hello from Effect UI')
-      yield* play.click(translateButton)
-      yield* TestClock.adjust('149 millis')
-      yield* play.expect(output).toHaveText('Translation appears here.')
-      yield* TestClock.adjust('1 millis')
-      yield* play.expect(output).toHaveText('[Slovenian] Hello from Effect UI')
-    }).pipe(Effect.provide(TestHost.layer())),
+      const spoken: Array<SpeakRequest> = []
+      const testLayer = Layer.mergeAll(
+        TestHost.layer(),
+        ChatTransport.layerTest([
+          { _tag: 'Delta', text: 'Two espressos, please.' },
+          { _tag: 'Delta', text: '\n---\nDirect English phrasing.' },
+          { _tag: 'Done', model: 'qwen3.8-flash', speakText: 'Two espressos, please.', speakLanguage: 'en' },
+        ]),
+        SpeechSynthesizer.layerTest(spoken),
+      )
+
+      yield* Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(App, {})
+        yield* play.type(HtmlLocator.label('Message to translate'), 'Dva espressa, prosim')
+        yield* play.click(HtmlLocator.role('button', { name: 'Send' }))
+        yield* play.expect(Locator.text('Two espressos, please.')).toExist()
+        yield* play.expect(Locator.text('Direct English phrasing.')).toExist()
+        yield* play.click(HtmlLocator.role('button', { name: 'Speak' }))
+        yield* play.expect(Locator.text('Kokoro WebGPU')).toExist()
+        assert.deepStrictEqual(spoken, [{ text: 'Two espressos, please.', language: 'en' }])
+      }).pipe(Effect.provide(testLayer))
+    }),
   )
 })

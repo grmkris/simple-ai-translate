@@ -1,30 +1,61 @@
 import { HtmlLocator, HtmlScene } from '@effect/ui/html/testing'
+import { Locator } from '@effect/ui/testing'
 import { describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { App, AppMessage, TranslateText } from '../src/App.ts'
-
-const translateButton = HtmlLocator.role('button', { name: 'Translate' })
-const translatingButton = HtmlLocator.role('button', { name: 'Translating...' })
-const output = HtmlLocator.role('status')
+import { App, SpeakTranslation } from '../src/App.ts'
 
 describe('App scene', () => {
-  it.effect('shows running button label while TranslateText is in flight and renders output on completion', () =>
+  it.effect('renders primary translation, cultural note, and Speak control for completed replies', () =>
     Effect.gen(function* () {
       const scene = yield* HtmlScene.make(App, {})
       scene
         .given({
-          sourceText: 'Good evening',
-          translatedText: '',
-          sourceLanguage: 'en',
-          targetLanguage: 'sl',
+          nativeLanguage: 'en',
+          targetLanguage: 'es',
+          mode: 'instant',
+          autoSpeak: false,
+          draft: '',
+          pendingImages: [],
+          messages: [
+            {
+              id: 'u-1',
+              role: 'user',
+              text: 'Where is the train?',
+              images: [],
+              status: 'done',
+              model: '',
+              speakText: '',
+              speakLanguage: 'en',
+            },
+            {
+              id: 'a-1',
+              role: 'assistant',
+              text: '¿Dónde está el tren?\n---\nWorks for both metro and regional trains.',
+              images: [],
+              status: 'done',
+              model: 'qwen3.8-flash',
+              speakText: '¿Dónde está el tren?',
+              speakLanguage: 'es',
+            },
+          ],
+          activeStream: null,
+          speakingMessageId: null,
+          lastEngine: null,
+          copiedMessageId: null,
+          errorBanner: null,
+          sequence: 1,
         })
-        .click(translateButton)
-        .expectExact(TranslateText)
-        .expect(translatingButton)
+        .expect(Locator.text('¿Dónde está el tren?'))
         .toExist()
-        .resolve(TranslateText, AppMessage.CompletedTranslate({ translatedText: '[Slovenian] Good evening' }))
-        .expect(output)
-        .toHaveText('[Slovenian] Good evening')
+        .expect(Locator.text('Works for both metro and regional trains.'))
+        .toExist()
+        .click(HtmlLocator.role('button', { name: 'Speak' }))
+        .expectExact(SpeakTranslation)
+        .expect(HtmlLocator.role('button', { name: 'Stop audio' }))
+        .toExist()
+        .resolve(SpeakTranslation, 'kokoro-webgpu')
+        .expect(Locator.text('Kokoro WebGPU'))
+        .toExist()
     }),
   )
 })

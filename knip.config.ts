@@ -21,7 +21,7 @@ export default {
       ],
     },
     'apps/web': {
-      entry: ['src/entry.server.ts!', 'src/GlobalStyles.ts!', 'test/**/*.test.ts'],
+      entry: ['src/entry.server.ts!', 'src/GlobalStyles.ts!', 'src/tts/kokoro.worker.ts!', 'test/**/*.test.ts'],
       project: ['src/**/*.ts!', 'test/**/*.ts'],
       ignoreExportsUsedInFile: true,
     },
@@ -29,6 +29,7 @@ export default {
       project: ['src/**/*.ts!', 'test/**/*.ts'],
     },
     'packages/server': {
+      entry: ['test/**/*.test.ts'],
       project: ['src/**/*.ts!', 'test/**/*.ts'],
     },
   },

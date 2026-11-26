@@ -15,7 +15,10 @@
     "@effect/ui-devtools": "catalog:",
     "@effect/ui-kit": "catalog:",
     "@simple-ai-translate/protocol": "workspace:*",
+    "@ui-sdk/core": "catalog:",
+    "@ui-sdk/web": "catalog:",
     "effect": "catalog:",
+    "kokoro-js": "catalog:",
     "zyzz": "catalog:"
   },
   "devDependencies": {

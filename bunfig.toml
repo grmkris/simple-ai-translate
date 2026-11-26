@@ -3,7 +3,7 @@ logLevel = "warn"
 [install]
 exact = true
 minimumReleaseAge = 259200
-minimumReleaseAgeExcludes = ["effect", "@effect/*", "@cloudflare/*", "zyzz"]
+minimumReleaseAgeExcludes = ["effect", "@effect/*", "@cloudflare/*", "zyzz", "@ui-sdk/core", "@ui-sdk/web"]
 
 [test]
 preload = ["./tools/bun-test-guard.ts"]
