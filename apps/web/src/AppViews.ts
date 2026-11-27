@@ -3,7 +3,6 @@ import type { Html } from '@effect/ui/html'
 import { LANGUAGE_LABELS, parseMultiTranslations } from '@simple-ai-translate/protocol'
 import type { ImageAttachment, LanguageCode, TranslationParts, TranslationSource } from '@simple-ai-translate/protocol'
 import type { ShowCardTarget } from './AppModel.ts'
-import type { LocalAiStatus } from './chat/ChatClient.ts'
 import {
   checkIcon,
   chevronRightIcon,
@@ -14,7 +13,6 @@ import {
   speakerIcon,
   stopIcon,
 } from './Icons.ts'
-import type { TtsEngineKind } from './tts/TtsService.ts'
 import { renderDrawerSheet, ui } from './ui.ts'
 
 export interface ThreadMessageView {
@@ -32,11 +30,11 @@ export interface ThreadMessageView {
 
 export interface HeaderHandlers<Msg> {
   readonly onOpenSettings: Msg
-  readonly onEnableLocalAi: Msg
   readonly onClear: Msg
 }
 
 export interface MessageHandlers<Msg> {
+  readonly targetLanguage: LanguageCode
   readonly speakingMessageId: string | null
   readonly copiedKey: string | null
   readonly onSpeak: (messageId: string, text: string, language: LanguageCode) => Msg
@@ -59,76 +57,41 @@ const REFINE_ACTIONS = [
   { label: 'Explain words', prompt: 'Explain the key words in the previous translation.' },
 ] as const
 
-const ttsEngineLabel = (engine: TtsEngineKind): string => {
-  if (engine === 'kokoro-webgpu') return 'Kokoro WebGPU'
-  if (engine === 'kokoro-wasm') return 'Kokoro WASM'
-  if (engine === 'piper-wasm') return 'Piper Local'
-  return 'OS Speech'
-}
-
-const renderAiBadge = <Msg>(h: Html.H<Msg>, status: LocalAiStatus, onEnable: Msg) => {
-  if (status === 'ready') return h.span.class(ui.statusPillLive).children('On-device AI')
-  if (status === 'downloadable') {
-    return Button(h, { onPress: onEnable })
-      .class(ui.statusPillButton)
-      .attr('aria-label', 'Enable local AI')
-      .children('Local AI')
-  }
-  if (status === 'downloading') return h.span.class(ui.statusPillLive).children('Downloading…')
-  return false
-}
-
 export const renderHeader = <Msg>(
   h: Html.H<Msg>,
   props: {
     readonly loadedCount: number
     readonly hasActiveOptions: boolean
-    readonly localStatus: LocalAiStatus
-    readonly lastEngine: TtsEngineKind | null
     readonly hasMessages: boolean
     readonly handlers: HeaderHandlers<Msg>
   },
-) =>
-  h.header.class('pt-3 pb-1.5 px-3.5 bg-canvas').children(
+) => {
+  const badgeClass = props.hasActiveOptions
+    ? 'absolute top-1.5 end-1.5 size-1.5 rounded-full bg-cobalt'
+    : props.loadedCount > 0
+      ? 'absolute top-1.5 end-1.5 size-1.5 rounded-full bg-live'
+      : null
+
+  return h.header.class('w-full min-w-0 pt-3 pb-1.5 px-3.5 bg-canvas').children(
     h.div.class('w-full max-w-[680px] mx-auto flex items-center justify-between gap-2 min-w-0').children(
       Button(h, { onPress: props.handlers.onOpenSettings })
         .class(ui.touchControl, ui.modelsTrigger)
         .attr('aria-label', 'Settings and offline models')
-        .children(
-          h.span.class(props.loadedCount > 0 ? ui.dotReady : ui.dotMuted).attr('aria-hidden', 'true'),
-          slidersIcon(h),
-          props.loadedCount > 0 ? `Settings · ${String(props.loadedCount)}` : 'Settings',
-          props.hasActiveOptions &&
-            h.span.class('inline-block size-1.5 rounded-full bg-cobalt shrink-0').attr('aria-hidden', 'true'),
-        ),
-      h.div
-        .class('flex flex-nowrap items-center gap-1.5 shrink-0')
-        .children(
-          renderAiBadge(h, props.localStatus, props.handlers.onEnableLocalAi),
-          props.lastEngine !== null && h.span.class(ui.statusPillMuted).children(ttsEngineLabel(props.lastEngine)),
-          props.hasMessages &&
-            Button(h, { onPress: props.handlers.onClear }).class(ui.touchControl, ui.ghostButton).children('Clear'),
-        ),
+        .attr('title', 'Settings (⌘,)')
+        .children(slidersIcon(h), badgeClass !== null && h.span.class(badgeClass).attr('aria-hidden', 'true')),
+      props.hasMessages &&
+        Button(h, { onPress: props.handlers.onClear }).class(ui.touchControl, ui.ghostButton).children('Clear'),
     ),
   )
+}
 
 const renderEmptyState = <Msg>(
   h: Html.H<Msg>,
   props: {
-    readonly nativeLanguage: LanguageCode
-    readonly targetLanguage: LanguageCode
-    readonly extraTargetLanguages: ReadonlyArray<LanguageCode>
     readonly onPickStarter: (prompt: string) => Msg
   },
-) => {
-  const targets = [props.targetLanguage, ...props.extraTargetLanguages].map((code) => LANGUAGE_LABELS[code]).join(', ')
-  return h.section.class('mt-auto pt-4 pb-2 grid gap-4 justify-items-start w-full min-w-0').children(
-    h.h1
-      .class('text-[clamp(26px,22px+1.2vw,34px)] font-bold tracking-[-0.03em] leading-[1.12]')
-      .children(`${LANGUAGE_LABELS[props.nativeLanguage]} to ${targets}`),
-    h.p
-      .class('text-ink-muted max-w-[42ch] text-[16px] leading-[1.45]')
-      .children('Hold the mic to speak, type a phrase, or snap a menu or sign.'),
+) =>
+  h.section.class('mt-auto pt-4 pb-2 grid gap-3 justify-items-start w-full min-w-0').children(
     h.div.class('grid w-full bg-surface rounded-card shadow-card overflow-clip').children(
       ...STARTER_PROMPTS.map((prompt) =>
         Button(h, { onPress: props.onPickStarter(prompt) })
@@ -140,19 +103,12 @@ const renderEmptyState = <Msg>(
       ),
     ),
   )
-}
-
-const sourceBadgeText = (message: ThreadMessageView): string => {
-  if (message.status === 'streaming') return 'Translating…'
-  return message.source === 'local' ? 'On-device' : 'Cloud'
-}
 
 const renderUserTurn = <Msg>(h: Html.H<Msg>, message: ThreadMessageView) =>
   h.div
     .class('grid gap-1.5 px-1 min-w-0')
     .key(message.id)
     .children(
-      h.span.class(ui.sourceMeta).children(LANGUAGE_LABELS[message.speakLanguage]),
       message.images.length > 0 &&
         h.div
           .class(ui.thumbGrid)
@@ -165,8 +121,49 @@ const renderUserTurn = <Msg>(h: Html.H<Msg>, message: ThreadMessageView) =>
             ),
           ),
       message.text.length > 0 &&
-        h.p.class('text-[16px] text-ink whitespace-pre-wrap wrap-anywhere').children(message.text),
+        h.p.class('text-[16px] text-ink-muted whitespace-pre-wrap wrap-anywhere').children(message.text),
     )
+
+const renderSectionActions = <Msg>(
+  h: Html.H<Msg>,
+  props: {
+    readonly sectionKey: string
+    readonly primary: string
+    readonly pronunciation: string
+    readonly speakLanguage: LanguageCode
+    readonly options: MessageHandlers<Msg>
+  },
+) => {
+  const { sectionKey, primary, pronunciation, speakLanguage, options } = props
+  if (primary.length === 0) return false
+  const isSpeaking = options.speakingMessageId === sectionKey
+  const isCopied = options.copiedKey === sectionKey
+  return h.div.class('flex flex-wrap items-center justify-between gap-2 pt-0.5').children(
+    h.div.class(ui.actionGroup).children(
+      Button(h, {
+        onPress: isSpeaking ? options.onStopSpeak : options.onSpeak(sectionKey, primary, speakLanguage),
+      })
+        .class(ui.speakAction)
+        .attr('aria-label', isSpeaking ? 'Stop audio' : `Speak ${LANGUAGE_LABELS[speakLanguage]}`)
+        .children(
+          morphIcons(h, { active: isSpeaking, inactiveIcon: speakerIcon(h), activeIcon: stopIcon(h) }),
+          isSpeaking ? 'Stop' : 'Speak',
+        ),
+      Button(h, {
+        onPress: options.onShowCard({ messageId: sectionKey, text: primary, pronunciation, language: speakLanguage }),
+      })
+        .class(ui.secondaryAction)
+        .attr('aria-label', `Show ${LANGUAGE_LABELS[speakLanguage]} big`)
+        .children(expandIcon(h), 'Show'),
+      Button(h, { onPress: options.onCopy(sectionKey, primary) })
+        .class(ui.secondaryAction)
+        .children(
+          morphIcons(h, { active: isCopied, inactiveIcon: copyIcon(h), activeIcon: checkIcon(h) }),
+          isCopied ? 'Copied' : 'Copy',
+        ),
+    ),
+  )
+}
 
 const renderTranslationSection = <Msg>(
   h: Html.H<Msg>,
@@ -174,7 +171,8 @@ const renderTranslationSection = <Msg>(
     readonly message: ThreadMessageView
     readonly section: TranslationParts
     readonly sectionKey: string
-    readonly showOrigin: boolean
+    readonly showLanguageLabel: boolean
+    readonly showStreamingTag: boolean
     readonly options: MessageHandlers<Msg>
   },
 ) => {
@@ -182,21 +180,20 @@ const renderTranslationSection = <Msg>(
   const primary = section.primary
   const pronunciation = section.pronunciation
   const speakLanguage = section.speakLanguage
-  const isSpeaking = options.speakingMessageId === sectionKey
-  const isCopied = options.copiedKey === sectionKey
   const bodyText = primary.length > 0 ? primary : 'Translating…'
+  const hasMeta = props.showLanguageLabel || props.showStreamingTag
 
   return h.div
     .class('w-full min-w-0 p-[18px] bg-surface rounded-card shadow-card grid gap-3')
     .key(sectionKey)
     .children(
-      h.div
-        .class('flex flex-wrap items-center justify-between gap-2')
-        .children(
-          h.span.class(ui.sourceMeta).children(LANGUAGE_LABELS[speakLanguage]),
-          props.showOrigin &&
-            h.span.class('text-[13px] text-ink-muted tabular-nums').children(sourceBadgeText(message)),
-        ),
+      hasMeta &&
+        h.div
+          .class('flex flex-wrap items-center justify-between gap-2')
+          .children(
+            props.showLanguageLabel && h.span.class(ui.sourceMeta).children(LANGUAGE_LABELS[speakLanguage]),
+            props.showStreamingTag && h.span.class('text-[13px] text-ink-muted tabular-nums').children('Translating…'),
+          ),
       message.status === 'error'
         ? h.p
             .class('py-2.5 px-3.5 rounded-inner bg-danger-bg text-danger text-[14px] font-medium')
@@ -213,39 +210,7 @@ const renderTranslationSection = <Msg>(
         h.p
           .class('pt-2.5 border-t border-border text-[14px] text-ink-muted whitespace-pre-wrap leading-normal')
           .children(section.note),
-      h.div.class('flex flex-wrap items-center justify-between gap-2 pt-0.5').children(
-        h.div.class(ui.actionGroup).children(
-          primary.length > 0 &&
-            Button(h, {
-              onPress: isSpeaking ? options.onStopSpeak : options.onSpeak(sectionKey, primary, speakLanguage),
-            })
-              .class(ui.speakAction)
-              .attr('aria-label', isSpeaking ? 'Stop audio' : `Speak ${LANGUAGE_LABELS[speakLanguage]}`)
-              .children(
-                morphIcons(h, { active: isSpeaking, inactiveIcon: speakerIcon(h), activeIcon: stopIcon(h) }),
-                isSpeaking ? 'Stop' : 'Speak',
-              ),
-          primary.length > 0 &&
-            Button(h, {
-              onPress: options.onShowCard({
-                messageId: sectionKey,
-                text: primary,
-                pronunciation,
-                language: speakLanguage,
-              }),
-            })
-              .class(ui.secondaryAction)
-              .attr('aria-label', `Show ${LANGUAGE_LABELS[speakLanguage]} big`)
-              .children(expandIcon(h), 'Show'),
-          primary.length > 0 &&
-            Button(h, { onPress: options.onCopy(sectionKey, primary) })
-              .class(ui.secondaryAction)
-              .children(
-                morphIcons(h, { active: isCopied, inactiveIcon: copyIcon(h), activeIcon: checkIcon(h) }),
-                isCopied ? 'Copied' : 'Copy',
-              ),
-        ),
-      ),
+      renderSectionActions(h, { sectionKey, primary, pronunciation, speakLanguage, options }),
     )
 }
 
@@ -269,7 +234,8 @@ const renderMessage = <Msg>(
               ? { ...section, pronunciation: message.pronunciation }
               : section,
           sectionKey: sections.length === 1 ? message.id : `${message.id}-${section.speakLanguage}-${String(index)}`,
-          showOrigin: index === 0,
+          showLanguageLabel: sections.length > 1 || section.speakLanguage !== options.targetLanguage,
+          showStreamingTag: index === 0 && message.status === 'streaming',
           options,
         }),
       ),
@@ -292,9 +258,7 @@ export const renderThread = <Msg>(
   h: Html.H<Msg>,
   props: {
     readonly errorBanner: string | null
-    readonly nativeLanguage: LanguageCode
     readonly targetLanguage: LanguageCode
-    readonly extraTargetLanguages: ReadonlyArray<LanguageCode>
     readonly messages: ReadonlyArray<ThreadMessageView>
     readonly speakingMessageId: string | null
     readonly copiedKey: string | null
@@ -307,35 +271,31 @@ export const renderThread = <Msg>(
   },
 ) => {
   const lastMessageId = props.messages.at(-1)?.id
-  return h.main.class('overflow-y-auto overflow-x-clip overscroll-y-contain pt-3 pb-7 px-3.5 scroll-fade').children(
-    h.div.class('w-full min-h-full max-w-[680px] mx-auto flex flex-col gap-6 min-w-0').children(
-      props.errorBanner !== null &&
-        h.div
-          .class('py-2.5 px-3.5 rounded-inner bg-danger-bg text-danger text-[14px] font-medium')
-          .attr('role', 'alert')
-          .children(props.errorBanner),
-      ...(props.messages.length === 0
-        ? [
-            renderEmptyState(h, {
-              nativeLanguage: props.nativeLanguage,
-              targetLanguage: props.targetLanguage,
-              extraTargetLanguages: props.extraTargetLanguages,
-              onPickStarter: props.onPickStarter,
-            }),
-          ]
-        : props.messages.map((message) =>
-            renderMessage(h, message, message.id === lastMessageId, {
-              speakingMessageId: props.speakingMessageId,
-              copiedKey: props.copiedKey,
-              onSpeak: props.onSpeak,
-              onStopSpeak: props.onStopSpeak,
-              onCopy: props.onCopy,
-              onShowCard: props.onShowCard,
-              onRefine: props.onRefine,
-            }),
-          )),
-    ),
-  )
+  return h.main
+    .class('w-full min-w-0 min-h-0 overflow-y-auto overflow-x-clip overscroll-y-contain pt-3 pb-7 px-3.5 scroll-fade')
+    .children(
+      h.div.class('w-full min-h-full max-w-[680px] mx-auto flex flex-col gap-5 min-w-0').children(
+        props.errorBanner !== null &&
+          h.div
+            .class('py-2.5 px-3.5 rounded-inner bg-danger-bg text-danger text-[14px] font-medium')
+            .attr('role', 'alert')
+            .children(props.errorBanner),
+        ...(props.messages.length === 0
+          ? [renderEmptyState(h, { onPickStarter: props.onPickStarter })]
+          : props.messages.map((message) =>
+              renderMessage(h, message, message.id === lastMessageId, {
+                targetLanguage: props.targetLanguage,
+                speakingMessageId: props.speakingMessageId,
+                copiedKey: props.copiedKey,
+                onSpeak: props.onSpeak,
+                onStopSpeak: props.onStopSpeak,
+                onCopy: props.onCopy,
+                onShowCard: props.onShowCard,
+                onRefine: props.onRefine,
+              }),
+            )),
+      ),
+    )
 }
 
 export const renderShowCardModal = <Msg>(

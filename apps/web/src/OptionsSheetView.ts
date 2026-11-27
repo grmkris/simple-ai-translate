@@ -65,8 +65,8 @@ const renderEngineSection = <Msg>(h: Html.H<Msg>, mode: ChatMode, onModeChange: 
       h.div
         .class(ui.modelInfo)
         .children(
-          h.span.class(ui.modelName).children('Routing mode'),
-          h.span.class(ui.modelMeta).children('Use on-device AI first or force Cloud deep'),
+          h.span.class(ui.modelName).children('Translation'),
+          h.span.class(ui.modelMeta).children('Prefer local speed or cloud depth'),
         ),
       RadioGroup(h, {
         props: { value: mode, items: MODE_ITEMS },
@@ -202,7 +202,6 @@ export const renderSettingsSheet = <Msg>(
     key: 'settings-drawer',
     open: props.tab !== null,
     title: 'Settings',
-    subtitle: 'Translation preferences, voice gestures, and offline models.',
     closeLabel: 'Done',
     onClose: props.handlers.onClose,
     body: () =>

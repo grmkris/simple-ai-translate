@@ -88,7 +88,10 @@
     block-size: 100%;
     inline-size: 100%;
     margin: 0;
-    overflow-x: clip;
+  }
+
+  #root {
+    overflow: clip;
   }
 
   :root {
@@ -194,6 +197,7 @@
   background: transparent;
   overflow: visible;
   color: inherit;
+  pointer-events: none;
 }
 
 .drawer-portal::backdrop {
@@ -203,6 +207,7 @@
 .drawer-backdrop {
   position: fixed;
   inset: 0;
+  pointer-events: auto;
   background-color: var(--color-backdrop);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);

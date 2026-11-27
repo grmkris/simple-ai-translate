@@ -10,10 +10,12 @@ import {
   DownloadVoicePack,
   DownloadWhisperPack,
   EnableLocalAi,
+  LoadHistory,
   LoadModelInventory,
   PrimeLocalAi,
   ReleaseHoldVoice,
   RemoveVoicePack,
+  SaveHistory,
   SpeakTranslation,
   StartHoldVoice,
   StopSpeaking,
@@ -23,22 +25,25 @@ import { AppMessage } from '../src/AppModel.ts'
 
 describe('App story', () => {
   it.effect(
-    'checks local AI, voice, and offline model inventory on boot, adds multi-language target, and auto-speaks',
+    'loads saved history, checks local AI and inventory on boot, adds multi-language target, saves, and auto-speaks',
     () =>
       Effect.gen(function* () {
         const story = yield* Story.make(App, {})
         story
-          .expectExact(CheckLocalAi, CheckVoiceSupport, LoadModelInventory)
+          .expectExact(CheckLocalAi, CheckVoiceSupport, LoadModelInventory, LoadHistory)
           .resolve(CheckLocalAi, 'ready')
           .resolve(CheckVoiceSupport, true)
           .resolve(LoadModelInventory, { cachedVoices: ['en'], whisperCached: false })
+          .resolve(LoadHistory, null)
           .expectExact(PrimeLocalAi)
           .resolve(PrimeLocalAi, Component.noop)
           .send(AppMessage.AddedExtraLanguage({ language: 'ja' }))
-          .expectExact(PrimeLocalAi)
+          .expectExact(SaveHistory, PrimeLocalAi)
+          .resolve(SaveHistory, Component.noop)
           .resolve(PrimeLocalAi, Component.noop)
           .send(AppMessage.ToggledAutoSpeak({ enabled: true }))
-          .expectExact(WarmupKokoro)
+          .expectExact(SaveHistory, WarmupKokoro)
+          .resolve(SaveHistory, Component.noop)
           .resolve(WarmupKokoro, Component.noop)
           .send(AppMessage.UpdatedDraft({ value: 'Two coffees, please' }))
           .send(AppMessage.SubmittedMessage())
@@ -53,7 +58,8 @@ describe('App story', () => {
               speakLanguage: 'es',
             }),
           )
-          .expectExact(SpeakTranslation)
+          .expectExact(SaveHistory, SpeakTranslation)
+          .resolve(SaveHistory, Component.noop)
           .resolve(SpeakTranslation, 'piper-wasm')
         assert.strictEqual(story.model.localAiStatus, 'ready')
         assert.deepStrictEqual(story.model.extraTargetLanguages, ['ja'])
@@ -68,11 +74,20 @@ describe('App story', () => {
     Effect.gen(function* () {
       const story = yield* Story.make(App, {})
       story
-        .expectExact(CheckLocalAi, CheckVoiceSupport, LoadModelInventory)
+        .expectExact(CheckLocalAi, CheckVoiceSupport, LoadModelInventory, LoadHistory)
         .resolve(CheckLocalAi, 'downloadable')
         .resolve(CheckVoiceSupport, true)
         .resolve(LoadModelInventory, { cachedVoices: [], whisperCached: false })
-        .send(AppMessage.ChangedTargetLanguage({ language: 'sl' }))
+        .resolve(LoadHistory, {
+          nativeLanguage: 'en',
+          targetLanguage: 'sl',
+          extraTargetLanguages: [],
+          mode: 'instant',
+          autoSpeak: false,
+          voiceAutoSend: true,
+          messages: [],
+          sequence: 0,
+        })
         .send(AppMessage.ClickedDownloadVoice({ language: 'sl' }))
         .expectExact(DownloadVoicePack)
         .resolve(DownloadVoicePack, 'sl')
@@ -103,8 +118,10 @@ describe('App story', () => {
         .expectExact(RemoveVoicePack)
         .resolve(RemoveVoicePack, 'sl')
         .send(AppMessage.ToggledAutoSpeak({ enabled: false }))
-        .expectExact(StopSpeaking)
+        .expectExact(SaveHistory, StopSpeaking)
+        .resolve(SaveHistory, Component.noop)
         .resolve(StopSpeaking, Component.noop)
+      assert.strictEqual(story.model.targetLanguage, 'sl')
       assert.strictEqual(story.model.voicePhase, 'idle')
       assert.strictEqual(story.model.liveTranscript, '')
       assert.strictEqual(story.model.whisperCached, true)
@@ -128,6 +145,8 @@ describe('App story', () => {
 
       story
         .send(AppMessage.ClickedStopStream())
+        .expectExact(SaveHistory)
+        .resolve(SaveHistory, Component.noop)
         .send(AppMessage.PressedHoldVoice({ x: 200, y: 700, pointerType: 'mouse', at: 2000 }))
         .expectExact(StartHoldVoice)
         .resolve(StartHoldVoice, Component.noop)

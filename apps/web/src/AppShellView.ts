@@ -56,7 +56,6 @@ const languagePickerHandlers = {
 
 const headerHandlers = {
   onOpenSettings: AppMessage.OpenedSettingsSheet({ tab: 'general' }),
-  onEnableLocalAi: AppMessage.ClickedEnableLocalAi(),
   onClear: AppMessage.ClickedClearChat(),
 } as const
 
@@ -73,23 +72,21 @@ export const renderAppShell = (h: Html.H<typeof AppMessage.Type>, model: AppMode
         provider.indentBackground(h.div.class('drawer-indent-bg')),
         provider
           .indent(
-            h.div.class('drawer-indent grid grid-rows-[auto_minmax(0,1fr)_auto] w-full h-dvh bg-canvas overflow-clip'),
+            h.div.class(
+              'drawer-indent grid grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] w-full h-dvh bg-canvas overflow-clip',
+            ),
           )
           .children(
             h.div.class('sr-only').attr('role', 'status').attr('aria-live', 'polite').children(model.announcement),
             renderHeader(h, {
               loadedCount,
               hasActiveOptions,
-              localStatus: model.localAiStatus,
-              lastEngine: model.lastEngine,
               hasMessages: model.messages.length > 0,
               handlers: headerHandlers,
             }),
             renderThread(h, {
               errorBanner: model.errorBanner,
-              nativeLanguage: model.nativeLanguage,
               targetLanguage: model.targetLanguage,
-              extraTargetLanguages: model.extraTargetLanguages,
               messages: model.messages,
               speakingMessageId: model.speakingMessageId,
               copiedKey: model.copiedKey,

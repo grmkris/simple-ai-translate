@@ -1,11 +1,6 @@
 import { Command, Component } from '@effect/ui'
 import { Html } from '@effect/ui/html'
-import {
-  LANGUAGES,
-  LANGUAGE_LABELS,
-  MAX_EXTRA_TARGET_LANGUAGES,
-  MAX_IMAGES_PER_MESSAGE,
-} from '@simple-ai-translate/protocol'
+import { LANGUAGES, LANGUAGE_LABELS, MAX_IMAGES_PER_MESSAGE } from '@simple-ai-translate/protocol'
 import type { LanguageCode } from '@simple-ai-translate/protocol'
 import { Effect, Match, Schema } from 'effect'
 import {
@@ -19,11 +14,13 @@ import {
   DownloadVoicePack,
   DownloadWhisperPack,
   EnableLocalAi,
+  LoadHistory,
   LoadModelInventory,
   PrimeLocalAi,
   ReleaseHoldVoice,
   RemoveVoicePack,
   RemoveWhisperPack,
+  SaveHistory,
   SpeakTranslation,
   StartHoldVoice,
   StopSpeaking,
@@ -34,12 +31,18 @@ import {
   AppModel,
   INITIAL_APP_MODEL,
   activeLanguagesOf,
+  addExtraTargetLanguage,
   appendDraftText,
+  applyPersistedSession,
   applyPickedLanguage,
   completeVoiceModel,
   idleVoicePatch,
+  recordingVoicePatch,
   selectAttachableFiles,
   startSubmit,
+  swapLanguagePair,
+  toPersistedSession,
+  transcribingVoicePatch,
   updateMessage,
 } from './AppModel.ts'
 import { renderAppShell } from './AppShellView.ts'
@@ -78,6 +81,13 @@ const primeIfReady = (
   extraTargetLanguages: ReadonlyArray<LanguageCode>,
 ) => PrimeLocalAi.make({ nativeLanguage, targetLanguage, extraTargetLanguages: [...extraTargetLanguages] })
 
+const saveHistoryCommand = (model: AppModel) => SaveHistory.make({ session: toPersistedSession(model) })
+
+const saveAndPrimeCommands = (model: AppModel) =>
+  model.localAiStatus === 'ready'
+    ? [saveHistoryCommand(model), primeIfReady(model.nativeLanguage, model.targetLanguage, model.extraTargetLanguages)]
+    : [saveHistoryCommand(model)]
+
 const startVoiceCommand = (language: LanguageCode) => {
   const nativeInfo = LANGUAGES[language]
   return StartHoldVoice.make({
@@ -91,27 +101,6 @@ const startVoiceCommand = (language: LanguageCode) => {
     }),
   )
 }
-
-const recordingVoicePatch = (
-  model: Pick<AppModel, 'voiceAutoSend'>,
-  extra: Pick<AppModel, 'voiceHandsFree' | 'voicePointerType' | 'voicePressOrigin'> & {
-    readonly voicePressAt?: number
-    readonly announcement?: string
-  },
-) => ({
-  voicePhase: 'recording' as const,
-  voiceReleaseMode: defaultVoiceReleaseMode(model.voiceAutoSend),
-  liveTranscript: '',
-  errorBanner: null,
-  ...extra,
-})
-
-const transcribingVoicePatch = (voiceReleaseMode: AppModel['voiceReleaseMode']) => ({
-  voicePhase: 'transcribing' as const,
-  voiceHandsFree: false,
-  voicePressOrigin: null,
-  voiceReleaseMode,
-})
 
 const releaseVoiceCommand = () =>
   ReleaseHoldVoice.make({}).pipe(
@@ -132,6 +121,7 @@ export const App = Html.component({
         CheckLocalAi.make({}).pipe(Command.map((status) => AppMessage.CompletedCheckLocalAi({ status }))),
         CheckVoiceSupport.make({}).pipe(Command.map((supported) => AppMessage.CompletedCheckVoice({ supported }))),
         LoadModelInventory.make({}).pipe(Command.map((inv) => AppMessage.CompletedLoadModelInventory(inv))),
+        LoadHistory.make({}).pipe(Command.map((session) => AppMessage.CompletedLoadHistory({ session }))),
       ),
     update: {
       CompletedCheckLocalAi: ($, { status }) => {
@@ -156,17 +146,23 @@ export const App = Html.component({
       CompletedCheckVoice: ($, { supported }) => $.evolve({ voiceSupported: supported }),
       CompletedLoadModelInventory: ($, { cachedVoices, whisperCached }) =>
         $.evolve({ cachedVoices: [...cachedVoices], whisperCached }),
-      OpenedSettingsSheet: ($, { tab }) => $.evolve({ settingsTab: tab, languagePickerSlot: null, errorBanner: null }),
+      CompletedLoadHistory: ($, { session }) => {
+        const next = applyPersistedSession($.model, session)
+        const updated = $.set(next)
+        return session !== null && next.localAiStatus === 'ready'
+          ? updated.run(primeIfReady(next.nativeLanguage, next.targetLanguage, next.extraTargetLanguages))
+          : updated
+      },
+      OpenedSettingsSheet: ($, { tab }) =>
+        $.evolve({ settingsTab: tab, languagePickerSlot: null, showCard: null, errorBanner: null }),
       ClosedSettingsSheet: ($) => $.evolve({ settingsTab: null }),
-      OpenedLanguagePicker: ($, { slot }) => $.evolve({ languagePickerSlot: slot, languageQuery: '' }),
+      OpenedLanguagePicker: ($, { slot }) =>
+        $.evolve({ languagePickerSlot: slot, languageQuery: '', settingsTab: null, showCard: null }),
       UpdatedLanguageQuery: ($, { query }) => $.evolve({ languageQuery: query }),
       ClosedLanguagePicker: ($) => $.evolve({ languagePickerSlot: null, languageQuery: '' }),
       PickedLanguage: ($, { language }) => {
         const { next, changed } = applyPickedLanguage($.model, language)
-        const updated = $.set(next)
-        return changed && next.localAiStatus === 'ready'
-          ? updated.run(primeIfReady(next.nativeLanguage, next.targetLanguage, next.extraTargetLanguages))
-          : updated
+        return changed ? $.set(next).run(...saveAndPrimeCommands(next)) : $.set(next)
       },
       ClickedDownloadVoice: ($, { language }) =>
         $.evolve({ busyModelId: `voice:${language}`, errorBanner: null }).run(
@@ -250,71 +246,58 @@ export const App = Html.component({
         }),
       FailedModelAction: ($, { reason }) => $.evolve({ busyModelId: null, errorBanner: reason }),
       ChangedNativeLanguage: ($, { language }) => {
-        const extras = $.model.extraTargetLanguages.filter((code) => code !== language)
-        const next = $.evolve({ nativeLanguage: language, extraTargetLanguages: extras })
-        return $.model.localAiStatus === 'ready'
-          ? next.run(primeIfReady(language, $.model.targetLanguage, extras))
-          : next
+        const next = {
+          ...$.model,
+          nativeLanguage: language,
+          extraTargetLanguages: $.model.extraTargetLanguages.filter((code) => code !== language),
+        }
+        return $.set(next).run(...saveAndPrimeCommands(next))
       },
       ChangedTargetLanguage: ($, { language }) => {
-        const extras = $.model.extraTargetLanguages.filter((code) => code !== language)
-        const next = $.evolve({ targetLanguage: language, extraTargetLanguages: extras })
-        return $.model.localAiStatus === 'ready'
-          ? next.run(primeIfReady($.model.nativeLanguage, language, extras))
-          : next
+        const next = {
+          ...$.model,
+          targetLanguage: language,
+          extraTargetLanguages: $.model.extraTargetLanguages.filter((code) => code !== language),
+        }
+        return $.set(next).run(...saveAndPrimeCommands(next))
       },
       AddedExtraLanguage: ($, { language }) => {
-        if (
-          language === $.model.targetLanguage ||
-          language === $.model.nativeLanguage ||
-          $.model.extraTargetLanguages.includes(language) ||
-          $.model.extraTargetLanguages.length >= MAX_EXTRA_TARGET_LANGUAGES
-        ) {
-          return $.model
-        }
-        const extras = [...$.model.extraTargetLanguages, language]
-        const next = $.evolve({
-          extraTargetLanguages: extras,
-          announcement: `Added ${LANGUAGE_LABELS[language]} to multi-language translation`,
-        })
-        return $.model.localAiStatus === 'ready'
-          ? next.run(primeIfReady($.model.nativeLanguage, $.model.targetLanguage, extras))
-          : next
+        const next = addExtraTargetLanguage($.model, language)
+        return next === null ? $.model : $.set(next).run(...saveAndPrimeCommands(next))
       },
       RemovedExtraLanguage: ($, { language }) => {
-        const extras = $.model.extraTargetLanguages.filter((code) => code !== language)
-        const next = $.evolve({ extraTargetLanguages: extras })
-        return $.model.localAiStatus === 'ready'
-          ? next.run(primeIfReady($.model.nativeLanguage, $.model.targetLanguage, extras))
-          : next
+        const next = {
+          ...$.model,
+          extraTargetLanguages: $.model.extraTargetLanguages.filter((code) => code !== language),
+        }
+        return $.set(next).run(...saveAndPrimeCommands(next))
       },
       ClickedSwapLanguages: ($) => {
-        const nextNative = $.model.targetLanguage
-        const nextTarget = $.model.nativeLanguage
-        const extras = $.model.extraTargetLanguages.filter((code) => code !== nextNative && code !== nextTarget)
-        const next = $.evolve({
-          nativeLanguage: nextNative,
-          targetLanguage: nextTarget,
-          extraTargetLanguages: extras,
-          swapFlipped: !$.model.swapFlipped,
-        })
-        return $.model.localAiStatus === 'ready' ? next.run(primeIfReady(nextNative, nextTarget, extras)) : next
+        const next = swapLanguagePair($.model)
+        return $.set(next).run(...saveAndPrimeCommands(next))
       },
-      ChangedMode: ($, { mode }) => $.evolve({ mode }),
+      ChangedMode: ($, { mode }) => {
+        const next = { ...$.model, mode }
+        return $.set(next).run(saveHistoryCommand(next))
+      },
       ToggledAutoSpeak: ($, { enabled }) => {
-        const next = $.evolve({
+        const next = {
+          ...$.model,
           autoSpeak: enabled,
           announcement: enabled ? 'Auto-speak enabled' : 'Auto-speak disabled',
           errorBanner: null,
-        })
-        return enabled ? next.run(WarmupKokoro.make({})) : next.run(StopSpeaking.make({}))
+        }
+        return $.set(next).run(saveHistoryCommand(next), enabled ? WarmupKokoro.make({}) : StopSpeaking.make({}))
       },
-      ToggledVoiceAutoSend: ($, { enabled }) =>
-        $.evolve({
+      ToggledVoiceAutoSend: ($, { enabled }) => {
+        const next = {
+          ...$.model,
           voiceAutoSend: enabled,
           voiceReleaseMode: defaultVoiceReleaseMode(enabled),
           announcement: enabled ? 'Voice auto-send enabled' : 'Voice puts transcript in box',
-        }),
+        }
+        return $.set(next).run(saveHistoryCommand(next))
+      },
       UpdatedDraft: ($, { value }) => $.evolve({ draft: value }),
       SelectedStarterPrompt: ($, { prompt }) => {
         const submitted = startSubmit($.model, prompt)
@@ -417,26 +400,32 @@ export const App = Html.component({
       ClickedStopStream: ($) => {
         const stream = $.model.activeStream
         if (stream === null) return $.model
-        return $.evolve({
+        const next = {
+          ...$.model,
           activeStream: null,
           messages: updateMessage($.model.messages, stream.assistantId, (msg) => ({ ...msg, status: 'done' })),
-        })
+        }
+        return $.set(next).run(saveHistoryCommand(next))
       },
-      ClickedClearChat: ($) =>
-        $.evolve({
+      ClickedClearChat: ($) => {
+        const next = {
+          ...$.model,
           messages: [],
           activeStream: null,
           pendingImages: [],
           speakingMessageId: null,
           showCard: null,
           errorBanner: null,
-        }).run(StopSpeaking.make({})),
+        }
+        return $.set(next).run(StopSpeaking.make({}), saveHistoryCommand(next))
+      },
       ReceivedStreamDelta: ($, { assistantId, text }) =>
         $.evolve({
           messages: updateMessage($.model.messages, assistantId, (msg) => ({ ...msg, text: `${msg.text}${text}` })),
         }),
       CompletedStream: ($, { assistantId, model, source, speakText, pronunciation, speakLanguage }) => {
-        const updated = $.evolve({
+        const next: AppModel = {
+          ...$.model,
           activeStream: null,
           announcement: `Translation ready in ${LANGUAGE_LABELS[speakLanguage]}`,
           messages: updateMessage($.model.messages, assistantId, (msg) => ({
@@ -448,13 +437,14 @@ export const App = Html.component({
             pronunciation,
             speakLanguage,
           })),
-        })
+        }
+        const saved = $.set(next).run(saveHistoryCommand(next))
         if ($.model.autoSpeak && speakText.length > 0) {
-          return updated
+          return saved
             .evolve({ speakingMessageId: assistantId })
             .run(speakCommand(assistantId, speakText, speakLanguage))
         }
-        return updated
+        return saved
       },
       FailedStream: ($, { assistantId, message }) =>
         $.evolve({
@@ -490,7 +480,7 @@ export const App = Html.component({
           ClearCopyDelay.make({}).pipe(Command.map(() => AppMessage.ClearedCopyIndicator())),
         ),
       ClearedCopyIndicator: ($) => $.evolve({ copiedKey: null }),
-      OpenedShowCard: ($, { target }) => $.evolve({ showCard: target }),
+      OpenedShowCard: ($, { target }) => $.evolve({ showCard: target, settingsTab: null, languagePickerSlot: null }),
       ClosedShowCard: ($) => $.evolve({ showCard: null }),
     },
     subscriptions: appSubscriptions,

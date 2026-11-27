@@ -1,7 +1,9 @@
 import { Command, Component } from '@effect/ui'
 import { LanguageCode, localVoicePackOf } from '@simple-ai-translate/protocol'
 import { Effect, Layer, Schema } from 'effect'
+import { PersistedSession } from './AppModel.ts'
 import { ChatTransport, LocalAiStatus } from './chat/ChatClient.ts'
+import { HistoryStore } from './storage/HistoryStore.ts'
 import { SpeechSynthesizer, TtsEngineKind, TtsFailure } from './tts/TtsService.ts'
 import { SpeechInput, SpeechInputFailure, VoiceTranscription } from './voice/SpeechInput.ts'
 
@@ -268,12 +270,39 @@ export class ClearCopyDelay extends Command.Service<ClearCopyDelay>()('ClearCopy
   )
 }
 
+export class LoadHistory extends Command.Service<LoadHistory>()('LoadHistory', {
+  args: {},
+  success: Schema.NullOr(PersistedSession),
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const store = yield* HistoryStore
+      return () => store.load()
+    }),
+  )
+}
+
+export class SaveHistory extends Command.Service<SaveHistory>()('SaveHistory', {
+  args: { session: PersistedSession },
+  success: Component.Noop,
+  mode: 'switch',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const store = yield* HistoryStore
+      return ({ session }) => store.save(session).pipe(Effect.as(Component.noop))
+    }),
+  )
+}
+
 export const AppCommandsLayer = Layer.mergeAll(
   CheckLocalAi.layer,
   EnableLocalAi.layer,
   PrimeLocalAi.layer,
   CheckVoiceSupport.layer,
   LoadModelInventory.layer,
+  LoadHistory.layer,
+  SaveHistory.layer,
   DownloadVoicePack.layer,
   RemoveVoicePack.layer,
   DownloadWhisperPack.layer,

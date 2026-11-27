@@ -55,6 +55,18 @@ export const ThreadMessage = Schema.Struct({
 })
 export type ThreadMessage = typeof ThreadMessage.Type
 
+export const PersistedSession = Schema.Struct({
+  nativeLanguage: LanguageCode,
+  targetLanguage: LanguageCode,
+  extraTargetLanguages: Schema.Array(LanguageCode),
+  mode: ChatMode,
+  autoSpeak: Schema.Boolean,
+  voiceAutoSend: Schema.Boolean,
+  messages: Schema.Array(ThreadMessage),
+  sequence: Schema.Int,
+})
+export type PersistedSession = typeof PersistedSession.Type
+
 const ActiveStream = Schema.Struct({
   streamId: Schema.String,
   assistantId: Schema.String,
@@ -105,6 +117,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   CompletedEnableLocalAi: { status: LocalAiStatus },
   CompletedCheckVoice: { supported: Schema.Boolean },
   CompletedLoadModelInventory: { cachedVoices: Schema.Array(LanguageCode), whisperCached: Schema.Boolean },
+  CompletedLoadHistory: { session: Schema.NullOr(PersistedSession) },
   OpenedSettingsSheet: { tab: SettingsTab },
   ClosedSettingsSheet: {},
   OpenedLanguagePicker: { slot: LanguagePickerSlot },
@@ -303,6 +316,30 @@ export const idleVoicePatch = (model: Pick<AppModel, 'voiceAutoSend'>) => {
   }
 }
 
+export const recordingVoicePatch = (
+  model: Pick<AppModel, 'voiceAutoSend'>,
+  extra: Pick<AppModel, 'voiceHandsFree' | 'voicePointerType' | 'voicePressOrigin'> & {
+    readonly voicePressAt?: number
+    readonly announcement?: string
+  },
+) => {
+  const voiceReleaseMode: VoiceReleaseMode = model.voiceAutoSend ? 'send' : 'edit'
+  return {
+    voicePhase: 'recording' as const,
+    voiceReleaseMode,
+    liveTranscript: '',
+    errorBanner: null,
+    ...extra,
+  }
+}
+
+export const transcribingVoicePatch = (voiceReleaseMode: VoiceReleaseMode) => ({
+  voicePhase: 'transcribing' as const,
+  voiceHandsFree: false,
+  voicePressOrigin: null,
+  voiceReleaseMode,
+})
+
 export const completeVoiceModel = (model: AppModel, transcript: string, engine: VoiceEngineKind): AppModel => {
   const clean = transcript.trim()
   const resetMode: VoiceReleaseMode = model.voiceAutoSend ? 'send' : 'edit'
@@ -334,6 +371,64 @@ export const completeVoiceModel = (model: AppModel, transcript: string, engine: 
     }
   }
   return { ...baseModel, announcement: 'Voice transcribed into message box' }
+}
+
+const MAX_PERSISTED_MESSAGES = 80
+
+export const toPersistedSession = (model: AppModel): PersistedSession => ({
+  nativeLanguage: model.nativeLanguage,
+  targetLanguage: model.targetLanguage,
+  extraTargetLanguages: [...model.extraTargetLanguages],
+  mode: model.mode,
+  autoSpeak: model.autoSpeak,
+  voiceAutoSend: model.voiceAutoSend,
+  messages: model.messages.filter((entry) => entry.status === 'done').slice(-MAX_PERSISTED_MESSAGES),
+  sequence: model.sequence,
+})
+
+export const applyPersistedSession = (model: AppModel, session: PersistedSession | null): AppModel => {
+  if (session === null) return model
+  const restoreMessages = model.messages.length === 0 && model.activeStream === null
+  const messages = restoreMessages ? [...session.messages] : model.messages
+  const sequence = Math.max(model.sequence, session.sequence, messages.length)
+  return {
+    ...model,
+    nativeLanguage: session.nativeLanguage,
+    targetLanguage: session.targetLanguage,
+    extraTargetLanguages: [...session.extraTargetLanguages],
+    mode: session.mode,
+    autoSpeak: session.autoSpeak,
+    voiceAutoSend: session.voiceAutoSend,
+    voiceReleaseMode: session.voiceAutoSend ? 'send' : 'edit',
+    messages,
+    sequence,
+  }
+}
+
+export const swapLanguagePair = (model: AppModel): AppModel => ({
+  ...model,
+  nativeLanguage: model.targetLanguage,
+  targetLanguage: model.nativeLanguage,
+  extraTargetLanguages: model.extraTargetLanguages.filter(
+    (code) => code !== model.targetLanguage && code !== model.nativeLanguage,
+  ),
+  swapFlipped: !model.swapFlipped,
+})
+
+export const addExtraTargetLanguage = (model: AppModel, language: LanguageCode): AppModel | null => {
+  if (
+    language === model.targetLanguage ||
+    language === model.nativeLanguage ||
+    model.extraTargetLanguages.includes(language) ||
+    model.extraTargetLanguages.length >= MAX_EXTRA_TARGET_LANGUAGES
+  ) {
+    return null
+  }
+  return {
+    ...model,
+    extraTargetLanguages: [...model.extraTargetLanguages, language],
+    announcement: `Added ${LANGUAGE_LABELS[language]} to multi-language translation`,
+  }
 }
 
 export const startSubmit = (model: AppModel, overridePrompt?: string) => {

@@ -7,8 +7,7 @@ export type DrawerParts = Component.Headless.Parts<typeof Drawer>
 export const ui = {
   touchControl:
     'touch-hit border-0 rounded-full text-ink cursor-pointer shrink-0 transition-[background-color,transform] duration-120 ease-standard active:scale-[0.96] hover:bg-surface-hover',
-  modelsTrigger:
-    'glass-pill inline-flex items-center gap-1.5 min-h-[34px] px-3 text-[13px] font-semibold tabular-nums whitespace-nowrap shadow-control',
+  modelsTrigger: 'glass-pill relative inline-flex items-center justify-center size-[38px] text-ink shadow-control',
   ghostButton:
     'inline-flex items-center justify-center min-h-[34px] px-3 text-[13px] font-semibold whitespace-nowrap bg-surface-muted',
   statusPillLive:
@@ -89,7 +88,7 @@ export const renderDrawerSheet = <Msg>(
 ) =>
   Drawer(h, {
     key: props.key,
-    props: { open: props.open, swipeDirection: 'down', virtualKeyboard: true },
+    props: { open: props.open, modal: 'trap-focus', swipeDirection: 'down' },
     onEmit: {
       RequestedClose: () => props.onClose,
       RequestedOpen: () => undefined,

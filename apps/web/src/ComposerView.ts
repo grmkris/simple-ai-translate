@@ -127,7 +127,7 @@ const renderLanguageTrigger = <Msg>(
       h.span
         .class('flex items-center gap-2 min-w-0')
         .children(
-          h.span.class(props.cachedVoices.includes(props.code) ? ui.dotReady : ui.dotMuted).attr('aria-hidden', 'true'),
+          props.cachedVoices.includes(props.code) && h.span.class(ui.dotReady).attr('aria-hidden', 'true'),
           h.span.class('truncate').children(LANGUAGE_LABELS[props.code]),
         ),
       h.span.class('text-ink-muted inline-flex shrink-0').children(chevronDownIcon(h)),
@@ -230,7 +230,6 @@ const recordingLabelFor = (mode: VoiceReleaseMode, handsFree: boolean): string =
 const renderHoldVoiceControl = <Msg>(
   h: Html.H<Msg>,
   props: {
-    readonly nativeLanguage: LanguageCode
     readonly voicePhase: VoicePhase
     readonly voiceHandsFree: boolean
     readonly voiceReleaseMode: VoiceReleaseMode
@@ -240,13 +239,12 @@ const renderHoldVoiceControl = <Msg>(
     >
   },
 ) => {
-  const { nativeLanguage, voicePhase, voiceHandsFree, voiceReleaseMode, handlers } = props
-  const langName = LANGUAGE_LABELS[nativeLanguage]
+  const { voicePhase, voiceHandsFree, voiceReleaseMode, handlers } = props
   const recordingText = recordingLabelFor(voiceReleaseMode, voiceHandsFree)
   const ariaLabel =
     voicePhase === 'recording' ? recordingText : voicePhase === 'transcribing' ? 'Transcribing…' : 'Hold to talk'
   const visibleLabel =
-    voicePhase === 'recording' ? recordingText : voicePhase === 'transcribing' ? 'Transcribing…' : `Speak ${langName}`
+    voicePhase === 'recording' ? recordingText : voicePhase === 'transcribing' ? 'Transcribing…' : 'Speak'
   const recordingTone =
     voiceReleaseMode === 'cancel'
       ? 'bg-danger-bg text-danger font-bold scale-[0.98]'
@@ -298,7 +296,6 @@ const sendBtnClass =
 const renderComposerActions = <Msg>(
   h: Html.H<Msg>,
   props: {
-    readonly nativeLanguage: LanguageCode
     readonly canSend: boolean
     readonly isStreaming: boolean
     readonly voiceSupported: boolean
@@ -382,13 +379,10 @@ export const renderComposer = <Msg>(h: Html.H<Msg>, props: ComposerProps<Msg>) =
         ? `${props.draft.trim()} ${liveChunk}`
         : liveChunk
       : props.draft
-  const placeholder =
-    props.voicePhase === 'recording'
-      ? `Listening in ${LANGUAGE_LABELS[props.nativeLanguage]}…`
-      : 'Type, paste, or drop a photo or file…'
+  const placeholder = props.voicePhase === 'recording' ? 'Listening…' : 'Message…'
   const glow = glowStateFor(props.voicePhase, props.voiceReleaseMode, props.isStreaming)
 
-  return h.footer.class('w-full pt-1 pb-3.5 px-3.5 bg-canvas grid gap-2').children(
+  return h.footer.class('w-full min-w-0 pt-1 pb-3.5 px-3.5 bg-canvas grid gap-2').children(
     h.div
       .class('w-full max-w-[680px] mx-auto grid gap-1.5 min-w-0')
       .children(renderActiveChips(h, props), renderBottomLanguageBar(h, props)),
