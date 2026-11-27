@@ -18,7 +18,7 @@ export default Alchemy.Stack(
   'SimpleAiTranslate',
   {
     providers: Cloudflare.providers(),
-    state: useLocalState ? Alchemy.localState() : Cloudflare.state(),
+    state: useLocalState ? Alchemy.localState() : Cloudflare.state({ workerName: 'simple-ai-translate-state' }),
   },
   Effect.gen(function* () {
     const worker = yield* TranslateWorker
