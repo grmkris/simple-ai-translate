@@ -150,21 +150,29 @@ const renderPendingThumbs = <Msg>(
 
 const renderHoldVoiceControl = <Msg>(
   h: Html.H<Msg>,
+  nativeLanguage: LanguageCode,
   voicePhase: VoicePhase,
   handlers: Pick<ComposerHandlers<Msg>, 'onPressHoldVoice' | 'onReleaseHoldVoice' | 'onCancelHoldVoice'>,
 ) => {
-  const label =
+  const langName = LANGUAGE_LABELS[nativeLanguage]
+  const ariaLabel =
     voicePhase === 'recording'
       ? 'Release to transcribe'
       : voicePhase === 'transcribing'
         ? 'Transcribing…'
         : 'Hold to talk'
+  const visibleLabel =
+    voicePhase === 'recording'
+      ? `Listening · ${langName}`
+      : voicePhase === 'transcribing'
+        ? 'Transcribing…'
+        : `Hold · ${langName}`
   const buttonStyle = voicePhase === 'recording' ? composerStyles.micButtonListening() : composerStyles.micButton()
 
   return styled(h.div, composerStyles.voiceControlGroup()).children(
     styled(h.button, buttonStyle)
       .attr('type', 'button')
-      .attr('aria-label', label)
+      .attr('aria-label', ariaLabel)
       .attr('aria-pressed', voicePhase === 'recording' ? 'true' : 'false')
       .attr('disabled', voicePhase === 'transcribing' ? '' : undefined)
       .on('pointerdown', handlers.onPressHoldVoice)
@@ -173,7 +181,7 @@ const renderHoldVoiceControl = <Msg>(
         !repeat && (key === ' ' || key === 'Enter') ? handlers.onPressHoldVoice : undefined,
       )
       .on('keyup', ({ key }) => (key === ' ' || key === 'Enter' ? handlers.onReleaseHoldVoice : undefined))
-      .children(micIcon(h), label),
+      .children(micIcon(h), visibleLabel),
     voicePhase === 'recording' &&
       styled(Button(h, { onPress: handlers.onCancelHoldVoice }), styles.ghostButton())
         .attr('aria-label', 'Cancel recording')
@@ -184,6 +192,7 @@ const renderHoldVoiceControl = <Msg>(
 const renderComposerActions = <Msg>(
   h: Html.H<Msg>,
   props: {
+    readonly nativeLanguage: LanguageCode
     readonly canSend: boolean
     readonly isStreaming: boolean
     readonly voiceSupported: boolean
@@ -204,7 +213,7 @@ const renderComposerActions = <Msg>(
         ),
     ),
     props.voiceSupported
-      ? renderHoldVoiceControl(h, props.voicePhase, props.handlers)
+      ? renderHoldVoiceControl(h, props.nativeLanguage, props.voicePhase, props.handlers)
       : styled(h.span, composerStyles.spacer()),
     props.isStreaming
       ? styled(Button(h, { onPress: props.handlers.onStop }), composerStyles.sendButton())
@@ -235,10 +244,23 @@ export const renderComposer = <Msg>(
     readonly isStreaming: boolean
     readonly voiceSupported: boolean
     readonly voicePhase: VoicePhase
+    readonly liveTranscript: string
     readonly handlers: ComposerHandlers<Msg>
   },
 ) => {
   const canSend = !props.isStreaming && (props.draft.trim().length > 0 || props.pendingImages.length > 0)
+  const liveChunk = props.liveTranscript.trim()
+  const displayDraft =
+    props.voicePhase !== 'idle' && liveChunk.length > 0
+      ? props.draft.trim().length > 0
+        ? `${props.draft.trim()} ${liveChunk}`
+        : liveChunk
+      : props.draft
+  const placeholder =
+    props.voicePhase === 'recording'
+      ? `Listening in ${LANGUAGE_LABELS[props.nativeLanguage]}…`
+      : 'Type or paste a phrase…'
+
   return styled(h.footer, composerStyles.composerDock()).children(
     styled(h.div, composerStyles.langDock()).children(
       renderActiveChips(h, {
@@ -262,8 +284,8 @@ export const renderComposer = <Msg>(
         styled(h.textarea, composerStyles.composerTextarea())
           .attr('aria-label', 'Message to translate')
           .attr('rows', '1')
-          .attr('placeholder', 'Type or paste a phrase…')
-          .value(props.draft)
+          .attr('placeholder', placeholder)
+          .value(displayDraft)
           .on('input', ({ value }) => props.handlers.onDraftChange(value))
           .on(
             'keydown',
@@ -272,6 +294,7 @@ export const renderComposer = <Msg>(
             { preventDefault: true },
           ),
         renderComposerActions(h, {
+          nativeLanguage: props.nativeLanguage,
           canSend,
           isStreaming: props.isStreaming,
           voiceSupported: props.voiceSupported,

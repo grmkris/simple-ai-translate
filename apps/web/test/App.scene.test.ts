@@ -20,6 +20,7 @@ describe('App scene', () => {
             localAiStatus: 'ready',
             voiceSupported: true,
             voicePhase: 'idle',
+            liveTranscript: '',
             lastVoiceEngine: null,
             cachedVoices: ['en'],
             whisperCached: false,

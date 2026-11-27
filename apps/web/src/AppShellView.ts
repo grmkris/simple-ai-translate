@@ -94,6 +94,7 @@ export const renderAppShell = (h: Html.H<typeof AppMessage.Type>, model: AppMode
       isStreaming: model.activeStream !== null,
       voiceSupported: model.voiceSupported,
       voicePhase: model.voicePhase,
+      liveTranscript: model.liveTranscript,
       handlers: composerHandlers,
     }),
     model.optionsSheetOpen &&

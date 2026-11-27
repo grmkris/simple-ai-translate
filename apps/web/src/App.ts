@@ -31,6 +31,7 @@ import { AppMessage, AppModel, activeLanguagesOf, startSubmit, updateMessage } f
 import { renderAppShell } from './AppShellView.ts'
 import { ChatTransport } from './chat/ChatClient.ts'
 import { prepareImageAttachment } from './chat/ImageAttachment.ts'
+import { SpeechInput } from './voice/SpeechInput.ts'
 
 const PrepareImage = Command.make(
   'PrepareImage',
@@ -98,6 +99,7 @@ export const App = Html.component({
         localAiStatus: 'checking',
         voiceSupported: false,
         voicePhase: 'idle',
+        liveTranscript: '',
         lastVoiceEngine: null,
         cachedVoices: [],
         whisperCached: false,
@@ -292,7 +294,7 @@ export const App = Html.component({
       PressedHoldVoice: ($) => {
         if ($.model.voicePhase !== 'idle') return $.model
         const nativeInfo = LANGUAGES[$.model.nativeLanguage]
-        return $.evolve({ voicePhase: 'recording', errorBanner: null }).run(
+        return $.evolve({ voicePhase: 'recording', liveTranscript: '', errorBanner: null }).run(
           StartHoldVoice.make({
             bcp47: nativeInfo.bcp47,
             languageLabel: nativeInfo.label,
@@ -317,19 +319,24 @@ export const App = Html.component({
         )
       },
       CancelledHoldVoice: ($) =>
-        $.model.voicePhase === 'idle' ? $.model : $.evolve({ voicePhase: 'idle' }).run(CancelHoldVoice.make({})),
+        $.model.voicePhase === 'idle'
+          ? $.model
+          : $.evolve({ voicePhase: 'idle', liveTranscript: '' }).run(CancelHoldVoice.make({})),
+      ReceivedLiveTranscript: ($, { text }) =>
+        $.model.voicePhase === 'recording' ? $.evolve({ liveTranscript: text }) : $.model,
       CompletedVoiceTranscription: ($, { transcript, engine }) => {
         const clean = transcript.trim()
-        if (clean.length === 0) return $.evolve({ voicePhase: 'idle', lastVoiceEngine: engine })
+        if (clean.length === 0) return $.evolve({ voicePhase: 'idle', liveTranscript: '', lastVoiceEngine: engine })
         const nextDraft = $.model.draft.trim().length > 0 ? `${$.model.draft.trim()} ${clean}` : clean
         return $.evolve({
           voicePhase: 'idle',
+          liveTranscript: '',
           lastVoiceEngine: engine,
           draft: nextDraft,
           announcement: 'Voice transcribed into message box',
         })
       },
-      FailedVoiceInput: ($, { reason }) => $.evolve({ voicePhase: 'idle', errorBanner: reason }),
+      FailedVoiceInput: ($, { reason }) => $.evolve({ voicePhase: 'idle', liveTranscript: '', errorBanner: reason }),
       PickedFiles: ($, { files }) => {
         const remaining = Math.max(0, MAX_IMAGES_PER_MESSAGE - $.model.pendingImages.length)
         const selected = files.slice(0, remaining)
@@ -438,6 +445,16 @@ export const App = Html.component({
                     Stream.succeed(AppMessage.FailedStream({ assistantId: active.assistantId, message: error.reason })),
                   ),
                 )
+              }),
+            ),
+          ),
+        model.voicePhase === 'recording' &&
+          Subscription.make(
+            'voice-live-transcript',
+            Stream.unwrap(
+              Effect.gen(function* () {
+                const voice = yield* SpeechInput
+                return voice.interimStream().pipe(Stream.map((text) => AppMessage.ReceivedLiveTranscript({ text })))
               }),
             ),
           ),

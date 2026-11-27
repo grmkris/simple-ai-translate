@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Option, Schema } from 'effect'
+import { Context, Effect, Layer, Option, Queue, Schema, Stream } from 'effect'
 import {
   browserPromptApi,
   supportsLocalAudioPrompt,
@@ -31,6 +31,7 @@ export interface SpeechInputService {
   readonly checkWhisperCached: () => Effect.Effect<boolean>
   readonly downloadWhisper: () => Effect.Effect<void, SpeechInputFailure>
   readonly removeWhisper: () => Effect.Effect<void, SpeechInputFailure>
+  readonly interimStream: () => Stream.Stream<string>
   readonly startHold: (options: HoldVoiceOptions) => Effect.Effect<void, SpeechInputFailure>
   readonly releaseAndTranscribe: () => Effect.Effect<VoiceTranscription, SpeechInputFailure>
   readonly cancel: () => Effect.Effect<void>
@@ -102,6 +103,8 @@ interface ActiveWhisperRecording {
   readonly stream: MediaStream
   readonly chunks: Array<Blob>
   readonly whisperLanguage: string
+  previewBusy: boolean
+  cancelled: boolean
 }
 
 interface ActiveAudioRecording {
@@ -123,8 +126,24 @@ interface ActiveSpeechRecognition {
 
 type ActiveSession = ActiveWhisperRecording | ActiveAudioRecording | ActiveSpeechRecognition
 
+interface BrowserSpeechState {
+  active: ActiveSession | undefined
+  whisperWorker: Worker | undefined
+  whisperCached: boolean
+  sequence: number
+  readonly interimListeners: Set<(text: string) => void>
+}
+
 const stopTracks = (stream: MediaStream) => {
   for (const track of stream.getTracks()) track.stop()
+}
+
+const emitInterim = (state: BrowserSpeechState, text: string) => {
+  const clean = text.trim()
+  if (clean.length === 0) return
+  for (const listener of state.interimListeners) {
+    listener(clean)
+  }
 }
 
 const extractTranscript = (event: SpeechRecognitionEventLike): string => {
@@ -136,97 +155,15 @@ const extractTranscript = (event: SpeechRecognitionEventLike): string => {
   return parts.join(' ').trim()
 }
 
-const startRecorderStream = async () => {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-  const recorder = new MediaRecorder(stream)
-  const chunks: Array<Blob> = []
-  recorder.addEventListener('dataavailable', (event) => {
-    if (event.data.size > 0) chunks.push(event.data)
-  })
-  recorder.start()
-  return { stream, recorder, chunks }
+const nextVoiceId = (state: BrowserSpeechState, prefix: string): string => {
+  state.sequence += 1
+  return `${prefix}-${String(state.sequence)}`
 }
 
-const stopRecorderToBlob = (recorder: MediaRecorder, stream: MediaStream, chunks: ReadonlyArray<Blob>): Promise<Blob> =>
-  new Promise((resolve) => {
-    const finalize = () => {
-      stopTracks(stream)
-      resolve(new Blob([...chunks], { type: recorder.mimeType || 'audio/webm' }))
-    }
-    if (recorder.state === 'inactive') {
-      finalize()
-      return
-    }
-    recorder.addEventListener('stop', finalize, { once: true })
-    recorder.stop()
-  })
-
-const decodeBlobToPcm16k = async (blob: Blob): Promise<Float32Array> => {
-  const context = new AudioContext({ sampleRate: 16_000 })
-  try {
-    const arrayBuffer = await blob.arrayBuffer()
-    const audioBuffer = await context.decodeAudioData(arrayBuffer)
-    return new Float32Array(audioBuffer.getChannelData(0))
-  } finally {
-    await context.close().catch(() => undefined)
-  }
+const ensureWhisperWorker = (state: BrowserSpeechState): Worker => {
+  state.whisperWorker ??= new Worker(new URL('./whisper.worker.ts', import.meta.url), { type: 'module' })
+  return state.whisperWorker
 }
-
-const startSpeechRecognitionSession = (bcp47: string): ActiveSpeechRecognition => {
-  const Recognition = recognitionConstructor()
-  if (Recognition === undefined) {
-    throw new Error('Voice input is not supported in this browser.')
-  }
-  const recognition = new Recognition()
-  recognition.lang = bcp47
-  recognition.interimResults = true
-  recognition.continuous = true
-  recognition.maxAlternatives = 1
-  const session: ActiveSpeechRecognition = {
-    kind: 'browser-speech',
-    recognition,
-    transcript: '',
-    ended: false,
-    errorReason: undefined,
-  }
-  recognition.addEventListener('result', (event) => {
-    const text = extractTranscript(event)
-    if (text.length > 0) session.transcript = text
-  })
-  recognition.addEventListener(
-    'error',
-    (event) => {
-      session.errorReason = event.error === 'not-allowed' ? 'Microphone access denied.' : 'Could not hear speech.'
-    },
-    { once: true },
-  )
-  recognition.addEventListener(
-    'end',
-    () => {
-      session.ended = true
-    },
-    { once: true },
-  )
-  recognition.start()
-  return session
-}
-
-const finishSpeechSession = (session: ActiveSpeechRecognition): Promise<VoiceTranscription> =>
-  new Promise((resolve, reject) => {
-    const finalize = () => {
-      if (session.transcript.length === 0 && session.errorReason !== undefined) {
-        reject(new Error(session.errorReason))
-        return
-      }
-      resolve({ transcript: session.transcript, engine: 'browser-speech' })
-    }
-    if (session.ended) {
-      finalize()
-      return
-    }
-    session.recognition.addEventListener('end', finalize, { once: true })
-    session.recognition.stop()
-  })
 
 const runWhisperTranscribe = (
   worker: Worker,
@@ -247,6 +184,163 @@ const runWhisperTranscribe = (
     [audio.buffer],
   )
 
+const decodeBlobToPcm16k = async (blob: Blob): Promise<Float32Array> => {
+  const context = new AudioContext({ sampleRate: 16_000 })
+  try {
+    const arrayBuffer = await blob.arrayBuffer()
+    const audioBuffer = await context.decodeAudioData(arrayBuffer)
+    return new Float32Array(audioBuffer.getChannelData(0))
+  } finally {
+    await context.close().catch(() => undefined)
+  }
+}
+
+const runWhisperPreview = async (state: BrowserSpeechState, session: ActiveWhisperRecording): Promise<void> => {
+  if (session.previewBusy || session.cancelled || session.chunks.length === 0) return
+  session.previewBusy = true
+  try {
+    const blob = new Blob([...session.chunks], { type: session.recorder.mimeType || 'audio/webm' })
+    if (blob.size === 0) return
+    const pcm = await decodeBlobToPcm16k(blob)
+    if (session.cancelled) return
+    const outcome = await runWhisperTranscribe(
+      ensureWhisperWorker(state),
+      nextVoiceId(state, 'stt-live'),
+      pcm,
+      session.whisperLanguage,
+    )
+    if (!session.cancelled && outcome.transcript.length > 0) {
+      emitInterim(state, outcome.transcript)
+    }
+  } catch {
+    return
+  } finally {
+    session.previewBusy = false
+  }
+}
+
+const startRecorderStream = async (timesliceMs?: number) => {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+  const recorder = new MediaRecorder(stream)
+  const chunks: Array<Blob> = []
+  recorder.addEventListener('dataavailable', (event) => {
+    if (event.data.size > 0) chunks.push(event.data)
+  })
+  if (timesliceMs !== undefined) {
+    recorder.start(timesliceMs)
+  } else {
+    recorder.start()
+  }
+  return { stream, recorder, chunks }
+}
+
+const startWhisperSession = async (
+  state: BrowserSpeechState,
+  whisperLanguage: string,
+): Promise<ActiveWhisperRecording> => {
+  const recording = await startRecorderStream(1500)
+  const session: ActiveWhisperRecording = {
+    kind: 'whisper',
+    ...recording,
+    whisperLanguage,
+    previewBusy: false,
+    cancelled: false,
+  }
+  session.recorder.addEventListener('dataavailable', () => {
+    runWhisperPreview(state, session).catch(() => undefined)
+  })
+  return session
+}
+
+const stopRecorderToBlob = (recorder: MediaRecorder, stream: MediaStream, chunks: ReadonlyArray<Blob>): Promise<Blob> =>
+  new Promise((resolve) => {
+    const finalize = () => {
+      stopTracks(stream)
+      resolve(new Blob([...chunks], { type: recorder.mimeType || 'audio/webm' }))
+    }
+    if (recorder.state === 'inactive') {
+      finalize()
+      return
+    }
+    recorder.addEventListener('stop', finalize, { once: true })
+    recorder.stop()
+  })
+
+const startSpeechRecognitionSession = (state: BrowserSpeechState, bcp47: string): ActiveSpeechRecognition => {
+  const Recognition = recognitionConstructor()
+  if (Recognition === undefined) {
+    throw new Error('Voice input is not supported in this browser.')
+  }
+  const recognition = new Recognition()
+  recognition.lang = bcp47
+  recognition.interimResults = true
+  recognition.continuous = true
+  recognition.maxAlternatives = 1
+  const session: ActiveSpeechRecognition = {
+    kind: 'browser-speech',
+    recognition,
+    transcript: '',
+    ended: false,
+    errorReason: undefined,
+  }
+  recognition.addEventListener('result', (event) => {
+    const text = extractTranscript(event)
+    if (text.length > 0) {
+      session.transcript = text
+      emitInterim(state, text)
+    }
+  })
+  recognition.addEventListener(
+    'error',
+    (event) => {
+      session.errorReason =
+        event.error === 'not-allowed'
+          ? 'Microphone access denied.'
+          : event.error === 'language-not-supported'
+            ? 'Browser speech does not support this language — download Whisper in Models.'
+            : 'Could not hear speech.'
+    },
+    { once: true },
+  )
+  recognition.addEventListener(
+    'end',
+    () => {
+      session.ended = true
+    },
+    { once: true },
+  )
+  recognition.start()
+  return session
+}
+
+const finishSpeechSession = (session: ActiveSpeechRecognition): Promise<VoiceTranscription> =>
+  new Promise((resolve, reject) => {
+    let settled = false
+    const finalize = () => {
+      if (settled) return
+      settled = true
+      if (session.transcript.length === 0 && session.errorReason !== undefined) {
+        reject(new Error(session.errorReason))
+        return
+      }
+      resolve({ transcript: session.transcript, engine: 'browser-speech' })
+    }
+    if (session.ended) {
+      finalize()
+      return
+    }
+    const timer = setTimeout(finalize, 2500)
+    session.recognition.addEventListener(
+      'end',
+      () => {
+        clearTimeout(timer)
+        finalize()
+      },
+      { once: true },
+    )
+    session.recognition.stop()
+  })
+
 const isWhisperInCache = () =>
   hasCacheEntry('transformers-cache', (url) => url.includes('whisper-small') && url.endsWith('.onnx'))
 
@@ -255,31 +349,16 @@ const abortSession = (current: ActiveSession) => {
     current.recognition.abort()
     return
   }
+  if (current.kind === 'whisper') current.cancelled = true
   if (current.recorder.state !== 'inactive') current.recorder.stop()
   stopTracks(current.stream)
-}
-
-interface BrowserSpeechState {
-  active: ActiveSession | undefined
-  whisperWorker: Worker | undefined
-  whisperCached: boolean
-  sequence: number
-}
-
-const nextVoiceId = (state: BrowserSpeechState, prefix: string): string => {
-  state.sequence += 1
-  return `${prefix}-${String(state.sequence)}`
-}
-
-const ensureWhisperWorker = (state: BrowserSpeechState): Worker => {
-  state.whisperWorker ??= new Worker(new URL('./whisper.worker.ts', import.meta.url), { type: 'module' })
-  return state.whisperWorker
 }
 
 const finishWhisperRecording = async (
   state: BrowserSpeechState,
   session: ActiveWhisperRecording,
 ): Promise<VoiceTranscription> => {
+  session.cancelled = true
   const blob = await stopRecorderToBlob(session.recorder, session.stream, session.chunks)
   if (blob.size === 0) return { transcript: '', engine: 'whisper-wasm' }
   const pcm = await decodeBlobToPcm16k(blob)
@@ -309,14 +388,34 @@ const beginHoldSession = async (
   { bcp47, languageLabel, whisperLanguage }: HoldVoiceOptions,
 ): Promise<ActiveSession> => {
   if (state.whisperCached && hasMediaRecorder() && typeof Worker !== 'undefined') {
-    return { kind: 'whisper', ...(await startRecorderStream()), whisperLanguage }
+    return startWhisperSession(state, whisperLanguage)
+  }
+  if (recognitionConstructor() !== undefined) {
+    return startSpeechRecognitionSession(state, bcp47)
   }
   const api = getApi()
   if (api !== undefined && hasMediaRecorder() && (await supportsLocalAudioPrompt(api))) {
     return { kind: 'local-audio', api, ...(await startRecorderStream()), languageLabel }
   }
-  return startSpeechRecognitionSession(bcp47)
+  throw new Error('Voice input is not supported in this browser.')
 }
+
+const makeInterimStream = (state: BrowserSpeechState): Stream.Stream<string> =>
+  Stream.callback<string>((queue) => {
+    const listener = (text: string) => {
+      Queue.offerUnsafe(queue, text)
+    }
+    return Effect.acquireRelease(
+      Effect.sync(() => {
+        state.interimListeners.add(listener)
+        return listener
+      }),
+      (registered) =>
+        Effect.sync(() => {
+          state.interimListeners.delete(registered)
+        }),
+    )
+  })
 
 const makeBrowserSpeechInput = (getApi: () => PromptApi | undefined): SpeechInputService => {
   const state: BrowserSpeechState = {
@@ -324,6 +423,7 @@ const makeBrowserSpeechInput = (getApi: () => PromptApi | undefined): SpeechInpu
     whisperWorker: undefined,
     whisperCached: false,
     sequence: 0,
+    interimListeners: new Set(),
   }
   const clearActive = () => {
     if (state.active === undefined) return
@@ -345,6 +445,7 @@ const makeBrowserSpeechInput = (getApi: () => PromptApi | undefined): SpeechInpu
         return supportsLocalAudioPrompt(getApi())
       }),
     checkWhisperCached: () => Effect.promise(checkWhisper),
+    interimStream: () => makeInterimStream(state),
     downloadWhisper: () =>
       Effect.tryPromise({
         try: async () => {
@@ -400,6 +501,7 @@ export class SpeechInput extends Context.Service<SpeechInput, SpeechInputService
     supported = true,
     engine: VoiceEngineKind = 'whisper-webgpu',
     initialWhisperCached = true,
+    interim: ReadonlyArray<string> = [],
   ) => {
     let cached = initialWhisperCached
     return Layer.succeed(
@@ -407,6 +509,7 @@ export class SpeechInput extends Context.Service<SpeechInput, SpeechInputService
       SpeechInput.of({
         isSupported: () => Effect.succeed(supported),
         checkWhisperCached: () => Effect.sync(() => cached),
+        interimStream: () => Stream.fromIterable(interim),
         downloadWhisper: () =>
           Effect.sync(() => {
             cached = true
