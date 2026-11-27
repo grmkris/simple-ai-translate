@@ -1,5 +1,6 @@
 import * as Cloudflare from '@alchemy.run/cloudflare'
 import { ChatRequest, ChatStreamEvent, MODEL_FOR_MODE } from '@simple-ai-translate/protocol'
+import * as Alchemy from 'alchemy'
 import { RuntimeContext } from 'alchemy/RuntimeContext'
 import { Effect, Layer, Logger, Option, Random, Redacted, Schema, Stream } from 'effect'
 import { HttpServerRequest } from 'effect/http/HttpServerRequest'
@@ -130,7 +131,18 @@ const translateProgram = Effect.succeed({
   }).pipe(Effect.provideService(Logger.CurrentLoggers, structuredLogs)),
 })
 
+const PROD_CUSTOM_DOMAIN = {
+  name: 't.kris.gg',
+  zoneName: 'kris.gg',
+} as const
+
 export default TranslateWorker.make(
-  translateWorkerOptions(import.meta.url),
+  Effect.gen(function* () {
+    const stage = yield* Alchemy.Stage
+    return {
+      ...translateWorkerOptions(import.meta.url),
+      ...(stage === 'prod' ? { domain: PROD_CUSTOM_DOMAIN } : {}),
+    }
+  }),
   translateProgram.pipe(Effect.provide(TranslateRuntime)),
 )

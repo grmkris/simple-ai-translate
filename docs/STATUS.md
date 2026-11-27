@@ -19,8 +19,8 @@ Complete and verified:
   - Added full offline-first PWA support (`manifest.webmanifest`, SVG + 192/512 PNG icons, `/sw.js` with `no-cache` headers in `EdgeSecurity.ts`).
   - Added default **Auto-send voice** on Hold-to-Talk release with live slide-while-holding gestures (`← Slide left` toggles put-in-box vs auto-send, `↑ Slide up` cancels, configurable in `Options`) and rich attachments (photos + `.txt`/`.md`/`.csv`/`.json`/`.srt` files, drag-and-drop onto composer, and clipboard image paste).
   - Combined top-left Offline + Settings into a single `Settings` button opening a unified tabbed sheet (`General` | `Offline models`) and replaced all native `<select>` dropdowns with a searchable 31-language picker sheet (`LanguagePickerSheetView.ts`) showing native scripts and offline voice indicators.
-- **Verification**: Full `heavy --wait bun run check` gate (static checks, build, client + Worker bundle budgets, Story/Scene/Play/HybridTransport/protocol/server tests, and real `workerd` native acceptance test) + Playwright mobile (`390×844`) and desktop (`1280×800`) screenshot verification + live Cloudflare Workers deploy (`dev` stage).
+- **Verification & Live Deploy**: Full `heavy --wait bun run check` gate (static checks, build, client + Worker bundle budgets, Story/Scene/Play/HybridTransport/protocol/server tests, and real `workerd` native acceptance test) + Playwright mobile (`390×844`) and desktop (`1280×800`) screenshot verification + live Cloudflare Workers production deploy at `https://t.kris.gg` (`prod` stage) and `dev` stage preview.
 
 ## Next
 
-- Optional: offline phrasebook history in IndexedDB, live download progress % bar inside the Offline Models drawer, or production custom domain deploy (`bun run deploy:prod`).
+- Optional: offline phrasebook history in IndexedDB or live download progress % bar inside the Offline models tab.

@@ -42,7 +42,7 @@ alchemy.run.ts                                ──► packages/server/worker (
 ## Edge & Backend: Alchemy v2 + Cloudflare Workers + Effect 4
 
 - **Single-origin Cloudflare Worker (`packages/server/src/Worker.ts`)**:
-  - Effect-native Alchemy v2 Worker (`TranslateWorker`) composed with `Cloudflare.Telemetry({ headSamplingRate: 1 })`, `Logger.consoleStructured`, and `compatibility: { date: '2026-11-27' }`.
+  - Effect-native Alchemy v2 Worker (`TranslateWorker`) composed with `Cloudflare.Telemetry({ headSamplingRate: 1 })`, `Logger.consoleStructured`, `compatibility: { date: '2026-11-27' }`, and automatic `t.kris.gg` (`zoneName: 'kris.gg'`) custom domain attachment on the `prod` stage.
   - Serves `apps/web/dist` directly from Cloudflare's Static Assets layer with `runWorkerFirst: ['/api/*']` and `notFoundHandling: 'single-page-application'`.
   - Streams `POST /api/chat/stream` via `HttpServerResponse.stream` directly from `TranslatorAgent` -> `AlibabaClient` (Alibaba Token Plan `qwen3.8-flash` / `qwen4-max`) with zero buffering and zero `Effect.run*` calls.
 - **Edge Security (`packages/server/src/EdgeSecurity.ts`)**:
