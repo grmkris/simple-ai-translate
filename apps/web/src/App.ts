@@ -1,8 +1,9 @@
 import { Command, Component, Subscription } from '@effect/ui'
-import { Html } from '@effect/ui/html'
+import { Html, HtmlSubscription } from '@effect/ui/html'
 import {
   LANGUAGES,
   LANGUAGE_LABELS,
+  MAX_EXTRA_TARGET_LANGUAGES,
   MAX_IMAGES_PER_MESSAGE,
   type ChatStreamEvent,
   type LanguageCode,
@@ -11,14 +12,15 @@ import { Effect, Match, Schema, Stream } from 'effect'
 import * as styles from './App.styles.ts'
 import {
   AppCommandsLayer,
+  CancelHoldVoice,
   CheckLocalAi,
   CheckVoiceSupport,
   EnableLocalAi,
-  ListenVoice,
   PrimeLocalAi,
+  ReleaseHoldVoice,
   SpeakTranslation,
+  StartHoldVoice,
   StopSpeaking,
-  StopVoice,
   WarmupKokoro,
 } from './AppCommands.ts'
 import { AppMessage, AppModel, startSubmit, updateMessage } from './AppModel.ts'
@@ -40,18 +42,15 @@ const PrepareImage = Command.make(
     ),
 )
 
-const CopyText = Command.make(
-  'CopyText',
-  { args: { messageId: Schema.String, text: Schema.String } },
-  ({ messageId, text }) =>
-    Effect.tryPromise({
-      try: async () => {
-        if (typeof navigator !== 'undefined' && 'clipboard' in navigator) {
-          await navigator.clipboard.writeText(text)
-        }
-      },
-      catch: () => undefined,
-    }).pipe(Effect.ignore, Effect.as(AppMessage.CompletedCopy({ messageId }))),
+const CopyText = Command.make('CopyText', { args: { key: Schema.String, text: Schema.String } }, ({ key, text }) =>
+  Effect.tryPromise({
+    try: async () => {
+      if (typeof navigator !== 'undefined' && 'clipboard' in navigator) {
+        await navigator.clipboard.writeText(text)
+      }
+    },
+    catch: () => undefined,
+  }).pipe(Effect.ignore, Effect.as(AppMessage.CompletedCopy({ key }))),
 )
 
 const ClearCopyBadge = Command.make('ClearCopyBadge', { args: {} }, () =>
@@ -65,6 +64,12 @@ const speakCommand = (messageId: string, text: string, language: LanguageCode) =
       onFailure: (error) => AppMessage.FailedSpeak({ reason: error.reason }),
     }),
   )
+
+const primeIfReady = (
+  nativeLanguage: LanguageCode,
+  targetLanguage: LanguageCode,
+  extraTargetLanguages: ReadonlyArray<LanguageCode>,
+) => PrimeLocalAi.make({ nativeLanguage, targetLanguage, extraTargetLanguages: [...extraTargetLanguages] })
 
 const mapStreamEvent = (assistantId: string) =>
   Match.type<ChatStreamEvent>().pipe(
@@ -87,6 +92,7 @@ const renderThread = (h: Html.H<typeof AppMessage.Type>, model: AppModel) => {
             renderEmptyState(h, {
               nativeLanguage: model.nativeLanguage,
               targetLanguage: model.targetLanguage,
+              extraTargetLanguages: model.extraTargetLanguages,
               localStatus: model.localAiStatus,
               onPickStarter: (prompt) => AppMessage.SelectedStarterPrompt({ prompt }),
               onEnableLocalAi: AppMessage.ClickedEnableLocalAi(),
@@ -95,12 +101,11 @@ const renderThread = (h: Html.H<typeof AppMessage.Type>, model: AppModel) => {
         : model.messages.map((message) =>
             renderMessage(h, message, message.id === lastMessageId, {
               speakingMessageId: model.speakingMessageId,
-              copiedMessageId: model.copiedMessageId,
-              lastEngine: model.lastEngine,
+              copiedKey: model.copiedKey,
               onSpeak: (messageId, text, language) => AppMessage.ClickedSpeak({ messageId, text, language }),
               onStopSpeak: AppMessage.ClickedStopSpeak(),
-              onCopy: (messageId, text) => AppMessage.ClickedCopy({ messageId, text }),
-              onShowCard: (messageId) => AppMessage.OpenedShowCard({ messageId }),
+              onCopy: (key, text) => AppMessage.ClickedCopy({ key, text }),
+              onShowCard: (target) => AppMessage.OpenedShowCard({ target }),
               onRefine: (prompt) => AppMessage.SelectedStarterPrompt({ prompt }),
             }),
           )),
@@ -118,19 +123,21 @@ export const App = Html.component({
       $.set({
         nativeLanguage: 'en',
         targetLanguage: 'es',
+        extraTargetLanguages: [],
         mode: 'instant',
         localAiStatus: 'checking',
         voiceSupported: false,
-        isListening: false,
+        voicePhase: 'idle',
+        lastVoiceEngine: null,
         autoSpeak: false,
         draft: '',
         pendingImages: [],
         messages: [],
         activeStream: null,
         speakingMessageId: null,
-        showCardMessageId: null,
+        showCard: null,
         lastEngine: null,
-        copiedMessageId: null,
+        copiedKey: null,
         announcement: '',
         errorBanner: null,
         sequence: 0,
@@ -142,12 +149,7 @@ export const App = Html.component({
       CompletedCheckLocalAi: ($, { status }) => {
         const next = $.evolve({ localAiStatus: status })
         return status === 'ready'
-          ? next.run(
-              PrimeLocalAi.make({
-                nativeLanguage: $.model.nativeLanguage,
-                targetLanguage: $.model.targetLanguage,
-              }),
-            )
+          ? next.run(primeIfReady($.model.nativeLanguage, $.model.targetLanguage, $.model.extraTargetLanguages))
           : next
       },
       ClickedEnableLocalAi: ($) =>
@@ -160,40 +162,55 @@ export const App = Html.component({
           announcement: status === 'ready' ? 'On-device AI ready' : 'Using cloud backup',
         })
         return status === 'ready'
-          ? next.run(
-              PrimeLocalAi.make({
-                nativeLanguage: $.model.nativeLanguage,
-                targetLanguage: $.model.targetLanguage,
-              }),
-            )
+          ? next.run(primeIfReady($.model.nativeLanguage, $.model.targetLanguage, $.model.extraTargetLanguages))
           : next
       },
       CompletedCheckVoice: ($, { supported }) => $.evolve({ voiceSupported: supported }),
       ChangedNativeLanguage: ($, { language }) => {
-        const next = $.evolve({ nativeLanguage: language })
+        const extras = $.model.extraTargetLanguages.filter((code) => code !== language)
+        const next = $.evolve({ nativeLanguage: language, extraTargetLanguages: extras })
         return $.model.localAiStatus === 'ready'
-          ? next.run(PrimeLocalAi.make({ nativeLanguage: language, targetLanguage: $.model.targetLanguage }))
+          ? next.run(primeIfReady(language, $.model.targetLanguage, extras))
           : next
       },
       ChangedTargetLanguage: ($, { language }) => {
-        const next = $.evolve({ targetLanguage: language })
+        const extras = $.model.extraTargetLanguages.filter((code) => code !== language)
+        const next = $.evolve({ targetLanguage: language, extraTargetLanguages: extras })
         return $.model.localAiStatus === 'ready'
-          ? next.run(PrimeLocalAi.make({ nativeLanguage: $.model.nativeLanguage, targetLanguage: language }))
+          ? next.run(primeIfReady($.model.nativeLanguage, language, extras))
+          : next
+      },
+      AddedExtraLanguage: ($, { language }) => {
+        if (
+          language === $.model.targetLanguage ||
+          language === $.model.nativeLanguage ||
+          $.model.extraTargetLanguages.includes(language) ||
+          $.model.extraTargetLanguages.length >= MAX_EXTRA_TARGET_LANGUAGES
+        ) {
+          return $.model
+        }
+        const extras = [...$.model.extraTargetLanguages, language]
+        const next = $.evolve({
+          extraTargetLanguages: extras,
+          announcement: `Added ${LANGUAGE_LABELS[language]} to multi-language translation`,
+        })
+        return $.model.localAiStatus === 'ready'
+          ? next.run(primeIfReady($.model.nativeLanguage, $.model.targetLanguage, extras))
+          : next
+      },
+      RemovedExtraLanguage: ($, { language }) => {
+        const extras = $.model.extraTargetLanguages.filter((code) => code !== language)
+        const next = $.evolve({ extraTargetLanguages: extras })
+        return $.model.localAiStatus === 'ready'
+          ? next.run(primeIfReady($.model.nativeLanguage, $.model.targetLanguage, extras))
           : next
       },
       ClickedSwapLanguages: ($) => {
-        const next = $.evolve({
-          nativeLanguage: $.model.targetLanguage,
-          targetLanguage: $.model.nativeLanguage,
-        })
-        return $.model.localAiStatus === 'ready'
-          ? next.run(
-              PrimeLocalAi.make({
-                nativeLanguage: $.model.targetLanguage,
-                targetLanguage: $.model.nativeLanguage,
-              }),
-            )
-          : next
+        const nextNative = $.model.targetLanguage
+        const nextTarget = $.model.nativeLanguage
+        const extras = $.model.extraTargetLanguages.filter((code) => code !== nextNative && code !== nextTarget)
+        const next = $.evolve({ nativeLanguage: nextNative, targetLanguage: nextTarget, extraTargetLanguages: extras })
+        return $.model.localAiStatus === 'ready' ? next.run(primeIfReady(nextNative, nextTarget, extras)) : next
       },
       ChangedMode: ($, { mode }) => $.evolve({ mode }),
       ToggledAutoSpeak: ($, { enabled }) => {
@@ -209,23 +226,43 @@ export const App = Html.component({
         const submitted = startSubmit($.model, prompt)
         return submitted === null ? $.model : $.evolve(submitted)
       },
-      ClickedStartVoice: ($) =>
-        $.evolve({ isListening: true, errorBanner: null }).run(
-          ListenVoice.make({ bcp47: LANGUAGES[$.model.nativeLanguage].bcp47 }).pipe(
+      PressedHoldVoice: ($) => {
+        if ($.model.voicePhase !== 'idle') return $.model
+        const nativeInfo = LANGUAGES[$.model.nativeLanguage]
+        return $.evolve({ voicePhase: 'recording', errorBanner: null }).run(
+          StartHoldVoice.make({ bcp47: nativeInfo.bcp47, languageLabel: nativeInfo.label }).pipe(
             Command.match({
-              onSuccess: (transcript) => AppMessage.CompletedVoiceInput({ transcript }),
+              onSuccess: () => Component.noop,
               onFailure: (error) => AppMessage.FailedVoiceInput({ reason: error.reason }),
             }),
           ),
-        ),
-      ClickedStopVoice: ($) => $.evolve({ isListening: false }).run(StopVoice.make({})),
-      CompletedVoiceInput: ($, { transcript }) => {
-        const clean = transcript.trim()
-        if (clean.length === 0) return $.evolve({ isListening: false })
-        const submitted = startSubmit({ ...$.model, isListening: false }, clean)
-        return submitted === null ? $.evolve({ isListening: false }) : $.evolve({ ...submitted, isListening: false })
+        )
       },
-      FailedVoiceInput: ($, { reason }) => $.evolve({ isListening: false, errorBanner: reason }),
+      ReleasedHoldVoice: ($) => {
+        if ($.model.voicePhase !== 'recording') return $.model
+        return $.evolve({ voicePhase: 'transcribing' }).run(
+          ReleaseHoldVoice.make({}).pipe(
+            Command.match({
+              onSuccess: ({ transcript, engine }) => AppMessage.CompletedVoiceTranscription({ transcript, engine }),
+              onFailure: (error) => AppMessage.FailedVoiceInput({ reason: error.reason }),
+            }),
+          ),
+        )
+      },
+      CancelledHoldVoice: ($) =>
+        $.model.voicePhase === 'idle' ? $.model : $.evolve({ voicePhase: 'idle' }).run(CancelHoldVoice.make({})),
+      CompletedVoiceTranscription: ($, { transcript, engine }) => {
+        const clean = transcript.trim()
+        if (clean.length === 0) return $.evolve({ voicePhase: 'idle', lastVoiceEngine: engine })
+        const nextDraft = $.model.draft.trim().length > 0 ? `${$.model.draft.trim()} ${clean}` : clean
+        return $.evolve({
+          voicePhase: 'idle',
+          lastVoiceEngine: engine,
+          draft: nextDraft,
+          announcement: 'Voice transcribed into message box',
+        })
+      },
+      FailedVoiceInput: ($, { reason }) => $.evolve({ voicePhase: 'idle', errorBanner: reason }),
       PickedFiles: ($, { files }) => {
         const remaining = Math.max(0, MAX_IMAGES_PER_MESSAGE - $.model.pendingImages.length)
         const selected = files.slice(0, remaining)
@@ -260,7 +297,7 @@ export const App = Html.component({
           activeStream: null,
           pendingImages: [],
           speakingMessageId: null,
-          showCardMessageId: null,
+          showCard: null,
           errorBanner: null,
         }).run(StopSpeaking.make({})),
       ReceivedStreamDelta: ($, { assistantId, text }) =>
@@ -307,42 +344,47 @@ export const App = Html.component({
           lastEngine: engine,
         }),
       FailedSpeak: ($, { reason }) => $.evolve({ speakingMessageId: null, errorBanner: reason }),
-      ClickedCopy: ($, { messageId, text }) => $.run(CopyText.make({ messageId, text })),
-      CompletedCopy: ($, { messageId }) => $.evolve({ copiedMessageId: messageId }).run(ClearCopyBadge.make({})),
-      ClearedCopyIndicator: ($) => $.evolve({ copiedMessageId: null }),
-      OpenedShowCard: ($, { messageId }) => $.evolve({ showCardMessageId: messageId }),
-      ClosedShowCard: ($) => $.evolve({ showCardMessageId: null }),
+      ClickedCopy: ($, { key, text }) => $.run(CopyText.make({ key, text })),
+      CompletedCopy: ($, { key }) => $.evolve({ copiedKey: key }).run(ClearCopyBadge.make({})),
+      ClearedCopyIndicator: ($) => $.evolve({ copiedKey: null }),
+      OpenedShowCard: ($, { target }) => $.evolve({ showCard: target }),
+      ClosedShowCard: ($) => $.evolve({ showCard: null }),
     },
     subscriptions: ({ model }) => {
       const active = model.activeStream
-      if (active === null) return []
       return [
-        Subscription.make(
-          active.streamId,
-          Stream.unwrap(
-            Effect.gen(function* () {
-              const transport = yield* ChatTransport
-              return transport.stream(active.request).pipe(
-                Stream.map(mapStreamEvent(active.assistantId)),
-                Stream.catch((error) =>
-                  Stream.succeed(AppMessage.FailedStream({ assistantId: active.assistantId, message: error.reason })),
-                ),
-              )
-            }),
+        active !== null &&
+          Subscription.make(
+            active.streamId,
+            Stream.unwrap(
+              Effect.gen(function* () {
+                const transport = yield* ChatTransport
+                return transport.stream(active.request).pipe(
+                  Stream.map(mapStreamEvent(active.assistantId)),
+                  Stream.catch((error) =>
+                    Stream.succeed(AppMessage.FailedStream({ assistantId: active.assistantId, message: error.reason })),
+                  ),
+                )
+              }),
+            ),
           ),
-        ),
+        model.voicePhase === 'recording' &&
+          HtmlSubscription.onDocument('pointerup', () => AppMessage.ReleasedHoldVoice()),
+        model.voicePhase === 'recording' &&
+          HtmlSubscription.onDocument('pointercancel', () => AppMessage.CancelledHoldVoice()),
+        model.showCard !== null &&
+          HtmlSubscription.onDocument('keydown', ({ key }) =>
+            key === 'Escape' ? AppMessage.ClosedShowCard() : undefined,
+          ),
       ]
     },
-    view: (h, model) => {
-      const showCardMessage =
-        model.showCardMessageId === null
-          ? undefined
-          : model.messages.find((item) => item.id === model.showCardMessageId)
-      return styled(h.div, styles.shell()).children(
+    view: (h, model) =>
+      styled(h.div, styles.shell()).children(
         styled(h.div, styles.srOnly()).attr('role', 'status').attr('aria-live', 'polite').children(model.announcement),
         renderHeader(h, {
           nativeLanguage: model.nativeLanguage,
           targetLanguage: model.targetLanguage,
+          extraTargetLanguages: model.extraTargetLanguages,
           autoSpeak: model.autoSpeak,
           localStatus: model.localAiStatus,
           lastEngine: model.lastEngine,
@@ -350,6 +392,8 @@ export const App = Html.component({
           handlers: {
             onNativeChange: (language) => AppMessage.ChangedNativeLanguage({ language }),
             onTargetChange: (language) => AppMessage.ChangedTargetLanguage({ language }),
+            onAddExtraLanguage: (language) => AppMessage.AddedExtraLanguage({ language }),
+            onRemoveExtraLanguage: (language) => AppMessage.RemovedExtraLanguage({ language }),
             onSwap: AppMessage.ClickedSwapLanguages(),
             onAutoSpeakChange: (enabled) => AppMessage.ToggledAutoSpeak({ enabled }),
             onEnableLocalAi: AppMessage.ClickedEnableLocalAi(),
@@ -360,13 +404,15 @@ export const App = Html.component({
         renderComposer(h, {
           nativeLanguage: model.nativeLanguage,
           targetLanguage: model.targetLanguage,
+          extraTargetLanguages: model.extraTargetLanguages,
           mode: model.mode,
           localStatus: model.localAiStatus,
           draft: model.draft,
           pendingImages: model.pendingImages,
           isStreaming: model.activeStream !== null,
           voiceSupported: model.voiceSupported,
-          isListening: model.isListening,
+          voicePhase: model.voicePhase,
+          lastVoiceEngine: model.lastVoiceEngine,
           handlers: {
             onPickFiles: (files) => AppMessage.PickedFiles({ files }),
             onRemoveImage: (id) => AppMessage.RemovedPendingImage({ id }),
@@ -374,18 +420,18 @@ export const App = Html.component({
             onSubmit: AppMessage.SubmittedMessage(),
             onStop: AppMessage.ClickedStopStream(),
             onModeChange: (mode) => AppMessage.ChangedMode({ mode }),
-            onStartVoice: AppMessage.ClickedStartVoice(),
-            onStopVoice: AppMessage.ClickedStopVoice(),
+            onPressHoldVoice: AppMessage.PressedHoldVoice(),
+            onReleaseHoldVoice: AppMessage.ReleasedHoldVoice(),
+            onCancelHoldVoice: AppMessage.CancelledHoldVoice(),
           },
         }),
-        showCardMessage !== undefined &&
-          renderShowCardModal(h, showCardMessage, {
-            isSpeaking: model.speakingMessageId === showCardMessage.id,
+        model.showCard !== null &&
+          renderShowCardModal(h, model.showCard, {
+            isSpeaking: model.speakingMessageId === model.showCard.messageId,
             onSpeak: (messageId, text, language) => AppMessage.ClickedSpeak({ messageId, text, language }),
             onStopSpeak: AppMessage.ClickedStopSpeak(),
             onClose: AppMessage.ClosedShowCard(),
           }),
-      )
-    },
+      ),
   })
   .pipe(Component.provide(AppCommandsLayer))

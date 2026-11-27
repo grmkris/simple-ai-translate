@@ -4,6 +4,7 @@ import { LanguageCode } from './Language.ts'
 export const MAX_MESSAGE_CHARS = 8_000
 export const MAX_IMAGES_PER_MESSAGE = 4
 export const MAX_IMAGE_DATA_URL_CHARS = 6_000_000
+export const MAX_EXTRA_TARGET_LANGUAGES = 2
 
 export const ChatMode = Schema.Literals(['instant', 'deep'])
 export type ChatMode = typeof ChatMode.Type
@@ -44,6 +45,9 @@ export const ChatRequest = Schema.Struct({
   messages: Schema.Array(ChatTurn).check(Schema.isMinLength(1), Schema.isMaxLength(60)),
   nativeLanguage: LanguageCode,
   targetLanguage: LanguageCode,
+  extraTargetLanguages: Schema.optionalKey(
+    Schema.Array(LanguageCode).check(Schema.isMaxLength(MAX_EXTRA_TARGET_LANGUAGES)),
+  ),
   mode: ChatMode,
 })
 export type ChatRequest = typeof ChatRequest.Type
@@ -78,6 +82,17 @@ const decodeLanguageCode = Schema.decodeUnknownOption(LanguageCode)
 const LANG_LINE_PATTERN = /(?:^|\r?\n)lang:\s*([a-z]{2})\s*$/iu
 const PRONUNCIATION_SEP = /\r?\n~~~+\r?\n/u
 const NOTE_SEP = /\r?\n---+\r?\n/u
+const MULTI_LANG_HEADER = /(?:^|\r?\n)===([a-z]{2})\r?\n/giu
+
+export const allTargetLanguagesOf = (
+  request: Pick<ChatRequest, 'targetLanguage' | 'extraTargetLanguages'>,
+): ReadonlyArray<LanguageCode> => {
+  const seen = new Set<LanguageCode>([request.targetLanguage])
+  for (const extra of request.extraTargetLanguages ?? []) {
+    seen.add(extra)
+  }
+  return [...seen]
+}
 
 export const parseTranslationParts = (raw: string, fallbackLanguage: LanguageCode): TranslationParts => {
   let body = raw
@@ -110,6 +125,30 @@ export const parseTranslationParts = (raw: string, fallbackLanguage: LanguageCod
   return { primary, pronunciation, note, speakLanguage }
 }
 
+export const parseMultiTranslations = (
+  raw: string,
+  fallbackLanguage: LanguageCode,
+): ReadonlyArray<TranslationParts> => {
+  const matches = [...raw.matchAll(MULTI_LANG_HEADER)]
+  if (matches.length === 0) return [parseTranslationParts(raw, fallbackLanguage)]
+  const sections: TranslationParts[] = []
+  for (let i = 0; i < matches.length; i += 1) {
+    const current = matches[i]
+    if (current === undefined) continue
+    const codeRaw = (current[1] ?? '').toLowerCase()
+    const parsedCode = decodeLanguageCode(codeRaw)
+    const sectionLanguage = Option.isSome(parsedCode) ? parsedCode.value : fallbackLanguage
+    const start = current.index + current[0].length
+    const next = matches[i + 1]
+    const end = next === undefined ? raw.length : next.index
+    const body = raw.slice(start, end).trim()
+    if (body.length > 0) {
+      sections.push(parseTranslationParts(body, sectionLanguage))
+    }
+  }
+  return sections.length > 0 ? sections : [parseTranslationParts(raw, fallbackLanguage)]
+}
+
 export const toTranslationEventStream = <E, R>(
   deltas: Stream.Stream<string, E, R>,
   meta: {
@@ -128,7 +167,8 @@ export const toTranslationEventStream = <E, R>(
       }),
       Stream.concat(
         Stream.suspend(() => {
-          const parts = parseTranslationParts(buffer.join(''), meta.fallbackLanguage)
+          const first = parseMultiTranslations(buffer.join(''), meta.fallbackLanguage)[0]
+          const parts = first ?? parseTranslationParts(buffer.join(''), meta.fallbackLanguage)
           return Stream.succeed<ChatStreamEvent>({
             _tag: 'Done',
             model: meta.model,

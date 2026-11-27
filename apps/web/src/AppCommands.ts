@@ -3,7 +3,7 @@ import { LanguageCode } from '@simple-ai-translate/protocol'
 import { Effect, Layer, Schema } from 'effect'
 import { ChatTransport, LocalAiStatus } from './chat/ChatClient.ts'
 import { SpeechSynthesizer, TtsEngineKind, TtsFailure } from './tts/TtsService.ts'
-import { SpeechInput, SpeechInputFailure } from './voice/SpeechInput.ts'
+import { SpeechInput, SpeechInputFailure, VoiceTranscription } from './voice/SpeechInput.ts'
 
 export class CheckLocalAi extends Command.Service<CheckLocalAi>()('CheckLocalAi', {
   args: {},
@@ -30,14 +30,18 @@ export class EnableLocalAi extends Command.Service<EnableLocalAi>()('EnableLocal
 }
 
 export class PrimeLocalAi extends Command.Service<PrimeLocalAi>()('PrimeLocalAi', {
-  args: { nativeLanguage: LanguageCode, targetLanguage: LanguageCode },
+  args: {
+    nativeLanguage: LanguageCode,
+    targetLanguage: LanguageCode,
+    extraTargetLanguages: Schema.Array(LanguageCode),
+  },
   success: Component.Noop,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const transport = yield* ChatTransport
-      return ({ nativeLanguage, targetLanguage }) =>
-        transport.primeLocalModel(nativeLanguage, targetLanguage).pipe(Effect.as(Component.noop))
+      return ({ nativeLanguage, targetLanguage, extraTargetLanguages }) =>
+        transport.primeLocalModel(nativeLanguage, targetLanguage, extraTargetLanguages).pipe(Effect.as(Component.noop))
     }),
   )
 }
@@ -54,28 +58,42 @@ export class CheckVoiceSupport extends Command.Service<CheckVoiceSupport>()('Che
   )
 }
 
-export class ListenVoice extends Command.Service<ListenVoice>()('ListenVoice', {
-  args: { bcp47: Schema.String },
-  success: Schema.String,
+export class StartHoldVoice extends Command.Service<StartHoldVoice>()('StartHoldVoice', {
+  args: { bcp47: Schema.String, languageLabel: Schema.String },
+  success: Component.Noop,
   error: SpeechInputFailure,
   mode: 'switch',
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const voice = yield* SpeechInput
-      return ({ bcp47 }) => voice.listen(bcp47)
+      return ({ bcp47, languageLabel }) => voice.startHold({ bcp47, languageLabel }).pipe(Effect.as(Component.noop))
     }),
   )
 }
 
-export class StopVoice extends Command.Service<StopVoice>()('StopVoice', {
+export class ReleaseHoldVoice extends Command.Service<ReleaseHoldVoice>()('ReleaseHoldVoice', {
+  args: {},
+  success: VoiceTranscription,
+  error: SpeechInputFailure,
+  mode: 'switch',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const voice = yield* SpeechInput
+      return () => voice.releaseAndTranscribe()
+    }),
+  )
+}
+
+export class CancelHoldVoice extends Command.Service<CancelHoldVoice>()('CancelHoldVoice', {
   args: {},
   success: Component.Noop,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const voice = yield* SpeechInput
-      return () => voice.stop().pipe(Effect.as(Component.noop))
+      return () => voice.cancel().pipe(Effect.as(Component.noop))
     }),
   )
 }
@@ -123,8 +141,9 @@ export const AppCommandsLayer = Layer.mergeAll(
   EnableLocalAi.layer,
   PrimeLocalAi.layer,
   CheckVoiceSupport.layer,
-  ListenVoice.layer,
-  StopVoice.layer,
+  StartHoldVoice.layer,
+  ReleaseHoldVoice.layer,
+  CancelHoldVoice.layer,
   WarmupKokoro.layer,
   SpeakTranslation.layer,
   StopSpeaking.layer,

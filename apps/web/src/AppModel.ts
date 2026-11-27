@@ -10,6 +10,18 @@ import {
 import { Schema } from 'effect'
 import { LocalAiStatus } from './chat/ChatClient.ts'
 import { TtsEngineKind } from './tts/TtsService.ts'
+import { VoiceEngineKind } from './voice/SpeechInput.ts'
+
+export const VoicePhase = Schema.Literals(['idle', 'recording', 'transcribing'])
+export type VoicePhase = typeof VoicePhase.Type
+
+export const ShowCardTarget = Schema.Struct({
+  messageId: Schema.String,
+  text: Schema.String,
+  pronunciation: Schema.String,
+  language: LanguageCode,
+})
+export type ShowCardTarget = typeof ShowCardTarget.Type
 
 export const ThreadMessage = Schema.Struct({
   id: Schema.String,
@@ -34,19 +46,21 @@ const ActiveStream = Schema.Struct({
 export const AppModel = Schema.Struct({
   nativeLanguage: LanguageCode,
   targetLanguage: LanguageCode,
+  extraTargetLanguages: Schema.Array(LanguageCode),
   mode: ChatMode,
   localAiStatus: LocalAiStatus,
   voiceSupported: Schema.Boolean,
-  isListening: Schema.Boolean,
+  voicePhase: VoicePhase,
+  lastVoiceEngine: Schema.NullOr(VoiceEngineKind),
   autoSpeak: Schema.Boolean,
   draft: Schema.String,
   pendingImages: Schema.Array(ImageAttachment),
   messages: Schema.Array(ThreadMessage),
   activeStream: Schema.NullOr(ActiveStream),
   speakingMessageId: Schema.NullOr(Schema.String),
-  showCardMessageId: Schema.NullOr(Schema.String),
+  showCard: Schema.NullOr(ShowCardTarget),
   lastEngine: Schema.NullOr(TtsEngineKind),
-  copiedMessageId: Schema.NullOr(Schema.String),
+  copiedKey: Schema.NullOr(Schema.String),
   announcement: Schema.String,
   errorBanner: Schema.NullOr(Schema.String),
   sequence: Schema.Int,
@@ -60,14 +74,17 @@ export const AppMessage = UiSchema.TaggedEnum({
   CompletedCheckVoice: { supported: Schema.Boolean },
   ChangedNativeLanguage: { language: LanguageCode },
   ChangedTargetLanguage: { language: LanguageCode },
+  AddedExtraLanguage: { language: LanguageCode },
+  RemovedExtraLanguage: { language: LanguageCode },
   ClickedSwapLanguages: {},
   ChangedMode: { mode: ChatMode },
   ToggledAutoSpeak: { enabled: Schema.Boolean },
   UpdatedDraft: { value: Schema.String },
   SelectedStarterPrompt: { prompt: Schema.String },
-  ClickedStartVoice: {},
-  ClickedStopVoice: {},
-  CompletedVoiceInput: { transcript: Schema.String },
+  PressedHoldVoice: {},
+  ReleasedHoldVoice: {},
+  CancelledHoldVoice: {},
+  CompletedVoiceTranscription: { transcript: Schema.String, engine: VoiceEngineKind },
   FailedVoiceInput: { reason: Schema.String },
   PickedFiles: { files: Schema.Array(Schema.instanceOf(File)) },
   AttachedImage: { image: ImageAttachment },
@@ -90,10 +107,10 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedStopSpeak: {},
   CompletedSpeak: { messageId: Schema.String, engine: TtsEngineKind },
   FailedSpeak: { reason: Schema.String },
-  ClickedCopy: { messageId: Schema.String, text: Schema.String },
-  CompletedCopy: { messageId: Schema.String },
+  ClickedCopy: { key: Schema.String, text: Schema.String },
+  CompletedCopy: { key: Schema.String },
   ClearedCopyIndicator: {},
-  OpenedShowCard: { messageId: Schema.String },
+  OpenedShowCard: { target: ShowCardTarget },
   ClosedShowCard: {},
 })
 
@@ -143,6 +160,7 @@ export const startSubmit = (model: AppModel, overridePrompt?: string) => {
     messages: [...toHistoryTurns(model.messages), { role: 'user', text, images: [...images] }],
     nativeLanguage: model.nativeLanguage,
     targetLanguage: model.targetLanguage,
+    ...(model.extraTargetLanguages.length > 0 ? { extraTargetLanguages: [...model.extraTargetLanguages] } : {}),
     mode: model.mode,
   }
   return {

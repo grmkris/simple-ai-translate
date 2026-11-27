@@ -12,13 +12,13 @@ const optionalConfigEnv = Effect.gen(function* () {
   }
 })
 
-const remoteStage = process.env['ALCHEMY_STAGE'] === 'dev' || process.env['ALCHEMY_STAGE'] === 'prod'
+const useLocalState = process.argv.includes('local') || process.env['ALCHEMY_STAGE'] === 'local'
 
 export default Alchemy.Stack(
   'SimpleAiTranslate',
   {
     providers: Cloudflare.providers(),
-    state: remoteStage ? Cloudflare.state() : Alchemy.localState(),
+    state: useLocalState ? Alchemy.localState() : Cloudflare.state(),
   },
   Effect.gen(function* () {
     const worker = yield* TranslateWorker

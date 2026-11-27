@@ -27,7 +27,11 @@ export type BrowserFetchLike = (input: string, init: RequestInit) => Promise<Res
 export interface ChatTransportService {
   readonly checkLocalAvailability: () => Effect.Effect<LocalAiStatus>
   readonly enableLocalModel: () => Effect.Effect<LocalAiStatus>
-  readonly primeLocalModel: (nativeLanguage: LanguageCode, targetLanguage: LanguageCode) => Effect.Effect<void>
+  readonly primeLocalModel: (
+    nativeLanguage: LanguageCode,
+    targetLanguage: LanguageCode,
+    extraTargetLanguages: ReadonlyArray<LanguageCode>,
+  ) => Effect.Effect<void>
   readonly stream: (request: ChatRequest) => Stream.Stream<ChatStreamEvent, ChatError>
 }
 
@@ -98,10 +102,17 @@ export const makeHybridTransport = (options: {
     checkLocalAvailability: () => checkPromptAvailability(options.promptApi()).pipe(Effect.map(mapAvailability)),
     enableLocalModel: () =>
       enablePromptApi(options.promptApi()).pipe(Effect.map((ready) => (ready ? 'ready' : 'unavailable'))),
-    primeLocalModel: (nativeLanguage, targetLanguage) => {
+    primeLocalModel: (nativeLanguage, targetLanguage, extraTargetLanguages) => {
       const api = options.promptApi()
       if (api === undefined) return Effect.void
-      return primePromptSession(api, buildTranslatorSystemPrompt({ nativeLanguage, targetLanguage }))
+      return primePromptSession(
+        api,
+        buildTranslatorSystemPrompt({
+          nativeLanguage,
+          targetLanguage,
+          ...(extraTargetLanguages.length > 0 ? { extraTargetLanguages } : {}),
+        }),
+      )
     },
     stream: (request) => {
       if (request.mode === 'deep') {

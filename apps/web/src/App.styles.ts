@@ -26,6 +26,53 @@ export const topBarInner = style({
   gap: 'related',
 })
 
+export const langCluster = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: 'snug',
+})
+
+export const extraLangRow = style({
+  display: 'inline-flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: 'tight',
+})
+
+export const extraLangChip = style({
+  minBlockSize: '34px',
+  paddingInline: '10px',
+  borderRadius: 'pill',
+  borderWidth: '1px',
+  borderStyle: 'solid',
+  borderColor: 'border',
+  backgroundColor: 'surfaceMuted',
+  color: 'ink',
+  fontSize: 'small',
+  fontWeight: 600,
+  cursor: 'pointer',
+  transitionProperty: 'background-color, transform',
+  transitionDuration: 'press',
+  transitionTimingFunction: 'standard',
+  '&:hover': { backgroundColor: 'surfaceHover' },
+  '&:active': { transform: 'scale(0.96)' },
+})
+
+export const addLangSelect = style({
+  minBlockSize: '34px',
+  paddingInline: '10px',
+  borderRadius: 'pill',
+  borderWidth: '1px',
+  borderStyle: 'dashed',
+  borderColor: 'border',
+  backgroundColor: 'surface',
+  color: 'inkMuted',
+  fontSize: 'small',
+  fontWeight: 600,
+  cursor: 'pointer',
+})
+
 export const langPill = style({
   display: 'inline-flex',
   alignItems: 'center',
@@ -482,36 +529,4 @@ export const thumbRemove = style({
   fontSize: 'small',
   fontWeight: 700,
   cursor: 'pointer',
-})
-
-export const showOverlay = style({
-  position: 'fixed',
-  inset: '0',
-  backgroundColor: 'backdrop',
-  display: 'grid',
-  placeItems: 'center',
-  padding: '20px',
-  zIndex: 50,
-})
-
-export const showCard = style({
-  inlineSize: '100%',
-  maxInlineSize: '720px',
-  padding: '32px',
-  borderRadius: 'card',
-  backgroundColor: 'surface',
-  borderWidth: '1px',
-  borderStyle: 'solid',
-  borderColor: 'border',
-  boxShadow: 'composer',
-  display: 'grid',
-  gap: 'section',
-})
-
-export const showCardText = style({
-  fontSize: 'showCard',
-  fontWeight: 700,
-  letterSpacing: '-0.03em',
-  lineHeight: 1.15,
-  overflowWrap: 'anywhere',
 })

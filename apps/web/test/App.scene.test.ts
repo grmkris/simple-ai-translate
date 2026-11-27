@@ -6,17 +6,19 @@ import { App } from '../src/App.ts'
 import { SpeakTranslation } from '../src/AppCommands.ts'
 
 describe('App scene', () => {
-  it.effect('renders translation card with pronunciation, note, Show big modal, and Speak control', () =>
+  it.effect('renders multi-language translation cards with pronunciation, Show big modal, and Speak control', () =>
     Effect.gen(function* () {
       const scene = yield* HtmlScene.make(App, {})
       scene
         .given({
           nativeLanguage: 'en',
           targetLanguage: 'es',
+          extraTargetLanguages: ['ja'],
           mode: 'instant',
           localAiStatus: 'ready',
           voiceSupported: true,
-          isListening: false,
+          voicePhase: 'idle',
+          lastVoiceEngine: null,
           autoSpeak: false,
           draft: '',
           pendingImages: [],
@@ -36,7 +38,7 @@ describe('App scene', () => {
             {
               id: 'a-1',
               role: 'assistant',
-              text: '¿Dónde está el tren?\n~~~\nDOHN-deh ehs-TAH ehl trehn\n---\nWorks for metro and regional trains.',
+              text: '===es\n¿Dónde está el tren?\n~~~\nDOHN-deh ehs-TAH ehl trehn\n---\nWorks for metro and regional trains.\n===ja\n電車はどこですか？\n~~~\ndensha wa doko desu ka',
               images: [],
               status: 'done',
               model: 'gemini-nano',
@@ -48,26 +50,26 @@ describe('App scene', () => {
           ],
           activeStream: null,
           speakingMessageId: null,
-          showCardMessageId: null,
+          showCard: null,
           lastEngine: null,
-          copiedMessageId: null,
+          copiedKey: null,
           announcement: '',
           errorBanner: null,
           sequence: 1,
         })
         .expect(Locator.text('¿Dónde está el tren?'))
         .toExist()
-        .expect(Locator.text('DOHN-deh ehs-TAH ehl trehn'))
+        .expect(Locator.text('電車はどこですか？'))
         .toExist()
-        .expect(Locator.text('Works for metro and regional trains.'))
+        .expect(Locator.text('densha wa doko desu ka'))
         .toExist()
         .expect(Locator.text('On-device · gemini-nano'))
         .toExist()
-        .click(HtmlLocator.role('button', { name: 'Show big' }))
+        .click(HtmlLocator.role('button', { name: 'Show Spanish big' }))
         .expect(HtmlLocator.role('dialog', { name: 'Enlarged translation card' }))
         .toExist()
         .click(HtmlLocator.role('button', { name: 'Close' }))
-        .click(HtmlLocator.role('button', { name: 'Speak' }))
+        .click(HtmlLocator.role('button', { name: 'Speak Spanish' }))
         .expectExact(SpeakTranslation)
         .expect(HtmlLocator.role('button', { name: 'Stop audio' }))
         .toExist()

@@ -83,6 +83,13 @@ export const attachLabel = style({
   '&:active': { transform: 'scale(0.96)' },
 })
 
+export const voiceControlGroup = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 'tight',
+  flexShrink: 0,
+})
+
 export const micButton = style({
   minBlockSize: '44px',
   paddingInline: '13px',
@@ -94,24 +101,29 @@ export const micButton = style({
   fontWeight: 600,
   cursor: 'pointer',
   flexShrink: 0,
+  userSelect: 'none',
+  touchAction: 'none',
   transitionProperty: 'background-color, color, transform',
   transitionDuration: 'press',
   transitionTimingFunction: 'standard',
   '&:hover': { backgroundColor: 'surfaceHover' },
-  '&:active': { transform: 'scale(0.96)' },
+  '&:active': { transform: 'scale(0.97)' },
 })
 
 export const micButtonListening = style({
   minBlockSize: '44px',
-  paddingInline: '13px',
+  paddingInline: '14px',
   borderWidth: '0',
   borderRadius: 'inner',
   backgroundColor: 'dangerBg',
   color: 'danger',
   fontSize: 'control',
-  fontWeight: 600,
+  fontWeight: 700,
   cursor: 'pointer',
   flexShrink: 0,
+  userSelect: 'none',
+  touchAction: 'none',
+  transform: 'scale(1.03)',
 })
 
 export const hiddenInput = style({
@@ -166,4 +178,36 @@ export const dockFooter = style({
   justifyContent: 'space-between',
   gap: 'snug',
   paddingInline: '4px',
+})
+
+export const showOverlay = style({
+  position: 'fixed',
+  inset: '0',
+  backgroundColor: 'backdrop',
+  display: 'grid',
+  placeItems: 'center',
+  padding: '20px',
+  zIndex: 50,
+})
+
+export const showCard = style({
+  inlineSize: '100%',
+  maxInlineSize: '720px',
+  padding: '32px',
+  borderRadius: 'card',
+  backgroundColor: 'surface',
+  borderWidth: '1px',
+  borderStyle: 'solid',
+  borderColor: 'border',
+  boxShadow: 'composer',
+  display: 'grid',
+  gap: 'section',
+})
+
+export const showCardText = style({
+  fontSize: 'showCard',
+  fontWeight: 700,
+  letterSpacing: '-0.03em',
+  lineHeight: 1.15,
+  overflowWrap: 'anywhere',
 })

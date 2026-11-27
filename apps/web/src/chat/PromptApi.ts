@@ -14,6 +14,7 @@ export type PromptRole = 'system' | 'user' | 'assistant'
 export type PromptContentPart =
   | { readonly type: 'text'; readonly value: string }
   | { readonly type: 'image'; readonly value: Blob }
+  | { readonly type: 'audio'; readonly value: Blob }
 
 export interface PromptMessage {
   readonly role: PromptRole
@@ -21,7 +22,7 @@ export interface PromptMessage {
 }
 
 export interface PromptModality {
-  readonly type: 'text' | 'image'
+  readonly type: 'text' | 'image' | 'audio'
   readonly languages?: ReadonlyArray<string>
 }
 
@@ -36,6 +37,10 @@ export interface PromptCreateOptions extends PromptApiOptions {
 }
 
 export interface PromptSession {
+  readonly prompt?: (
+    input: string | ReadonlyArray<PromptMessage>,
+    options?: { readonly signal?: AbortSignal },
+  ) => Promise<string>
   readonly promptStreaming: (
     input: string | ReadonlyArray<PromptMessage>,
     options?: { readonly signal?: AbortSignal },
@@ -65,6 +70,55 @@ const TEXT_OPTIONS: PromptApiOptions = {
 const MULTIMODAL_OPTIONS: PromptApiOptions = {
   expectedInputs: [{ type: 'text', languages: ['en'] }, { type: 'image' }],
   expectedOutputs: [{ type: 'text', languages: ['en'] }],
+}
+
+const AUDIO_OPTIONS: PromptApiOptions = {
+  expectedInputs: [{ type: 'text', languages: ['en'] }, { type: 'audio' }],
+  expectedOutputs: [{ type: 'text', languages: ['en'] }],
+}
+
+export const supportsLocalAudioPrompt = async (api: PromptApi | undefined): Promise<boolean> => {
+  if (api === undefined) return false
+  try {
+    return (await api.availability(AUDIO_OPTIONS)) === 'available'
+  } catch {
+    return false
+  }
+}
+
+export const transcribeAudioWithPromptApi = async (
+  api: PromptApi,
+  audioBlob: Blob,
+  languageLabel: string,
+): Promise<string> => {
+  const session = await api.create(AUDIO_OPTIONS)
+  try {
+    const promptMessages: ReadonlyArray<PromptMessage> = [
+      {
+        role: 'user',
+        content: [
+          {
+            type: 'text',
+            value: `Transcribe this spoken ${languageLabel} audio accurately as plain text. Return ONLY the spoken words with no quotes or explanation.`,
+          },
+          { type: 'audio', value: audioBlob },
+        ],
+      },
+    ]
+    if (session.prompt !== undefined) {
+      return (await session.prompt(promptMessages)).trim()
+    }
+    const reader = session.promptStreaming(promptMessages).getReader()
+    const chunks: string[] = []
+    for (;;) {
+      const next = await reader.read()
+      if (next.done) break
+      chunks.push(next.value)
+    }
+    return chunks.join('').trim()
+  } finally {
+    session.destroy()
+  }
 }
 
 const isPromptApi = (value: unknown): value is PromptApi =>

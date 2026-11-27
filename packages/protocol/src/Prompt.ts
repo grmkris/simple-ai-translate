@@ -1,10 +1,27 @@
-import type { ChatRequest } from './Chat.ts'
+import { allTargetLanguagesOf, type ChatRequest } from './Chat.ts'
 import { LANGUAGES } from './Language.ts'
 
 export const buildTranslatorSystemPrompt = (
-  request: Pick<ChatRequest, 'nativeLanguage' | 'targetLanguage'>,
+  request: Pick<ChatRequest, 'nativeLanguage' | 'targetLanguage' | 'extraTargetLanguages'>,
 ): string => {
   const native = LANGUAGES[request.nativeLanguage]
+  const targets = allTargetLanguagesOf(request).map((code) => LANGUAGES[code])
+  if (targets.length > 1) {
+    const targetList = targets.map((lang) => `${lang.label} (${lang.nativeName}, code ${lang.code})`).join(', ')
+    return [
+      `You are a fast, natural pocket travel interpreter translating into multiple languages at once: ${targetList}.`,
+      `The traveler's native language is ${native.label} (${native.nativeName}).`,
+      'When the user attaches photos (menus, signs, labels, receipts, tickets), read all relevant text in the image and translate it into each requested language.',
+      'For EACH target language in order, output a block with this exact format:',
+      '===<code>',
+      '<clean direct natural translation ready to speak aloud>',
+      '~~~',
+      `<single concise phonetic pronunciation guide for a ${native.label} speaker>`,
+      '---',
+      `<at most 1 short note in ${native.label} if helpful>`,
+      'Do not add any intro or outro outside the ===<code> blocks. Never mention being an AI.',
+    ].join('\n')
+  }
   const target = LANGUAGES[request.targetLanguage]
   return [
     `You are a fast, natural pocket travel interpreter between ${native.label} (${native.nativeName}, code ${native.code}) and ${target.label} (${target.nativeName}, code ${target.code}).`,

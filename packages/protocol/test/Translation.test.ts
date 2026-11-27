@@ -7,6 +7,8 @@ import {
   LANGUAGE_LABELS,
   MODEL_FOR_MODE,
   SUPPORTED_LANGUAGES,
+  buildTranslatorSystemPrompt,
+  parseMultiTranslations,
   parseTranslationParts,
 } from '../src/index.ts'
 
@@ -99,6 +101,26 @@ describe('protocol chat and language contracts', () => {
         note: '',
         speakLanguage: 'sl',
       })
+      const multi = parseMultiTranslations(
+        '===es\nDos cafés, por favor.\n~~~\ndohs kah-FEHS\n---\nCafé order.\n===ja\nコーヒーを二つください。\n~~~\nkōhī o futatsu kudasai\n---\nPolite counter order.',
+        'es',
+      )
+      expect(multi).toEqual([
+        { primary: 'Dos cafés, por favor.', pronunciation: 'dohs kah-FEHS', note: 'Café order.', speakLanguage: 'es' },
+        {
+          primary: 'コーヒーを二つください。',
+          pronunciation: 'kōhī o futatsu kudasai',
+          note: 'Polite counter order.',
+          speakLanguage: 'ja',
+        },
+      ])
+      expect(
+        buildTranslatorSystemPrompt({
+          nativeLanguage: 'en',
+          targetLanguage: 'es',
+          extraTargetLanguages: ['ja'],
+        }),
+      ).toContain('===<code>')
       for (const code of SUPPORTED_LANGUAGES) {
         expect(LANGUAGES[code].bcp47.length).toBeGreaterThan(2)
         expect(LANGUAGE_LABELS[code].length).toBeGreaterThan(0)

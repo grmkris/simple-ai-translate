@@ -4,14 +4,18 @@ import {
   LANGUAGES,
   LANGUAGE_LABELS,
   LanguageCode,
+  MAX_EXTRA_TARGET_LANGUAGES,
   SUPPORTED_LANGUAGES,
-  parseTranslationParts,
+  parseMultiTranslations,
   type ImageAttachment,
+  type TranslationParts,
   type TranslationSource,
 } from '@simple-ai-translate/protocol'
 import { Option, Schema } from 'effect'
 import * as styles from './App.styles.ts'
+import type { ShowCardTarget } from './AppModel.ts'
 import type { LocalAiStatus } from './chat/ChatClient.ts'
+import * as modalStyles from './Composer.styles.ts'
 import { styled } from './Styled.ts'
 import type { TtsEngineKind } from './tts/TtsService.ts'
 
@@ -31,6 +35,8 @@ export interface ThreadMessageView {
 export interface HeaderHandlers<Msg> {
   readonly onNativeChange: (language: LanguageCode) => Msg
   readonly onTargetChange: (language: LanguageCode) => Msg
+  readonly onAddExtraLanguage: (language: LanguageCode) => Msg
+  readonly onRemoveExtraLanguage: (language: LanguageCode) => Msg
   readonly onSwap: Msg
   readonly onAutoSpeakChange: (enabled: boolean) => Msg
   readonly onEnableLocalAi: Msg
@@ -39,12 +45,11 @@ export interface HeaderHandlers<Msg> {
 
 export interface MessageHandlers<Msg> {
   readonly speakingMessageId: string | null
-  readonly copiedMessageId: string | null
-  readonly lastEngine: TtsEngineKind | null
+  readonly copiedKey: string | null
   readonly onSpeak: (messageId: string, text: string, language: LanguageCode) => Msg
   readonly onStopSpeak: Msg
-  readonly onCopy: (messageId: string, text: string) => Msg
-  readonly onShowCard: (messageId: string) => Msg
+  readonly onCopy: (key: string, text: string) => Msg
+  readonly onShowCard: (target: ShowCardTarget) => Msg
   readonly onRefine: (instruction: string) => Msg
 }
 
@@ -83,11 +88,48 @@ const renderAiBadge = <Msg>(h: Html.H<Msg>, status: LocalAiStatus, onEnable: Msg
   return styled(h.span, styles.statusPillMuted()).children('Cloud backup')
 }
 
+const renderExtraLanguages = <Msg>(
+  h: Html.H<Msg>,
+  props: {
+    readonly nativeLanguage: LanguageCode
+    readonly targetLanguage: LanguageCode
+    readonly extraTargetLanguages: ReadonlyArray<LanguageCode>
+    readonly onAdd: (language: LanguageCode) => Msg
+    readonly onRemove: (language: LanguageCode) => Msg
+  },
+) => {
+  const available = SUPPORTED_LANGUAGES.filter(
+    (code) =>
+      code !== props.nativeLanguage && code !== props.targetLanguage && !props.extraTargetLanguages.includes(code),
+  )
+  return styled(h.div, styles.extraLangRow()).children(
+    ...props.extraTargetLanguages.map((code) =>
+      styled(Button(h, { onPress: props.onRemove(code) }), styles.extraLangChip())
+        .key(code)
+        .attr('aria-label', `Remove ${LANGUAGE_LABELS[code]}`)
+        .children(`+ ${LANGUAGE_LABELS[code]} ×`),
+    ),
+    props.extraTargetLanguages.length < MAX_EXTRA_TARGET_LANGUAGES &&
+      styled(h.select, styles.addLangSelect())
+        .attr('aria-label', 'Add target language')
+        .value('')
+        .on('change', ({ value }) => {
+          const decoded = decodeLanguage(value)
+          return Option.isSome(decoded) ? props.onAdd(decoded.value) : undefined
+        })
+        .children(
+          h.option.attr('value', '').children('+ Multi-lang'),
+          ...available.map((code) => h.option.key(code).attr('value', code).children(LANGUAGE_LABELS[code])),
+        ),
+  )
+}
+
 export const renderHeader = <Msg>(
   h: Html.H<Msg>,
   props: {
     readonly nativeLanguage: LanguageCode
     readonly targetLanguage: LanguageCode
+    readonly extraTargetLanguages: ReadonlyArray<LanguageCode>
     readonly autoSpeak: boolean
     readonly localStatus: LocalAiStatus
     readonly lastEngine: TtsEngineKind | null
@@ -97,26 +139,35 @@ export const renderHeader = <Msg>(
 ) =>
   styled(h.header, styles.topBar()).children(
     styled(h.div, styles.topBarInner()).children(
-      styled(h.div, styles.langPill()).children(
-        styled(h.select, styles.langSelect())
-          .attr('aria-label', 'Your language')
-          .value(props.nativeLanguage)
-          .on('change', ({ value }) => {
-            const decoded = decodeLanguage(value)
-            return Option.isSome(decoded) ? props.handlers.onNativeChange(decoded.value) : undefined
-          })
-          .children(...languageOptions(h)),
-        styled(Button(h, { onPress: props.handlers.onSwap }), styles.swapButton())
-          .attr('aria-label', 'Swap languages')
-          .children('⇄'),
-        styled(h.select, styles.langSelect())
-          .attr('aria-label', 'Destination language')
-          .value(props.targetLanguage)
-          .on('change', ({ value }) => {
-            const decoded = decodeLanguage(value)
-            return Option.isSome(decoded) ? props.handlers.onTargetChange(decoded.value) : undefined
-          })
-          .children(...languageOptions(h)),
+      styled(h.div, styles.langCluster()).children(
+        styled(h.div, styles.langPill()).children(
+          styled(h.select, styles.langSelect())
+            .attr('aria-label', 'Your language')
+            .value(props.nativeLanguage)
+            .on('change', ({ value }) => {
+              const decoded = decodeLanguage(value)
+              return Option.isSome(decoded) ? props.handlers.onNativeChange(decoded.value) : undefined
+            })
+            .children(...languageOptions(h)),
+          styled(Button(h, { onPress: props.handlers.onSwap }), styles.swapButton())
+            .attr('aria-label', 'Swap languages')
+            .children('⇄'),
+          styled(h.select, styles.langSelect())
+            .attr('aria-label', 'Destination language')
+            .value(props.targetLanguage)
+            .on('change', ({ value }) => {
+              const decoded = decodeLanguage(value)
+              return Option.isSome(decoded) ? props.handlers.onTargetChange(decoded.value) : undefined
+            })
+            .children(...languageOptions(h)),
+        ),
+        renderExtraLanguages(h, {
+          nativeLanguage: props.nativeLanguage,
+          targetLanguage: props.targetLanguage,
+          extraTargetLanguages: props.extraTargetLanguages,
+          onAdd: props.handlers.onAddExtraLanguage,
+          onRemove: props.handlers.onRemoveExtraLanguage,
+        }),
       ),
       styled(h.div, styles.utilityRow()).children(
         renderAiBadge(h, props.localStatus, props.handlers.onEnableLocalAi),
@@ -144,17 +195,19 @@ export const renderEmptyState = <Msg>(
   props: {
     readonly nativeLanguage: LanguageCode
     readonly targetLanguage: LanguageCode
+    readonly extraTargetLanguages: ReadonlyArray<LanguageCode>
     readonly localStatus: LocalAiStatus
     readonly onPickStarter: (prompt: string) => Msg
     readonly onEnableLocalAi: Msg
   },
-) =>
-  styled(h.section, styles.emptyState()).children(
-    styled(h.h1, styles.emptyHeading()).children(
-      `${LANGUAGE_LABELS[props.nativeLanguage]} ⇄ ${LANGUAGE_LABELS[props.targetLanguage]}`,
-    ),
+) => {
+  const targetHeading = [props.targetLanguage, ...props.extraTargetLanguages]
+    .map((code) => LANGUAGE_LABELS[code])
+    .join(' + ')
+  return styled(h.section, styles.emptyState()).children(
+    styled(h.h1, styles.emptyHeading()).children(`${LANGUAGE_LABELS[props.nativeLanguage]} ⇄ ${targetHeading}`),
     styled(h.p, styles.emptyBody()).children(
-      'Pocket interpreter with spoken playback, phonetic reading, and photo translation. Runs locally in Chrome when available, with automatic cloud backup.',
+      'Pocket interpreter with hold-to-talk transcription, spoken playback, phonetic reading, and multi-language translation. Runs locally in Chrome when available, with automatic cloud backup.',
     ),
     props.localStatus === 'downloadable' &&
       styled(h.div, styles.localOfferCard()).children(
@@ -173,6 +226,7 @@ export const renderEmptyState = <Msg>(
       ),
     ),
   )
+}
 
 const sourceBadgeText = (message: ThreadMessageView): string => {
   if (message.status === 'streaming') return 'Translating…'
@@ -196,40 +250,70 @@ const renderUserTurn = <Msg>(h: Html.H<Msg>, message: ThreadMessageView) =>
       message.text.length > 0 && styled(h.p, styles.sourceText()).children(message.text),
     )
 
-const renderCardActions = <Msg>(
+const renderTranslationSection = <Msg>(
   h: Html.H<Msg>,
   props: {
-    readonly messageId: string
-    readonly primary: string
-    readonly speakable: string
-    readonly speakLanguage: LanguageCode
-    readonly isSpeaking: boolean
-    readonly isCopied: boolean
+    readonly message: ThreadMessageView
+    readonly section: TranslationParts
+    readonly sectionKey: string
+    readonly showOrigin: boolean
     readonly options: MessageHandlers<Msg>
   },
-) =>
-  styled(h.div, styles.cardFooter()).children(
-    styled(h.div, styles.actionGroup()).children(
-      props.speakable.length > 0 &&
-        styled(
-          Button(h, {
-            onPress: props.isSpeaking
-              ? props.options.onStopSpeak
-              : props.options.onSpeak(props.messageId, props.speakable, props.speakLanguage),
-          }),
-          styles.speakAction(),
-        ).children(props.isSpeaking ? 'Stop audio' : 'Speak'),
-      props.primary.length > 0 &&
-        styled(Button(h, { onPress: props.options.onShowCard(props.messageId) }), styles.secondaryAction()).children(
-          'Show big',
+) => {
+  const { message, section, sectionKey, options } = props
+  const primary = section.primary
+  const pronunciation = section.pronunciation
+  const speakLanguage = section.speakLanguage
+  const isSpeaking = options.speakingMessageId === sectionKey
+  const isCopied = options.copiedKey === sectionKey
+  const bodyText = primary.length > 0 ? primary : 'Translating…'
+
+  return styled(h.div, styles.translationCard())
+    .key(sectionKey)
+    .children(
+      styled(h.div, styles.cardHeader()).children(
+        styled(h.span, styles.sourceMeta()).children(LANGUAGE_LABELS[speakLanguage]),
+        props.showOrigin && styled(h.span, styles.metaText()).children(sourceBadgeText(message)),
+      ),
+      message.status === 'error'
+        ? styled(h.p, styles.errorBanner()).children(message.text)
+        : styled(h.p, styles.translationPrimary()).attr('aria-live', 'polite').children(bodyText),
+      pronunciation.length > 0 &&
+        styled(h.p, styles.pronunciationStrip()).attr('aria-label', 'Pronunciation guide').children(pronunciation),
+      section.note.length > 0 && styled(h.p, styles.translationNote()).children(section.note),
+      styled(h.div, styles.cardFooter()).children(
+        styled(h.div, styles.actionGroup()).children(
+          primary.length > 0 &&
+            styled(
+              Button(h, {
+                onPress: isSpeaking ? options.onStopSpeak : options.onSpeak(sectionKey, primary, speakLanguage),
+              }),
+              styles.speakAction(),
+            )
+              .attr('aria-label', isSpeaking ? 'Stop audio' : `Speak ${LANGUAGE_LABELS[speakLanguage]}`)
+              .children(isSpeaking ? 'Stop audio' : 'Speak'),
+          primary.length > 0 &&
+            styled(
+              Button(h, {
+                onPress: options.onShowCard({
+                  messageId: sectionKey,
+                  text: primary,
+                  pronunciation,
+                  language: speakLanguage,
+                }),
+              }),
+              styles.secondaryAction(),
+            )
+              .attr('aria-label', `Show ${LANGUAGE_LABELS[speakLanguage]} big`)
+              .children('Show big'),
+          primary.length > 0 &&
+            styled(Button(h, { onPress: options.onCopy(sectionKey, primary) }), styles.secondaryAction()).children(
+              isCopied ? 'Copied' : 'Copy',
+            ),
         ),
-      props.primary.length > 0 &&
-        styled(
-          Button(h, { onPress: props.options.onCopy(props.messageId, props.primary) }),
-          styles.secondaryAction(),
-        ).children(props.isCopied ? 'Copied' : 'Copy'),
-    ),
-  )
+      ),
+    )
+}
 
 export const renderMessage = <Msg>(
   h: Html.H<Msg>,
@@ -238,35 +322,19 @@ export const renderMessage = <Msg>(
   options: MessageHandlers<Msg>,
 ) => {
   if (message.role === 'user') return renderUserTurn(h, message)
-
-  const parsed = parseTranslationParts(message.text, message.speakLanguage)
-  const primary = parsed.primary
-  const pronunciation = message.pronunciation.length > 0 ? message.pronunciation : parsed.pronunciation
-  const speakable = message.speakText.length > 0 ? message.speakText : primary
-  const speakLanguage = message.status === 'done' ? message.speakLanguage : parsed.speakLanguage
-  const bodyText = primary.length > 0 ? primary : 'Translating…'
-
+  const sections = parseMultiTranslations(message.text, message.speakLanguage)
   return styled(h.article, styles.exchangeGroup())
     .key(message.id)
     .children(
-      styled(h.div, styles.translationCard()).children(
-        styled(h.div, styles.cardHeader()).children(
-          styled(h.span, styles.sourceMeta()).children(LANGUAGE_LABELS[speakLanguage]),
-          styled(h.span, styles.metaText()).children(sourceBadgeText(message)),
-        ),
-        message.status === 'error'
-          ? styled(h.p, styles.errorBanner()).children(message.text)
-          : styled(h.p, styles.translationPrimary()).attr('aria-live', 'polite').children(bodyText),
-        pronunciation.length > 0 &&
-          styled(h.p, styles.pronunciationStrip()).attr('aria-label', 'Pronunciation guide').children(pronunciation),
-        parsed.note.length > 0 && styled(h.p, styles.translationNote()).children(parsed.note),
-        renderCardActions(h, {
-          messageId: message.id,
-          primary,
-          speakable,
-          speakLanguage,
-          isSpeaking: options.speakingMessageId === message.id,
-          isCopied: options.copiedMessageId === message.id,
+      ...sections.map((section, index) =>
+        renderTranslationSection(h, {
+          message,
+          section:
+            sections.length === 1 && message.pronunciation.length > 0 && section.pronunciation.length === 0
+              ? { ...section, pronunciation: message.pronunciation }
+              : section,
+          sectionKey: sections.length === 1 ? message.id : `${message.id}-${section.speakLanguage}-${String(index)}`,
+          showOrigin: index === 0,
           options,
         }),
       ),
@@ -284,32 +352,29 @@ export const renderMessage = <Msg>(
 
 export const renderShowCardModal = <Msg>(
   h: Html.H<Msg>,
-  message: ThreadMessageView,
+  target: ShowCardTarget,
   options: {
     readonly isSpeaking: boolean
     readonly onSpeak: (messageId: string, text: string, language: LanguageCode) => Msg
     readonly onStopSpeak: Msg
     readonly onClose: Msg
   },
-) => {
-  const parsed = parseTranslationParts(message.text, message.speakLanguage)
-  const primary = message.speakText.length > 0 ? message.speakText : parsed.primary
-  const pronunciation = message.pronunciation.length > 0 ? message.pronunciation : parsed.pronunciation
-  return styled(h.div, styles.showOverlay())
+) =>
+  styled(h.div, modalStyles.showOverlay())
     .attr('role', 'dialog')
     .attr('aria-modal', 'true')
     .attr('aria-label', 'Enlarged translation card')
     .children(
-      styled(h.div, styles.showCard()).children(
-        styled(h.span, styles.sourceMeta()).children(LANGUAGE_LABELS[message.speakLanguage]),
-        styled(h.p, styles.showCardText()).children(primary),
-        pronunciation.length > 0 && styled(h.p, styles.pronunciationStrip()).children(pronunciation),
+      styled(h.div, modalStyles.showCard()).children(
+        styled(h.span, styles.sourceMeta()).children(LANGUAGE_LABELS[target.language]),
+        styled(h.p, modalStyles.showCardText()).children(target.text),
+        target.pronunciation.length > 0 && styled(h.p, styles.pronunciationStrip()).children(target.pronunciation),
         styled(h.div, styles.actionGroup()).children(
           styled(
             Button(h, {
               onPress: options.isSpeaking
                 ? options.onStopSpeak
-                : options.onSpeak(message.id, primary, message.speakLanguage),
+                : options.onSpeak(target.messageId, target.text, target.language),
             }),
             styles.speakAction(),
           ).children(options.isSpeaking ? 'Stop audio' : 'Speak aloud'),
@@ -317,4 +382,3 @@ export const renderShowCardModal = <Msg>(
         ),
       ),
     )
-}

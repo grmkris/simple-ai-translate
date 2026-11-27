@@ -7,22 +7,26 @@ import {
   CheckLocalAi,
   CheckVoiceSupport,
   EnableLocalAi,
-  ListenVoice,
   PrimeLocalAi,
+  ReleaseHoldVoice,
   SpeakTranslation,
+  StartHoldVoice,
   StopSpeaking,
   WarmupKokoro,
 } from '../src/AppCommands.ts'
 import { AppMessage } from '../src/AppModel.ts'
 
 describe('App story', () => {
-  it.effect('checks local AI and voice on boot, primes ready model, and auto-speaks completed replies', () =>
+  it.effect('checks local AI and voice on boot, adds multi-language target, and auto-speaks', () =>
     Effect.gen(function* () {
       const story = yield* Story.make(App, {})
       story
         .expectExact(CheckLocalAi, CheckVoiceSupport)
         .resolve(CheckLocalAi, 'ready')
         .resolve(CheckVoiceSupport, true)
+        .expectExact(PrimeLocalAi)
+        .resolve(PrimeLocalAi, Component.noop)
+        .send(AppMessage.AddedExtraLanguage({ language: 'ja' }))
         .expectExact(PrimeLocalAi)
         .resolve(PrimeLocalAi, Component.noop)
         .send(AppMessage.ToggledAutoSpeak({ enabled: true }))
@@ -44,14 +48,14 @@ describe('App story', () => {
         .expectExact(SpeakTranslation)
         .resolve(SpeakTranslation, 'browser-speech')
       assert.strictEqual(story.model.localAiStatus, 'ready')
-      assert.strictEqual(story.model.voiceSupported, true)
+      assert.deepStrictEqual(story.model.extraTargetLanguages, ['ja'])
       assert.strictEqual(story.model.messages.length, 2)
       assert.strictEqual(story.model.lastEngine, 'browser-speech')
       assert.strictEqual(story.model.speakingMessageId, null)
     }),
   )
 
-  it.effect('enables downloadable local AI, dictates via voice, and stops audio when disabling auto-speak', () =>
+  it.effect('supports hold-to-talk local audio transcription into composer draft', () =>
     Effect.gen(function* () {
       const story = yield* Story.make(App, {})
       story
@@ -63,15 +67,18 @@ describe('App story', () => {
         .resolve(EnableLocalAi, 'ready')
         .expectExact(PrimeLocalAi)
         .resolve(PrimeLocalAi, Component.noop)
-        .send(AppMessage.ClickedStartVoice())
-        .expectExact(ListenVoice)
-        .resolve(ListenVoice, 'Where is the train?')
+        .send(AppMessage.PressedHoldVoice())
+        .expectExact(StartHoldVoice)
+        .resolve(StartHoldVoice, Component.noop)
+        .send(AppMessage.ReleasedHoldVoice())
+        .expectExact(ReleaseHoldVoice)
+        .resolve(ReleaseHoldVoice, { transcript: 'Where is the train?', engine: 'local-audio' })
         .send(AppMessage.ToggledAutoSpeak({ enabled: false }))
         .expectExact(StopSpeaking)
         .resolve(StopSpeaking, Component.noop)
-      assert.strictEqual(story.model.localAiStatus, 'ready')
-      assert.strictEqual(story.model.messages.length, 2)
-      assert.strictEqual(story.model.messages[0]?.text, 'Where is the train?')
+      assert.strictEqual(story.model.voicePhase, 'idle')
+      assert.strictEqual(story.model.lastVoiceEngine, 'local-audio')
+      assert.strictEqual(story.model.draft, 'Where is the train?')
     }),
   )
 })
