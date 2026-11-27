@@ -17,7 +17,6 @@ import { ChatTransport } from './chat/ChatClient.ts'
 import { prepareImageAttachment } from './chat/ImageAttachment.ts'
 import { styled } from './Styled.ts'
 import { SpeechSynthesizer, TtsEngineKind, TtsFailure } from './tts/TtsService.ts'
-import { announceStatus, uiSdkLoaded } from './ui-sdk/Elements.ts'
 
 const ThreadMessage = Schema.Struct({
   id: Schema.String,
@@ -48,6 +47,7 @@ export const AppModel = Schema.Struct({
   speakingMessageId: Schema.NullOr(Schema.String),
   lastEngine: Schema.NullOr(TtsEngineKind),
   copiedMessageId: Schema.NullOr(Schema.String),
+  announcement: Schema.String,
   errorBanner: Schema.NullOr(Schema.String),
   sequence: Schema.Int,
 })
@@ -249,6 +249,7 @@ export const App = Html.component({
       speakingMessageId: null,
       lastEngine: null,
       copiedMessageId: null,
+      announcement: '',
       errorBanner: null,
       sequence: 0,
     }),
@@ -262,8 +263,11 @@ export const App = Html.component({
         }),
       ChangedMode: ($, { mode }) => $.evolve({ mode }),
       ToggledAutoSpeak: ($, { enabled }) => {
-        announceStatus(enabled ? 'Auto-speak enabled' : 'Auto-speak disabled')
-        const next = $.evolve({ autoSpeak: enabled, errorBanner: null })
+        const next = $.evolve({
+          autoSpeak: enabled,
+          announcement: enabled ? 'Auto-speak enabled' : 'Auto-speak disabled',
+          errorBanner: null,
+        })
         return enabled ? next.run(WarmupKokoro.make({})) : next.run(StopSpeaking.make({}))
       },
       UpdatedDraft: ($, { value }) => $.evolve({ draft: value }),
@@ -314,9 +318,9 @@ export const App = Html.component({
           messages: updateMessage($.model.messages, assistantId, (msg) => ({ ...msg, text: `${msg.text}${text}` })),
         }),
       CompletedStream: ($, { assistantId, model, speakText, speakLanguage }) => {
-        announceStatus(`Translation ready in ${LANGUAGE_LABELS[speakLanguage]}`)
         const updated = $.evolve({
           activeStream: null,
+          announcement: `Translation ready in ${LANGUAGE_LABELS[speakLanguage]}`,
           messages: updateMessage($.model.messages, assistantId, (msg) => ({
             ...msg,
             status: 'done',
@@ -376,62 +380,61 @@ export const App = Html.component({
       ]
     },
     view: (h, model) =>
-      styled(h.div, styles.shell())
-        .attr('data-ui-sdk', uiSdkLoaded ? 'ready' : 'ssr')
-        .children(
-          renderHeader(h, {
-            nativeLanguage: model.nativeLanguage,
-            targetLanguage: model.targetLanguage,
-            mode: model.mode,
-            autoSpeak: model.autoSpeak,
-            lastEngine: model.lastEngine,
-            hasMessages: model.messages.length > 0,
-            handlers: {
-              onNativeChange: (language) => AppMessage.ChangedNativeLanguage({ language }),
-              onTargetChange: (language) => AppMessage.ChangedTargetLanguage({ language }),
-              onSwap: AppMessage.ClickedSwapLanguages(),
-              onModeChange: (mode) => AppMessage.ChangedMode({ mode }),
-              onAutoSpeakChange: (enabled) => AppMessage.ToggledAutoSpeak({ enabled }),
-              onClear: AppMessage.ClickedClearChat(),
-            },
-          }),
-          styled(h.main, styles.threadScroll()).children(
-            styled(h.div, styles.threadInner()).children(
-              model.errorBanner !== null &&
-                styled(h.div, styles.errorBanner()).attr('role', 'alert').children(model.errorBanner),
-              ...(model.messages.length === 0
-                ? [
-                    renderEmptyState(h, {
-                      nativeLanguage: model.nativeLanguage,
-                      targetLanguage: model.targetLanguage,
-                      onPickStarter: (prompt) => AppMessage.SelectedStarterPrompt({ prompt }),
-                    }),
-                  ]
-                : model.messages.map((message) =>
-                    renderMessage(h, message, {
-                      speakingMessageId: model.speakingMessageId,
-                      copiedMessageId: model.copiedMessageId,
-                      onSpeak: (messageId, text, language) => AppMessage.ClickedSpeak({ messageId, text, language }),
-                      onStopSpeak: AppMessage.ClickedStopSpeak(),
-                      onCopy: (messageId, text) => AppMessage.ClickedCopy({ messageId, text }),
-                    }),
-                  )),
-            ),
+      styled(h.div, styles.shell()).children(
+        styled(h.div, styles.srOnly()).attr('role', 'status').attr('aria-live', 'polite').children(model.announcement),
+        renderHeader(h, {
+          nativeLanguage: model.nativeLanguage,
+          targetLanguage: model.targetLanguage,
+          mode: model.mode,
+          autoSpeak: model.autoSpeak,
+          lastEngine: model.lastEngine,
+          hasMessages: model.messages.length > 0,
+          handlers: {
+            onNativeChange: (language) => AppMessage.ChangedNativeLanguage({ language }),
+            onTargetChange: (language) => AppMessage.ChangedTargetLanguage({ language }),
+            onSwap: AppMessage.ClickedSwapLanguages(),
+            onModeChange: (mode) => AppMessage.ChangedMode({ mode }),
+            onAutoSpeakChange: (enabled) => AppMessage.ToggledAutoSpeak({ enabled }),
+            onClear: AppMessage.ClickedClearChat(),
+          },
+        }),
+        styled(h.main, styles.threadScroll()).children(
+          styled(h.div, styles.threadInner()).children(
+            model.errorBanner !== null &&
+              styled(h.div, styles.errorBanner()).attr('role', 'alert').children(model.errorBanner),
+            ...(model.messages.length === 0
+              ? [
+                  renderEmptyState(h, {
+                    nativeLanguage: model.nativeLanguage,
+                    targetLanguage: model.targetLanguage,
+                    onPickStarter: (prompt) => AppMessage.SelectedStarterPrompt({ prompt }),
+                  }),
+                ]
+              : model.messages.map((message) =>
+                  renderMessage(h, message, {
+                    speakingMessageId: model.speakingMessageId,
+                    copiedMessageId: model.copiedMessageId,
+                    onSpeak: (messageId, text, language) => AppMessage.ClickedSpeak({ messageId, text, language }),
+                    onStopSpeak: AppMessage.ClickedStopSpeak(),
+                    onCopy: (messageId, text) => AppMessage.ClickedCopy({ messageId, text }),
+                  }),
+                )),
           ),
-          renderComposer(h, {
-            nativeLanguage: model.nativeLanguage,
-            targetLanguage: model.targetLanguage,
-            draft: model.draft,
-            pendingImages: model.pendingImages,
-            isStreaming: model.activeStream !== null,
-            handlers: {
-              onPickFiles: (files) => AppMessage.PickedFiles({ files }),
-              onRemoveImage: (id) => AppMessage.RemovedPendingImage({ id }),
-              onDraftChange: (value) => AppMessage.UpdatedDraft({ value }),
-              onSubmit: AppMessage.SubmittedMessage(),
-              onStop: AppMessage.ClickedStopStream(),
-            },
-          }),
         ),
+        renderComposer(h, {
+          nativeLanguage: model.nativeLanguage,
+          targetLanguage: model.targetLanguage,
+          draft: model.draft,
+          pendingImages: model.pendingImages,
+          isStreaming: model.activeStream !== null,
+          handlers: {
+            onPickFiles: (files) => AppMessage.PickedFiles({ files }),
+            onRemoveImage: (id) => AppMessage.RemovedPendingImage({ id }),
+            onDraftChange: (value) => AppMessage.UpdatedDraft({ value }),
+            onSubmit: AppMessage.SubmittedMessage(),
+            onStop: AppMessage.ClickedStopStream(),
+          },
+        }),
+      ),
   })
   .pipe(Component.provide(AppCommandsLayer))

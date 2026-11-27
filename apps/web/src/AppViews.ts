@@ -1,4 +1,4 @@
-import { Button } from '@effect/ui-kit'
+import { Button, RadioGroup, Switch } from '@effect/ui-kit'
 import type { Html } from '@effect/ui/html'
 import {
   LANGUAGES,
@@ -13,13 +13,6 @@ import { Option, Schema } from 'effect'
 import * as styles from './App.styles.ts'
 import { styled } from './Styled.ts'
 import type { TtsEngineKind } from './tts/TtsService.ts'
-import {
-  UiSegmentedControl,
-  UiSegmentedControlIndicator,
-  UiSegmentedControlItem,
-  UiSwitch,
-  UiSwitchThumb,
-} from './ui-sdk/Elements.ts'
 
 export interface ThreadMessageView {
   readonly id: string
@@ -54,6 +47,8 @@ const STARTER_PROMPTS = [
   'Which platform does the next train to the city center leave from?',
   'Does this dish contain nuts or dairy?',
 ] as const
+
+const MODE_ITEMS = [{ value: 'instant' }, { value: 'deep' }] as const
 
 const decodeLanguage = Schema.decodeUnknownOption(LanguageCode)
 const decodeMode = Schema.decodeUnknownOption(Schema.Literals(['instant', 'deep']))
@@ -109,26 +104,33 @@ export const renderHeader = <Msg>(
             })
             .children(...languageOptions(h)),
         ),
-        UiSegmentedControl(h)
-          .attr('aria-label', 'Translation speed')
-          .value(props.mode)
-          .on('valuechange', ({ value }) => {
-            const decoded = decodeMode(value)
-            return Option.isSome(decoded) ? props.handlers.onModeChange(decoded.value) : undefined
-          })
-          .children(
-            UiSegmentedControlIndicator(h),
-            UiSegmentedControlItem(h).value('instant').children('Instant'),
-            UiSegmentedControlItem(h).value('deep').children('Deep'),
-          ),
-        styled(h.label, styles.switchField()).children(
-          'Auto-speak',
-          UiSwitch(h)
-            .attr('aria-label', 'Auto-speak translations')
-            .checked(props.autoSpeak)
-            .on('checkedchange', ({ value }) => props.handlers.onAutoSpeakChange(value))
-            .children(UiSwitchThumb(h)),
-        ),
+        RadioGroup(h, {
+          props: { value: props.mode, items: MODE_ITEMS },
+          onEmit: {
+            Picked: ({ value }) => {
+              const decoded = decodeMode(value)
+              return Option.isSome(decoded) ? props.handlers.onModeChange(decoded.value) : undefined
+            },
+          },
+          view: (parts) =>
+            parts
+              .root(styled(h.div, styles.modeGroup()).attr('aria-label', 'Translation speed'))
+              .children(
+                parts.radio({ element: styled(h.button, styles.modeOption()), value: 'instant' }).children('Instant'),
+                parts.radio({ element: styled(h.button, styles.modeOption()), value: 'deep' }).children('Deep'),
+              ),
+        }),
+        Switch(h, {
+          props: { checked: props.autoSpeak, name: 'auto-speak' },
+          onToggle: ({ checked }) => props.handlers.onAutoSpeakChange(checked),
+          view: (parts) =>
+            styled(h.label, styles.switchField()).children(
+              'Auto-speak',
+              parts
+                .root(styled(h.button, styles.switchTrack()).attr('aria-label', 'Auto-speak translations'))
+                .children(parts.thumb(styled(h.span, styles.switchThumb()))),
+            ),
+        }),
         props.hasMessages &&
           styled(Button(h, { onPress: props.handlers.onClear }), styles.ghostButton()).children('Clear'),
       ),

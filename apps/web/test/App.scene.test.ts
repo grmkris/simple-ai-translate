@@ -42,6 +42,7 @@ describe('App scene', () => {
           speakingMessageId: null,
           lastEngine: null,
           copiedMessageId: null,
+          announcement: '',
           errorBanner: null,
           sequence: 1,
         })

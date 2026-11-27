@@ -1,10 +1,10 @@
 {
   "browserInitialGzip": {
-    "bytes": 130000,
-    "why": "Task 0.2 baseline (115.7 KB gzip): Effect 4 + Effect UI + @ui-sdk/web (switch, segmented-control) + zyzz; kokoro-js isolated in lazy Web Worker"
+    "bytes": 115000,
+    "why": "Native Effect UI + @effect/ui-kit (103.2 KB gzip, -12.5 KB after dropping UI SDK); kokoro-js isolated in lazy Web Worker"
   },
   "browserAllGzip": {
-    "bytes": 150000,
-    "why": "Task 0.2 baseline: all main client chunks + CSS gzipped"
+    "bytes": 130000,
+    "why": "Native Effect UI + @effect/ui-kit: all main client chunks + CSS gzipped"
   }
 }

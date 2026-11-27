@@ -91,6 +91,83 @@ export const switchField = style({
   fontSize: 'control',
   fontWeight: 500,
   color: 'ink',
+  cursor: 'pointer',
+})
+
+export const switchTrack = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  inlineSize: '42px',
+  blockSize: '24px',
+  padding: '2px',
+  borderWidth: '0',
+  borderRadius: 'pill',
+  backgroundColor: 'border',
+  cursor: 'pointer',
+  transitionProperty: 'background-color',
+  transitionDuration: 'fast',
+  transitionTimingFunction: 'standard',
+  '&[data-checked]': {
+    backgroundColor: 'live',
+  },
+})
+
+export const switchThumb = style({
+  display: 'block',
+  inlineSize: '20px',
+  blockSize: '20px',
+  borderRadius: 'pill',
+  backgroundColor: 'surface',
+  transitionProperty: 'transform',
+  transitionDuration: 'fast',
+  transitionTimingFunction: 'standard',
+  '&[data-checked]': {
+    transform: 'translateX(18px)',
+  },
+})
+
+export const modeGroup = style({
+  display: 'inline-grid',
+  gridAutoFlow: 'column',
+  gridAutoColumns: '1fr',
+  padding: '3px',
+  borderRadius: 'inner',
+  backgroundColor: 'surfaceMuted',
+  borderWidth: '1px',
+  borderStyle: 'solid',
+  borderColor: 'border',
+})
+
+export const modeOption = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  minBlockSize: '34px',
+  paddingInline: '12px',
+  borderWidth: '0',
+  borderRadius: 'chip',
+  backgroundColor: 'transparent !custom',
+  fontSize: 'control',
+  fontWeight: 600,
+  color: 'inkMuted',
+  cursor: 'pointer',
+  transitionProperty: 'color, background-color',
+  transitionDuration: 'fast',
+  transitionTimingFunction: 'standard',
+  '&[data-checked]': {
+    backgroundColor: 'surface',
+    color: 'ink',
+    boxShadow: 'card',
+  },
+})
+
+export const srOnly = style({
+  position: 'absolute',
+  inlineSize: '1px',
+  blockSize: '1px',
+  overflow: 'hidden',
+  clipPath: 'inset(50%)',
+  whiteSpace: 'nowrap',
 })
 
 export const threadScroll = style({
