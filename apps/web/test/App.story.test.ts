@@ -4,6 +4,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import { App } from '../src/App.ts'
 import {
+  CancelHoldVoice,
   CheckLocalAi,
   CheckVoiceSupport,
   DownloadVoicePack,
@@ -83,11 +84,19 @@ describe('App story', () => {
         .resolve(EnableLocalAi, 'ready')
         .expectExact(PrimeLocalAi)
         .resolve(PrimeLocalAi, Component.noop)
-        .send(AppMessage.PressedHoldVoice())
+        .send(AppMessage.PressedHoldVoice({ x: 200, y: 700 }))
+        .expectExact(StartHoldVoice)
+        .resolve(StartHoldVoice, Component.noop)
+        .send(AppMessage.MovedHoldVoice({ x: 200, y: 620 }))
+        .send(AppMessage.ReleasedHoldVoice({ x: 200, y: 620 }))
+        .expectExact(CancelHoldVoice)
+        .resolve(CancelHoldVoice, Component.noop)
+        .send(AppMessage.PressedHoldVoice({ x: 200, y: 700 }))
         .expectExact(StartHoldVoice)
         .resolve(StartHoldVoice, Component.noop)
         .send(AppMessage.ReceivedLiveTranscript({ text: 'Kje je železniška' }))
-        .send(AppMessage.ReleasedHoldVoice())
+        .send(AppMessage.MovedHoldVoice({ x: 120, y: 700 }))
+        .send(AppMessage.ReleasedHoldVoice({ x: 120, y: 700 }))
         .expectExact(ReleaseHoldVoice)
         .resolve(ReleaseHoldVoice, { transcript: 'Kje je železniška postaja?', engine: 'whisper-webgpu' })
         .send(AppMessage.ClickedRemoveVoice({ language: 'sl' }))
@@ -102,6 +111,20 @@ describe('App story', () => {
       assert.deepStrictEqual(story.model.cachedVoices, [])
       assert.strictEqual(story.model.lastVoiceEngine, 'whisper-webgpu')
       assert.strictEqual(story.model.draft, 'Kje je železniška postaja?')
+      assert.strictEqual(story.model.messages.length, 0)
+
+      story
+        .send(AppMessage.UpdatedDraft({ value: '' }))
+        .send(AppMessage.PressedHoldVoice({ x: 200, y: 700 }))
+        .expectExact(StartHoldVoice)
+        .resolve(StartHoldVoice, Component.noop)
+        .send(AppMessage.ReleasedHoldVoice({ x: 200, y: 700 }))
+        .expectExact(ReleaseHoldVoice)
+        .resolve(ReleaseHoldVoice, { transcript: 'Dober dan', engine: 'whisper-webgpu' })
+      assert.strictEqual(story.model.draft, '')
+      assert.strictEqual(story.model.messages.length, 2)
+      assert.strictEqual(story.model.messages[0]?.text, 'Dober dan')
+      assert.notStrictEqual(story.model.activeStream, null)
     }),
   )
 })

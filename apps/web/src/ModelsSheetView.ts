@@ -1,13 +1,12 @@
 import { Button } from '@effect/ui-kit'
 import type { Html } from '@effect/ui/html'
-import { LANGUAGES, localVoicePackOf } from '@simple-ai-translate/protocol'
+import { LANGUAGES, SUPPORTED_LANGUAGES, localVoicePackOf } from '@simple-ai-translate/protocol'
 import type { LanguageCode } from '@simple-ai-translate/protocol'
 import type { LocalAiStatus } from './chat/ChatClient.ts'
 import { checkIcon, downloadIcon, trashIcon } from './Icons.ts'
-import { renderSheetHeader, ui } from './ui.ts'
+import { ui } from './ui.ts'
 
-export interface ModelsSheetHandlers<Msg> {
-  readonly onClose: Msg
+export interface ModelsPanelHandlers<Msg> {
   readonly onDownloadVoice: (language: LanguageCode) => Msg
   readonly onRemoveVoice: (language: LanguageCode) => Msg
   readonly onDownloadWhisper: Msg
@@ -94,7 +93,9 @@ const renderWhisperRow = <Msg>(
           ),
         h.span
           .class(ui.modelMeta)
-          .children(`~${String(WHISPER_SIZE_MB)} MB, offline hold-to-talk for all 18 languages`),
+          .children(
+            `~${String(WHISPER_SIZE_MB)} MB, offline hold-to-talk for all ${String(SUPPORTED_LANGUAGES.length)} languages`,
+          ),
       ),
     h.div.class('flex items-center gap-1.5 shrink-0').children(
       props.whisperCached
@@ -187,7 +188,7 @@ const renderTripPackBanner = <Msg>(
       .children(downloadIcon(h), props.busyModelId === 'pack:trip' ? 'Downloading…' : 'Download all'),
   )
 
-export const renderModelsSheet = <Msg>(
+export const renderModelsContent = <Msg>(
   h: Html.H<Msg>,
   props: {
     readonly activeLanguages: ReadonlyArray<LanguageCode>
@@ -195,7 +196,7 @@ export const renderModelsSheet = <Msg>(
     readonly whisperCached: boolean
     readonly localStatus: LocalAiStatus
     readonly busyModelId: string | null
-    readonly handlers: ModelsSheetHandlers<Msg>
+    readonly handlers: ModelsPanelHandlers<Msg>
   },
 ) => {
   const missingVoicePacks = props.activeLanguages.filter(
@@ -206,54 +207,41 @@ export const renderModelsSheet = <Msg>(
     (props.whisperCached ? 0 : WHISPER_SIZE_MB)
   const missingCount = missingVoicePacks.length + (props.whisperCached ? 0 : 1)
 
-  return h.div
-    .class(ui.sheetOverlay)
-    .attr('role', 'dialog')
-    .attr('aria-modal', 'true')
-    .attr('aria-label', 'Offline models')
-    .children(
-      h.div.class(ui.sheetCard).children(
-        renderSheetHeader(h, {
-          title: 'Offline models',
-          subtitle: 'Stored locally in your browser so voices and hold-to-talk work on-device.',
-          closeLabel: 'Close',
-          onClose: props.handlers.onClose,
-        }),
-        renderTripPackBanner(h, {
-          missingCount,
-          missingMb,
-          busyModelId: props.busyModelId,
-          onDownloadTripPack: props.handlers.onDownloadTripPack,
-        }),
-        h.div.class(ui.sheetSection).children(
-          h.span.class(ui.sheetSectionLabel).children('Voice output (Text-to-Speech)'),
-          h.div.class('grid gap-2').children(
-            ...props.activeLanguages.map((code) =>
-              renderVoiceRow(h, {
-                code,
-                isCached: props.cachedVoices.includes(code),
-                busyModelId: props.busyModelId,
-                onDownload: props.handlers.onDownloadVoice(code),
-                onRemove: props.handlers.onRemoveVoice(code),
-              }),
-            ),
-          ),
-        ),
-        h.div.class(ui.sheetSection).children(
-          h.span.class(ui.sheetSectionLabel).children('Voice input (Speech-to-Text)'),
-          renderWhisperRow(h, {
-            whisperCached: props.whisperCached,
+  return h.div.class('grid gap-4').children(
+    renderTripPackBanner(h, {
+      missingCount,
+      missingMb,
+      busyModelId: props.busyModelId,
+      onDownloadTripPack: props.handlers.onDownloadTripPack,
+    }),
+    h.div.class(ui.sheetSection).children(
+      h.span.class(ui.sheetSectionLabel).children('Voice output (Text-to-Speech)'),
+      h.div.class('grid gap-2').children(
+        ...props.activeLanguages.map((code) =>
+          renderVoiceRow(h, {
+            code,
+            isCached: props.cachedVoices.includes(code),
             busyModelId: props.busyModelId,
-            onDownload: props.handlers.onDownloadWhisper,
-            onRemove: props.handlers.onRemoveWhisper,
+            onDownload: props.handlers.onDownloadVoice(code),
+            onRemove: props.handlers.onRemoveVoice(code),
           }),
         ),
-        h.div
-          .class(ui.sheetSection)
-          .children(
-            h.span.class(ui.sheetSectionLabel).children('Translator AI'),
-            renderLlmRows(h, props.localStatus, props.handlers.onEnableLocalAi),
-          ),
       ),
-    )
+    ),
+    h.div.class(ui.sheetSection).children(
+      h.span.class(ui.sheetSectionLabel).children('Voice input (Speech-to-Text)'),
+      renderWhisperRow(h, {
+        whisperCached: props.whisperCached,
+        busyModelId: props.busyModelId,
+        onDownload: props.handlers.onDownloadWhisper,
+        onRemove: props.handlers.onRemoveWhisper,
+      }),
+    ),
+    h.div
+      .class(ui.sheetSection)
+      .children(
+        h.span.class(ui.sheetSectionLabel).children('Translator AI'),
+        renderLlmRows(h, props.localStatus, props.handlers.onEnableLocalAi),
+      ),
+  )
 }

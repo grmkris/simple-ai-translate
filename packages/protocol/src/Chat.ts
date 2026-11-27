@@ -83,6 +83,14 @@ const LANG_LINE_PATTERN = /(?:^|\r?\n)lang:\s*([a-z]{2})\s*$/iu
 const PRONUNCIATION_SEP = /\r?\n~~~+\r?\n/u
 const NOTE_SEP = /\r?\n---+\r?\n/u
 const MULTI_LANG_HEADER = /(?:^|\r?\n)===([a-z]{2})\r?\n/giu
+const INLINE_TILDE_LINE = /^\s*~~~+\s*(.*?)\s*(?:~~~+)?\s*$/u
+const INLINE_DASH_LINE = /^\s*---+\s*(.*?)\s*(?:---+)?\s*$/u
+
+const stripEdgeDelimiters = (value: string): string =>
+  value
+    .replace(/^(?:~~~+|---+)\s*/u, '')
+    .replace(/\s*(?:~~~+|---+)$/u, '')
+    .trim()
 
 export const allTargetLanguagesOf = (
   request: Pick<ChatRequest, 'targetLanguage' | 'extraTargetLanguages'>,
@@ -92,6 +100,49 @@ export const allTargetLanguagesOf = (
     seen.add(extra)
   }
   return [...seen]
+}
+
+const pushNonEmpty = (target: string[], value: string) => {
+  if (value.length > 0) target.push(value)
+}
+
+const classifyInlineLine = (
+  line: string,
+  inNoteBlock: boolean,
+): { readonly bucket: 'primary' | 'pronunciation' | 'note'; readonly text: string; readonly nextNote: boolean } => {
+  if (inNoteBlock) return { bucket: 'note', text: stripEdgeDelimiters(line), nextNote: true }
+  const tilde = INLINE_TILDE_LINE.exec(line)
+  if (tilde !== null) return { bucket: 'pronunciation', text: stripEdgeDelimiters(tilde[1] ?? ''), nextNote: false }
+  const dash = INLINE_DASH_LINE.exec(line)
+  if (dash !== null) {
+    return { bucket: 'note', text: stripEdgeDelimiters(dash[1] ?? ''), nextNote: !/---+\s*$/u.test(line) }
+  }
+  return { bucket: 'primary', text: line, nextNote: false }
+}
+
+const parseInlineFallback = (
+  primaryBlock: string,
+  existingPronunciation: string,
+  existingNote: string,
+): { readonly primary: string; readonly pronunciation: string; readonly note: string } => {
+  const primaryLines: string[] = []
+  const pronLines: string[] = existingPronunciation.length > 0 ? [existingPronunciation] : []
+  const noteLines: string[] = existingNote.length > 0 ? [existingNote] : []
+  let inNoteBlock = false
+
+  for (const line of primaryBlock.split(/\r?\n/u)) {
+    const classified = classifyInlineLine(line, inNoteBlock)
+    inNoteBlock = classified.nextNote
+    if (classified.bucket === 'primary') primaryLines.push(classified.text)
+    else if (classified.bucket === 'pronunciation') pushNonEmpty(pronLines, classified.text)
+    else pushNonEmpty(noteLines, classified.text)
+  }
+
+  return {
+    primary: primaryLines.join('\n').trim(),
+    pronunciation: pronLines.join(' ').trim(),
+    note: noteLines.join('\n').trim(),
+  }
 }
 
 export const parseTranslationParts = (raw: string, fallbackLanguage: LanguageCode): TranslationParts => {
@@ -111,7 +162,7 @@ export const parseTranslationParts = (raw: string, fallbackLanguage: LanguageCod
   const noteMatch = NOTE_SEP.exec(body)
   if (noteMatch !== null) {
     head = body.slice(0, noteMatch.index)
-    note = body.slice(noteMatch.index + noteMatch[0].length).trim()
+    note = stripEdgeDelimiters(body.slice(noteMatch.index + noteMatch[0].length))
   }
 
   let primary = head.trim()
@@ -119,10 +170,11 @@ export const parseTranslationParts = (raw: string, fallbackLanguage: LanguageCod
   const pronMatch = PRONUNCIATION_SEP.exec(head)
   if (pronMatch !== null) {
     primary = head.slice(0, pronMatch.index).trim()
-    pronunciation = head.slice(pronMatch.index + pronMatch[0].length).trim()
+    pronunciation = stripEdgeDelimiters(head.slice(pronMatch.index + pronMatch[0].length))
   }
 
-  return { primary, pronunciation, note, speakLanguage }
+  const cleaned = parseInlineFallback(primary, pronunciation, note)
+  return { ...cleaned, speakLanguage }
 }
 
 export const parseMultiTranslations = (

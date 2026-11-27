@@ -241,6 +241,33 @@ export class StopSpeaking extends Command.Service<StopSpeaking>()('StopSpeaking'
   )
 }
 
+export class CopyClipboard extends Command.Service<CopyClipboard>()('CopyClipboard', {
+  args: { key: Schema.String, text: Schema.String },
+  success: Schema.String,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.succeed(({ key, text }) =>
+      Effect.tryPromise({
+        try: async () => {
+          if (typeof navigator !== 'undefined' && 'clipboard' in navigator) {
+            await navigator.clipboard.writeText(text)
+          }
+        },
+        catch: () => undefined,
+      }).pipe(Effect.ignore, Effect.as(key)),
+    ),
+  )
+}
+
+export class ClearCopyDelay extends Command.Service<ClearCopyDelay>()('ClearCopyDelay', {
+  args: {},
+  success: Component.Noop,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.succeed(() => Effect.sleep('1500 millis').pipe(Effect.as(Component.noop))),
+  )
+}
+
 export const AppCommandsLayer = Layer.mergeAll(
   CheckLocalAi.layer,
   EnableLocalAi.layer,
@@ -258,4 +285,6 @@ export const AppCommandsLayer = Layer.mergeAll(
   WarmupKokoro.layer,
   SpeakTranslation.layer,
   StopSpeaking.layer,
+  CopyClipboard.layer,
+  ClearCopyDelay.layer,
 )

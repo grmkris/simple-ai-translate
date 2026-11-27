@@ -1,18 +1,20 @@
-import { Command, Component, Subscription } from '@effect/ui'
-import { Html, HtmlSubscription } from '@effect/ui/html'
+import { Command, Component } from '@effect/ui'
+import { Html } from '@effect/ui/html'
 import {
   LANGUAGES,
   LANGUAGE_LABELS,
   MAX_EXTRA_TARGET_LANGUAGES,
   MAX_IMAGES_PER_MESSAGE,
 } from '@simple-ai-translate/protocol'
-import type { ChatStreamEvent, LanguageCode } from '@simple-ai-translate/protocol'
-import { Effect, Match, Schema, Stream } from 'effect'
+import type { LanguageCode } from '@simple-ai-translate/protocol'
+import { Effect, Match, Schema } from 'effect'
 import {
   AppCommandsLayer,
   CancelHoldVoice,
   CheckLocalAi,
   CheckVoiceSupport,
+  ClearCopyDelay,
+  CopyClipboard,
   DownloadTripPack,
   DownloadVoicePack,
   DownloadWhisperPack,
@@ -27,37 +29,38 @@ import {
   StopSpeaking,
   WarmupKokoro,
 } from './AppCommands.ts'
-import { AppMessage, AppModel, activeLanguagesOf, startSubmit, updateMessage } from './AppModel.ts'
+import {
+  AppMessage,
+  AppModel,
+  INITIAL_APP_MODEL,
+  activeLanguagesOf,
+  appendDraftText,
+  applyPickedLanguage,
+  completeVoiceModel,
+  selectAttachableFiles,
+  startSubmit,
+  updateMessage,
+} from './AppModel.ts'
 import { renderAppShell } from './AppShellView.ts'
-import { ChatTransport } from './chat/ChatClient.ts'
-import { prepareImageAttachment } from './chat/ImageAttachment.ts'
-import { SpeechInput } from './voice/SpeechInput.ts'
+import { appSubscriptions } from './AppSubscriptions.ts'
+import { prepareFileAttachment } from './chat/ImageAttachment.ts'
+import { defaultVoiceReleaseMode, resolveVoiceReleaseMode } from './voice/voiceGesture.ts'
 
-const PrepareImage = Command.make(
-  'PrepareImage',
+const PrepareAttachment = Command.make(
+  'PrepareAttachment',
   { args: { file: Schema.instanceOf(File) }, mode: 'concurrent' },
   ({ file }) =>
-    prepareImageAttachment(file).pipe(
+    prepareFileAttachment(file).pipe(
       Effect.match({
-        onSuccess: (image) => AppMessage.AttachedImage({ image }),
+        onSuccess: (prepared) =>
+          Match.value(prepared).pipe(
+            Match.tag('Image', ({ image }) => AppMessage.AttachedImage({ image })),
+            Match.tag('Text', ({ name, text }) => AppMessage.AttachedTextFile({ name, text })),
+            Match.exhaustive,
+          ),
         onFailure: (error) => AppMessage.FailedAttachImage({ reason: error.reason }),
       }),
     ),
-)
-
-const CopyText = Command.make('CopyText', { args: { key: Schema.String, text: Schema.String } }, ({ key, text }) =>
-  Effect.tryPromise({
-    try: async () => {
-      if (typeof navigator !== 'undefined' && 'clipboard' in navigator) {
-        await navigator.clipboard.writeText(text)
-      }
-    },
-    catch: () => undefined,
-  }).pipe(Effect.ignore, Effect.as(AppMessage.CompletedCopy({ key }))),
-)
-
-const ClearCopyBadge = Command.make('ClearCopyBadge', { args: {} }, () =>
-  Effect.sleep('1500 millis').pipe(Effect.as(AppMessage.ClearedCopyIndicator())),
 )
 
 const speakCommand = (messageId: string, text: string, language: LanguageCode) =>
@@ -74,16 +77,6 @@ const primeIfReady = (
   extraTargetLanguages: ReadonlyArray<LanguageCode>,
 ) => PrimeLocalAi.make({ nativeLanguage, targetLanguage, extraTargetLanguages: [...extraTargetLanguages] })
 
-const mapStreamEvent = (assistantId: string) =>
-  Match.type<ChatStreamEvent>().pipe(
-    Match.tag('Delta', ({ text }) => AppMessage.ReceivedStreamDelta({ assistantId, text })),
-    Match.tag('Done', ({ model, source, speakText, pronunciation, speakLanguage }) =>
-      AppMessage.CompletedStream({ assistantId, model, source, speakText, pronunciation, speakLanguage }),
-    ),
-    Match.tag('Error', ({ message }) => AppMessage.FailedStream({ assistantId, message })),
-    Match.exhaustive,
-  )
-
 export const App = Html.component({
   name: 'App',
   model: AppModel,
@@ -91,34 +84,7 @@ export const App = Html.component({
 })
   .make({
     init: ($) =>
-      $.set({
-        nativeLanguage: 'en',
-        targetLanguage: 'es',
-        extraTargetLanguages: [],
-        mode: 'instant',
-        localAiStatus: 'checking',
-        voiceSupported: false,
-        voicePhase: 'idle',
-        liveTranscript: '',
-        lastVoiceEngine: null,
-        cachedVoices: [],
-        whisperCached: false,
-        busyModelId: null,
-        modelsSheetOpen: false,
-        optionsSheetOpen: false,
-        autoSpeak: false,
-        draft: '',
-        pendingImages: [],
-        messages: [],
-        activeStream: null,
-        speakingMessageId: null,
-        showCard: null,
-        lastEngine: null,
-        copiedKey: null,
-        announcement: '',
-        errorBanner: null,
-        sequence: 0,
-      }).run(
+      $.set(INITIAL_APP_MODEL).run(
         CheckLocalAi.make({}).pipe(Command.map((status) => AppMessage.CompletedCheckLocalAi({ status }))),
         CheckVoiceSupport.make({}).pipe(Command.map((supported) => AppMessage.CompletedCheckVoice({ supported }))),
         LoadModelInventory.make({}).pipe(Command.map((inv) => AppMessage.CompletedLoadModelInventory(inv))),
@@ -146,10 +112,18 @@ export const App = Html.component({
       CompletedCheckVoice: ($, { supported }) => $.evolve({ voiceSupported: supported }),
       CompletedLoadModelInventory: ($, { cachedVoices, whisperCached }) =>
         $.evolve({ cachedVoices: [...cachedVoices], whisperCached }),
-      OpenedModelsSheet: ($) => $.evolve({ modelsSheetOpen: true, optionsSheetOpen: false, errorBanner: null }),
-      ClosedModelsSheet: ($) => $.evolve({ modelsSheetOpen: false }),
-      OpenedOptionsSheet: ($) => $.evolve({ optionsSheetOpen: true, modelsSheetOpen: false, errorBanner: null }),
-      ClosedOptionsSheet: ($) => $.evolve({ optionsSheetOpen: false }),
+      OpenedSettingsSheet: ($, { tab }) => $.evolve({ settingsTab: tab, languagePickerSlot: null, errorBanner: null }),
+      ClosedSettingsSheet: ($) => $.evolve({ settingsTab: null }),
+      OpenedLanguagePicker: ($, { slot }) => $.evolve({ languagePickerSlot: slot, languageQuery: '' }),
+      UpdatedLanguageQuery: ($, { query }) => $.evolve({ languageQuery: query }),
+      ClosedLanguagePicker: ($) => $.evolve({ languagePickerSlot: null, languageQuery: '' }),
+      PickedLanguage: ($, { language }) => {
+        const { next, changed } = applyPickedLanguage($.model, language)
+        const updated = $.set(next)
+        return changed && next.localAiStatus === 'ready'
+          ? updated.run(primeIfReady(next.nativeLanguage, next.targetLanguage, next.extraTargetLanguages))
+          : updated
+      },
       ClickedDownloadVoice: ($, { language }) =>
         $.evolve({ busyModelId: `voice:${language}`, errorBanner: null }).run(
           DownloadVoicePack.make({ language }).pipe(
@@ -286,15 +260,27 @@ export const App = Html.component({
         })
         return enabled ? next.run(WarmupKokoro.make({})) : next.run(StopSpeaking.make({}))
       },
+      ToggledVoiceAutoSend: ($, { enabled }) =>
+        $.evolve({
+          voiceAutoSend: enabled,
+          voiceReleaseMode: defaultVoiceReleaseMode(enabled),
+          announcement: enabled ? 'Voice auto-send enabled' : 'Voice puts transcript in box',
+        }),
       UpdatedDraft: ($, { value }) => $.evolve({ draft: value }),
       SelectedStarterPrompt: ($, { prompt }) => {
         const submitted = startSubmit($.model, prompt)
         return submitted === null ? $.model : $.evolve(submitted)
       },
-      PressedHoldVoice: ($) => {
+      PressedHoldVoice: ($, { x, y }) => {
         if ($.model.voicePhase !== 'idle') return $.model
         const nativeInfo = LANGUAGES[$.model.nativeLanguage]
-        return $.evolve({ voicePhase: 'recording', liveTranscript: '', errorBanner: null }).run(
+        return $.evolve({
+          voicePhase: 'recording',
+          voicePressOrigin: { x, y },
+          voiceReleaseMode: defaultVoiceReleaseMode($.model.voiceAutoSend),
+          liveTranscript: '',
+          errorBanner: null,
+        }).run(
           StartHoldVoice.make({
             bcp47: nativeInfo.bcp47,
             languageLabel: nativeInfo.label,
@@ -307,9 +293,31 @@ export const App = Html.component({
           ),
         )
       },
-      ReleasedHoldVoice: ($) => {
+      MovedHoldVoice: ($, { x, y }) => {
         if ($.model.voicePhase !== 'recording') return $.model
-        return $.evolve({ voicePhase: 'transcribing' }).run(
+        const mode = resolveVoiceReleaseMode($.model.voicePressOrigin, { x, y }, $.model.voiceAutoSend)
+        return mode === $.model.voiceReleaseMode ? $.model : $.evolve({ voiceReleaseMode: mode })
+      },
+      ReleasedHoldVoice: ($, { x, y }) => {
+        if ($.model.voicePhase !== 'recording') return $.model
+        const finalMode =
+          x !== undefined && y !== undefined
+            ? resolveVoiceReleaseMode($.model.voicePressOrigin, { x, y }, $.model.voiceAutoSend)
+            : $.model.voiceReleaseMode
+        if (finalMode === 'cancel') {
+          return $.evolve({
+            voicePhase: 'idle',
+            voicePressOrigin: null,
+            voiceReleaseMode: defaultVoiceReleaseMode($.model.voiceAutoSend),
+            liveTranscript: '',
+            announcement: 'Voice recording cancelled',
+          }).run(CancelHoldVoice.make({}))
+        }
+        return $.evolve({
+          voicePhase: 'transcribing',
+          voicePressOrigin: null,
+          voiceReleaseMode: finalMode,
+        }).run(
           ReleaseHoldVoice.make({}).pipe(
             Command.match({
               onSuccess: ({ transcript, engine }) => AppMessage.CompletedVoiceTranscription({ transcript, engine }),
@@ -321,33 +329,40 @@ export const App = Html.component({
       CancelledHoldVoice: ($) =>
         $.model.voicePhase === 'idle'
           ? $.model
-          : $.evolve({ voicePhase: 'idle', liveTranscript: '' }).run(CancelHoldVoice.make({})),
+          : $.evolve({
+              voicePhase: 'idle',
+              voicePressOrigin: null,
+              voiceReleaseMode: defaultVoiceReleaseMode($.model.voiceAutoSend),
+              liveTranscript: '',
+            }).run(CancelHoldVoice.make({})),
       ReceivedLiveTranscript: ($, { text }) =>
         $.model.voicePhase === 'recording' ? $.evolve({ liveTranscript: text }) : $.model,
-      CompletedVoiceTranscription: ($, { transcript, engine }) => {
-        const clean = transcript.trim()
-        if (clean.length === 0) return $.evolve({ voicePhase: 'idle', liveTranscript: '', lastVoiceEngine: engine })
-        const nextDraft = $.model.draft.trim().length > 0 ? `${$.model.draft.trim()} ${clean}` : clean
-        return $.evolve({
+      CompletedVoiceTranscription: ($, { transcript, engine }) =>
+        $.set(completeVoiceModel($.model, transcript, engine)),
+      FailedVoiceInput: ($, { reason }) =>
+        $.evolve({
           voicePhase: 'idle',
+          voicePressOrigin: null,
+          voiceReleaseMode: defaultVoiceReleaseMode($.model.voiceAutoSend),
           liveTranscript: '',
-          lastVoiceEngine: engine,
-          draft: nextDraft,
-          announcement: 'Voice transcribed into message box',
-        })
-      },
-      FailedVoiceInput: ($, { reason }) => $.evolve({ voicePhase: 'idle', liveTranscript: '', errorBanner: reason }),
+          errorBanner: reason,
+        }),
       PickedFiles: ($, { files }) => {
-        const remaining = Math.max(0, MAX_IMAGES_PER_MESSAGE - $.model.pendingImages.length)
-        const selected = files.slice(0, remaining)
+        const selected = selectAttachableFiles(files, $.model.pendingImages.length)
         if (selected.length === 0) return $.model
         let result = $.evolve({ errorBanner: null })
-        for (const file of selected) result = result.run(PrepareImage.make({ file }))
+        for (const file of selected) result = result.run(PrepareAttachment.make({ file }))
         return result
       },
       AttachedImage: ($, { image }) =>
         $.evolve({
           pendingImages: [...$.model.pendingImages, image].slice(0, MAX_IMAGES_PER_MESSAGE),
+          errorBanner: null,
+        }),
+      AttachedTextFile: ($, { name, text }) =>
+        $.evolve({
+          draft: appendDraftText($.model.draft, text, '\n\n'),
+          announcement: `Attached ${name}`,
           errorBanner: null,
         }),
       FailedAttachImage: ($, { reason }) => $.evolve({ errorBanner: reason }),
@@ -424,58 +439,19 @@ export const App = Html.component({
         })
       },
       FailedSpeak: ($, { reason }) => $.evolve({ speakingMessageId: null, errorBanner: reason }),
-      ClickedCopy: ($, { key, text }) => $.run(CopyText.make({ key, text })),
-      CompletedCopy: ($, { key }) => $.evolve({ copiedKey: key }).run(ClearCopyBadge.make({})),
+      ClickedCopy: ($, { key, text }) =>
+        $.run(
+          CopyClipboard.make({ key, text }).pipe(Command.map((copied) => AppMessage.CompletedCopy({ key: copied }))),
+        ),
+      CompletedCopy: ($, { key }) =>
+        $.evolve({ copiedKey: key }).run(
+          ClearCopyDelay.make({}).pipe(Command.map(() => AppMessage.ClearedCopyIndicator())),
+        ),
       ClearedCopyIndicator: ($) => $.evolve({ copiedKey: null }),
       OpenedShowCard: ($, { target }) => $.evolve({ showCard: target }),
       ClosedShowCard: ($) => $.evolve({ showCard: null }),
     },
-    subscriptions: ({ model }) => {
-      const active = model.activeStream
-      return [
-        active !== null &&
-          Subscription.make(
-            active.streamId,
-            Stream.unwrap(
-              Effect.gen(function* () {
-                const transport = yield* ChatTransport
-                return transport.stream(active.request).pipe(
-                  Stream.map(mapStreamEvent(active.assistantId)),
-                  Stream.catch((error) =>
-                    Stream.succeed(AppMessage.FailedStream({ assistantId: active.assistantId, message: error.reason })),
-                  ),
-                )
-              }),
-            ),
-          ),
-        model.voicePhase === 'recording' &&
-          Subscription.make(
-            'voice-live-transcript',
-            Stream.unwrap(
-              Effect.gen(function* () {
-                const voice = yield* SpeechInput
-                return voice.interimStream().pipe(Stream.map((text) => AppMessage.ReceivedLiveTranscript({ text })))
-              }),
-            ),
-          ),
-        model.voicePhase === 'recording' &&
-          HtmlSubscription.onDocument('pointerup', () => AppMessage.ReleasedHoldVoice()),
-        model.voicePhase === 'recording' &&
-          HtmlSubscription.onDocument('pointercancel', () => AppMessage.CancelledHoldVoice()),
-        model.showCard !== null &&
-          HtmlSubscription.onDocument('keydown', ({ key }) =>
-            key === 'Escape' ? AppMessage.ClosedShowCard() : undefined,
-          ),
-        model.modelsSheetOpen &&
-          HtmlSubscription.onDocument('keydown', ({ key }) =>
-            key === 'Escape' ? AppMessage.ClosedModelsSheet() : undefined,
-          ),
-        model.optionsSheetOpen &&
-          HtmlSubscription.onDocument('keydown', ({ key }) =>
-            key === 'Escape' ? AppMessage.ClosedOptionsSheet() : undefined,
-          ),
-      ]
-    },
+    subscriptions: appSubscriptions,
     view: renderAppShell,
   })
   .pipe(Component.provide(AppCommandsLayer))

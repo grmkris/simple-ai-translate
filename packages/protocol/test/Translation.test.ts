@@ -102,6 +102,25 @@ describe('protocol chat and language contracts', () => {
         note: '',
         speakLanguage: 'sl',
       })
+      expect(parseTranslationParts('Hola, ¿cómo estás?\n~~~ko-mo es-tas~~~\n--- Informal greeting. ---', 'es')).toEqual(
+        {
+          primary: 'Hola, ¿cómo estás?',
+          pronunciation: 'ko-mo es-tas',
+          note: 'Informal greeting.',
+          speakLanguage: 'es',
+        },
+      )
+      expect(
+        parseTranslationParts(
+          '¿Qué onda, cabrón?\n~~~keh OM-dah, kah-bron~~~\n--- Very informal, vulgar.\nAvoid using in polite company. ---',
+          'es',
+        ),
+      ).toEqual({
+        primary: '¿Qué onda, cabrón?',
+        pronunciation: 'keh OM-dah, kah-bron',
+        note: 'Very informal, vulgar.\nAvoid using in polite company.',
+        speakLanguage: 'es',
+      })
       const multi = parseMultiTranslations(
         '===es\nDos cafés, por favor.\n~~~\ndohs kah-FEHS\n---\nCafé order.\n===ja\nコーヒーを二つください。\n~~~\nkōhī o futatsu kudasai\n---\nPolite counter order.',
         'es',
@@ -122,6 +141,10 @@ describe('protocol chat and language contracts', () => {
           extraTargetLanguages: ['ja'],
         }),
       ).toContain('===<code>')
+      expect(buildTranslatorSystemPrompt({ nativeLanguage: 'en', targetLanguage: 'es' })).toContain(
+        'Do NOT add phonetic respellings or pronunciation guides.',
+      )
+      expect(buildTranslatorSystemPrompt({ nativeLanguage: 'en', targetLanguage: 'zh' })).toContain('non-Latin script')
       for (const code of SUPPORTED_LANGUAGES) {
         expect(LANGUAGES[code].bcp47.length).toBeGreaterThan(2)
         expect(LANGUAGES[code].whisperLanguage.length).toBeGreaterThan(2)
@@ -130,8 +153,12 @@ describe('protocol chat and language contracts', () => {
       expect(LANGUAGES.sl.piperVoice?.id).toBe('sl_SI-artur-medium')
       expect(LANGUAGES.es.piperVoice?.id).toBe('es_ES-davefx-medium')
       expect(LANGUAGES.zh.piperVoice?.id).toBe('zh_CN-huayan-medium')
+      expect(LANGUAGES.cs.piperVoice?.id).toBe('cs_CZ-jirka-medium')
+      expect(LANGUAGES.uk.piperVoice?.id).toBe('uk_UA-ukrainian_tts-medium')
       expect(localVoicePackOf('en')?.kind).toBe('kokoro')
       expect(localVoicePackOf('sl')?.kind).toBe('piper')
+      expect(localVoicePackOf('sv')?.kind).toBe('piper')
+      expect(localVoicePackOf('hr')).toBeUndefined()
       expect(localVoicePackOf('ja')).toBeUndefined()
     }),
   )

@@ -1,12 +1,17 @@
-import type { ImageAttachment } from '@simple-ai-translate/protocol'
+import { MAX_MESSAGE_CHARS, type ImageAttachment } from '@simple-ai-translate/protocol'
 import { Effect, Schema } from 'effect'
 
 const MAX_DIMENSION = 1280
 const JPEG_QUALITY = 0.86
+const TEXT_FILE_PATTERN = /\.(?:txt|md|markdown|csv|tsv|json|srt|vtt|xml|yaml|yml|log)$/iu
 
 export class ImageReadError extends Schema.TaggedError<ImageReadError>()('ImageReadError', {
   reason: Schema.String,
 }) {}
+
+export type PreparedAttachment =
+  | { readonly _tag: 'Image'; readonly image: ImageAttachment }
+  | { readonly _tag: 'Text'; readonly name: string; readonly text: string }
 
 const readFileAsDataUrl = (file: File): Promise<string> =>
   new Promise((resolve, reject) => {
@@ -50,22 +55,35 @@ const downscaleImage = (rawDataUrl: string): Promise<string> =>
     image.src = rawDataUrl
   })
 
+const isTextAttachment = (file: File): boolean =>
+  file.type.startsWith('text/') || file.type === 'application/json' || TEXT_FILE_PATTERN.test(file.name)
+
 let nextAttachmentId = 0
 
-export const prepareImageAttachment = (file: File): Effect.Effect<ImageAttachment, ImageReadError> =>
+export const prepareFileAttachment = (file: File): Effect.Effect<PreparedAttachment, ImageReadError> =>
   Effect.tryPromise({
     try: async () => {
-      if (!file.type.startsWith('image/')) throw new Error('Only image files can be attached.')
-      const raw = await readFileAsDataUrl(file)
-      const encoded = await downscaleImage(raw)
-      nextAttachmentId += 1
-      return {
-        id: `img-${String(nextAttachmentId)}`,
-        name: file.name || 'photo.jpg',
-        mimeType: 'image/jpeg' as const,
-        dataUrl: encoded,
+      if (file.type.startsWith('image/')) {
+        const raw = await readFileAsDataUrl(file)
+        const encoded = await downscaleImage(raw)
+        nextAttachmentId += 1
+        return {
+          _tag: 'Image' as const,
+          image: {
+            id: `img-${String(nextAttachmentId)}`,
+            name: file.name || 'photo.jpg',
+            mimeType: 'image/jpeg' as const,
+            dataUrl: encoded,
+          },
+        }
       }
+      if (isTextAttachment(file)) {
+        const text = (await file.text()).trim().slice(0, MAX_MESSAGE_CHARS)
+        if (text.length === 0) throw new Error('Selected text file is empty.')
+        return { _tag: 'Text' as const, name: file.name || 'document.txt', text }
+      }
+      throw new Error('Attach a photo or text file (.txt, .md, .csv, .json, .srt).')
     },
     catch: (error) =>
-      new ImageReadError({ reason: error instanceof Error ? error.message : 'Failed to prepare image.' }),
+      new ImageReadError({ reason: error instanceof Error ? error.message : 'Failed to prepare attachment.' }),
   })

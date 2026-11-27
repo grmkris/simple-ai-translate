@@ -32,15 +32,6 @@ export const swapIcon = <Msg>(h: Html.H<Msg>) =>
     paths: ['M7 16V4m0 0L3 8m4-4l4 4', 'M17 8v12m0 0l4-4m-4 4l-4-4'],
   })
 
-export const cameraIcon = <Msg>(h: Html.H<Msg>) =>
-  iconGlyph(h, {
-    size: 19,
-    paths: [
-      'M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z',
-      'M12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
-    ],
-  })
-
 export const micIcon = <Msg>(h: Html.H<Msg>) =>
   iconGlyph(h, {
     size: 18,
@@ -109,8 +100,28 @@ export const slidersIcon = <Msg>(h: Html.H<Msg>) =>
     paths: ['M4 21v-7', 'M4 10V3', 'M12 21v-9', 'M12 8V3', 'M20 21v-5', 'M20 12V3', 'M1 14h6', 'M9 8h6', 'M17 16h6'],
   })
 
+export const paperclipIcon = <Msg>(h: Html.H<Msg>) =>
+  iconGlyph(h, {
+    size: 18,
+    paths: [
+      'M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48',
+    ],
+  })
+
 export const chevronRightIcon = <Msg>(h: Html.H<Msg>) =>
   iconGlyph(h, {
     size: 15,
     paths: ['M9 18l6-6-6-6'],
+  })
+
+export const chevronDownIcon = <Msg>(h: Html.H<Msg>) =>
+  iconGlyph(h, {
+    size: 14,
+    paths: ['M6 9l6 6 6-6'],
+  })
+
+export const searchIcon = <Msg>(h: Html.H<Msg>) =>
+  iconGlyph(h, {
+    size: 16,
+    paths: ['M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z', 'M21 21l-4.35-4.35'],
   })

@@ -3,7 +3,11 @@ import {
   ChatMode,
   ChatRequest,
   ImageAttachment,
+  LANGUAGE_LABELS,
   LanguageCode,
+  MAX_EXTRA_TARGET_LANGUAGES,
+  MAX_IMAGES_PER_MESSAGE,
+  MAX_MESSAGE_CHARS,
   TranslationSource,
   type ChatTurn,
 } from '@simple-ai-translate/protocol'
@@ -14,6 +18,20 @@ import { VoiceEngineKind } from './voice/SpeechInput.ts'
 
 export const VoicePhase = Schema.Literals(['idle', 'recording', 'transcribing'])
 export type VoicePhase = typeof VoicePhase.Type
+
+export const VoiceReleaseMode = Schema.Literals(['send', 'edit', 'cancel'])
+export type VoiceReleaseMode = typeof VoiceReleaseMode.Type
+
+export const SettingsTab = Schema.Literals(['general', 'models'])
+export type SettingsTab = typeof SettingsTab.Type
+
+export const LanguagePickerSlot = Schema.Literals(['native', 'target', 'extra'])
+export type LanguagePickerSlot = typeof LanguagePickerSlot.Type
+
+const PointerPoint = Schema.Struct({
+  x: Schema.Number,
+  y: Schema.Number,
+})
 
 export const ShowCardTarget = Schema.Struct({
   messageId: Schema.String,
@@ -51,13 +69,17 @@ export const AppModel = Schema.Struct({
   localAiStatus: LocalAiStatus,
   voiceSupported: Schema.Boolean,
   voicePhase: VoicePhase,
+  voiceAutoSend: Schema.Boolean,
+  voicePressOrigin: Schema.NullOr(PointerPoint),
+  voiceReleaseMode: VoiceReleaseMode,
   liveTranscript: Schema.String,
   lastVoiceEngine: Schema.NullOr(VoiceEngineKind),
   cachedVoices: Schema.Array(LanguageCode),
   whisperCached: Schema.Boolean,
   busyModelId: Schema.NullOr(Schema.String),
-  modelsSheetOpen: Schema.Boolean,
-  optionsSheetOpen: Schema.Boolean,
+  settingsTab: Schema.NullOr(SettingsTab),
+  languagePickerSlot: Schema.NullOr(LanguagePickerSlot),
+  languageQuery: Schema.String,
   autoSpeak: Schema.Boolean,
   draft: Schema.String,
   pendingImages: Schema.Array(ImageAttachment),
@@ -79,10 +101,12 @@ export const AppMessage = UiSchema.TaggedEnum({
   CompletedEnableLocalAi: { status: LocalAiStatus },
   CompletedCheckVoice: { supported: Schema.Boolean },
   CompletedLoadModelInventory: { cachedVoices: Schema.Array(LanguageCode), whisperCached: Schema.Boolean },
-  OpenedModelsSheet: {},
-  ClosedModelsSheet: {},
-  OpenedOptionsSheet: {},
-  ClosedOptionsSheet: {},
+  OpenedSettingsSheet: { tab: SettingsTab },
+  ClosedSettingsSheet: {},
+  OpenedLanguagePicker: { slot: LanguagePickerSlot },
+  UpdatedLanguageQuery: { query: Schema.String },
+  PickedLanguage: { language: LanguageCode },
+  ClosedLanguagePicker: {},
   ClickedDownloadVoice: { language: LanguageCode },
   CompletedDownloadVoice: { language: LanguageCode },
   ClickedRemoveVoice: { language: LanguageCode },
@@ -101,16 +125,19 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedSwapLanguages: {},
   ChangedMode: { mode: ChatMode },
   ToggledAutoSpeak: { enabled: Schema.Boolean },
+  ToggledVoiceAutoSend: { enabled: Schema.Boolean },
   UpdatedDraft: { value: Schema.String },
   SelectedStarterPrompt: { prompt: Schema.String },
-  PressedHoldVoice: {},
-  ReleasedHoldVoice: {},
+  PressedHoldVoice: { x: Schema.Number, y: Schema.Number },
+  MovedHoldVoice: { x: Schema.Number, y: Schema.Number },
+  ReleasedHoldVoice: { x: Schema.optionalKey(Schema.Number), y: Schema.optionalKey(Schema.Number) },
   CancelledHoldVoice: {},
   ReceivedLiveTranscript: { text: Schema.String },
   CompletedVoiceTranscription: { transcript: Schema.String, engine: VoiceEngineKind },
   FailedVoiceInput: { reason: Schema.String },
   PickedFiles: { files: Schema.Array(Schema.instanceOf(File)) },
   AttachedImage: { image: ImageAttachment },
+  AttachedTextFile: { name: Schema.String, text: Schema.String },
   FailedAttachImage: { reason: Schema.String },
   RemovedPendingImage: { id: Schema.String },
   SubmittedMessage: {},
@@ -137,6 +164,39 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClosedShowCard: {},
 })
 
+export const INITIAL_APP_MODEL: AppModel = {
+  nativeLanguage: 'en',
+  targetLanguage: 'es',
+  extraTargetLanguages: [],
+  mode: 'instant',
+  localAiStatus: 'checking',
+  voiceSupported: false,
+  voicePhase: 'idle',
+  voiceAutoSend: true,
+  voicePressOrigin: null,
+  voiceReleaseMode: 'send',
+  liveTranscript: '',
+  lastVoiceEngine: null,
+  cachedVoices: [],
+  whisperCached: false,
+  busyModelId: null,
+  settingsTab: null,
+  languagePickerSlot: null,
+  languageQuery: '',
+  autoSpeak: false,
+  draft: '',
+  pendingImages: [],
+  messages: [],
+  activeStream: null,
+  speakingMessageId: null,
+  showCard: null,
+  lastEngine: null,
+  copiedKey: null,
+  announcement: '',
+  errorBanner: null,
+  sequence: 0,
+}
+
 const toHistoryTurns = (messages: ReadonlyArray<ThreadMessage>): ReadonlyArray<ChatTurn> =>
   messages
     .filter((entry) => entry.status === 'done')
@@ -160,6 +220,88 @@ export const activeLanguagesOf = (
     }
   }
   return result
+}
+
+export const appendDraftText = (currentDraft: string, addition: string, separator = ' '): string => {
+  const existing = currentDraft.trim()
+  const clean = addition.trim()
+  if (clean.length === 0) return currentDraft
+  const combined = existing.length > 0 ? `${existing}${separator}${clean}` : clean
+  return combined.slice(0, MAX_MESSAGE_CHARS)
+}
+
+export const selectAttachableFiles = (files: ReadonlyArray<File>, currentImageCount: number): ReadonlyArray<File> => {
+  let imageBudget = Math.max(0, MAX_IMAGES_PER_MESSAGE - currentImageCount)
+  const selected: File[] = []
+  for (const file of files) {
+    if (file.type.startsWith('image/')) {
+      if (imageBudget <= 0) continue
+      imageBudget -= 1
+    }
+    selected.push(file)
+  }
+  return selected
+}
+
+export const applyPickedLanguage = (
+  model: AppModel,
+  language: LanguageCode,
+): { readonly next: AppModel; readonly changed: boolean } => {
+  const closed = { ...model, languagePickerSlot: null, languageQuery: '' }
+  if (model.languagePickerSlot === 'native') {
+    const extraTargetLanguages = model.extraTargetLanguages.filter((code) => code !== language)
+    return { next: { ...closed, nativeLanguage: language, extraTargetLanguages }, changed: true }
+  }
+  if (model.languagePickerSlot === 'target') {
+    const extraTargetLanguages = model.extraTargetLanguages.filter((code) => code !== language)
+    return { next: { ...closed, targetLanguage: language, extraTargetLanguages }, changed: true }
+  }
+  const canAddExtra =
+    model.languagePickerSlot === 'extra' &&
+    language !== model.targetLanguage &&
+    language !== model.nativeLanguage &&
+    !model.extraTargetLanguages.includes(language) &&
+    model.extraTargetLanguages.length < MAX_EXTRA_TARGET_LANGUAGES
+  if (!canAddExtra) return { next: closed, changed: false }
+  return {
+    next: {
+      ...closed,
+      extraTargetLanguages: [...model.extraTargetLanguages, language],
+      announcement: `Added ${LANGUAGE_LABELS[language]} to multi-language translation`,
+    },
+    changed: true,
+  }
+}
+
+export const completeVoiceModel = (model: AppModel, transcript: string, engine: VoiceEngineKind): AppModel => {
+  const clean = transcript.trim()
+  const resetMode: VoiceReleaseMode = model.voiceAutoSend ? 'send' : 'edit'
+  if (clean.length === 0) {
+    return {
+      ...model,
+      voicePhase: 'idle',
+      voicePressOrigin: null,
+      voiceReleaseMode: resetMode,
+      liveTranscript: '',
+      lastVoiceEngine: engine,
+    }
+  }
+  const baseModel: AppModel = {
+    ...model,
+    voicePhase: 'idle',
+    voicePressOrigin: null,
+    voiceReleaseMode: resetMode,
+    liveTranscript: '',
+    lastVoiceEngine: engine,
+    draft: appendDraftText(model.draft, clean),
+  }
+  if (model.voiceReleaseMode === 'send' && model.activeStream === null) {
+    const submitted = startSubmit(baseModel)
+    if (submitted !== null) {
+      return { ...baseModel, ...submitted, announcement: 'Voice sent for translation' }
+    }
+  }
+  return { ...baseModel, announcement: 'Voice transcribed into message box' }
 }
 
 export const startSubmit = (model: AppModel, overridePrompt?: string) => {

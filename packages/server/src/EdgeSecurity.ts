@@ -47,6 +47,12 @@ export const ASSET_HEADERS_FILE = [
   formatHeaderBlock('/index.html', {
     'cache-control': 'no-cache',
   }),
+  formatHeaderBlock('/sw.js', {
+    'cache-control': 'no-cache',
+  }),
+  formatHeaderBlock('/manifest.webmanifest', {
+    'cache-control': 'no-cache',
+  }),
   formatHeaderBlock('/assets/*', {
     'cache-control': 'public, max-age=31536000, immutable',
   }),

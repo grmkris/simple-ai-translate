@@ -41,3 +41,7 @@ const Main = (
 ).pipe(Layer.provide(Services))
 
 Layer.launch(Main).pipe(Effect.runFork)
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => undefined)
+}

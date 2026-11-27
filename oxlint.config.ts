@@ -11,6 +11,7 @@ export default defineConfig({
     '.claude/**',
     'repos/**',
     'tools/oxlint/anti-slop/**',
+    'apps/web/public/**',
   ],
   options: { typeAware: true, reportUnusedDisableDirectives: 'error' },
   categories: { correctness: 'error', suspicious: 'error' },

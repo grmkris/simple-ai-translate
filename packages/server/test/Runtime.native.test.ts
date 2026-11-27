@@ -71,11 +71,19 @@ native.test(
     const documentResponse = yield* client.get(`${url}/`)
     expect(documentResponse.status).toBe(200)
     const documentHtml = yield* documentResponse.text
-    expect(documentHtml).toContain('Simple AI Translate')
+    expect(documentHtml).toContain('Pocket Translate')
+    expect(documentHtml).toContain('/manifest.webmanifest')
     expect(documentHtml).toContain('<div id="root"></div>')
     const documentCsp = documentResponse.headers['content-security-policy'] ?? ''
     expect(documentCsp).toContain('huggingface.co')
     expect(documentCsp).toContain('wasm-unsafe-eval')
+
+    const manifestResponse = yield* client.get(`${url}/manifest.webmanifest`)
+    expect(manifestResponse.status).toBe(200)
+    expect(manifestResponse.headers['cache-control']).toBe('no-cache')
+    const swResponse = yield* client.get(`${url}/sw.js`)
+    expect(swResponse.status).toBe(200)
+    expect(swResponse.headers['cache-control']).toBe('no-cache')
 
     const streamRequest = yield* HttpClientRequest.post(`${url}/api/chat/stream`).pipe(
       HttpClientRequest.setHeader('x-correlation-id', 'native-stream-1'),

@@ -61,9 +61,15 @@ const handleRemove = async (id: string, voiceId: string): Promise<void> => {
   }
 }
 
+let activeVoiceId: string | undefined
+
 const handleSynthesize = async (id: string, voiceId: string, text: string): Promise<void> => {
   try {
     const piper = await loadPiper()
+    if (activeVoiceId !== undefined && activeVoiceId !== voiceId && '_instance' in piper.TtsSession) {
+      Object.defineProperty(piper.TtsSession, '_instance', { value: null, configurable: true, writable: true })
+    }
+    activeVoiceId = voiceId
     const wavBlob = await piper.predict({ text, voiceId }, (progress) => {
       if (progress.total > 0) {
         const percent = Math.min(100, Math.round((progress.loaded / progress.total) * 100))

@@ -4,16 +4,7 @@ import { LANGUAGE_LABELS, parseMultiTranslations } from '@simple-ai-translate/pr
 import type { ImageAttachment, LanguageCode, TranslationParts, TranslationSource } from '@simple-ai-translate/protocol'
 import type { ShowCardTarget } from './AppModel.ts'
 import type { LocalAiStatus } from './chat/ChatClient.ts'
-import {
-  checkIcon,
-  chevronRightIcon,
-  copyIcon,
-  downloadIcon,
-  expandIcon,
-  slidersIcon,
-  speakerIcon,
-  stopIcon,
-} from './Icons.ts'
+import { checkIcon, chevronRightIcon, copyIcon, expandIcon, slidersIcon, speakerIcon, stopIcon } from './Icons.ts'
 import type { TtsEngineKind } from './tts/TtsService.ts'
 import { ui } from './ui.ts'
 
@@ -31,8 +22,7 @@ export interface ThreadMessageView {
 }
 
 export interface HeaderHandlers<Msg> {
-  readonly onOpenModels: Msg
-  readonly onOpenOptions: Msg
+  readonly onOpenSettings: Msg
   readonly onEnableLocalAi: Msg
   readonly onClear: Msg
 }
@@ -92,30 +82,24 @@ export const renderHeader = <Msg>(
 ) =>
   h.header.class('pt-3 pb-1.5 px-3.5 bg-canvas').children(
     h.div.class('w-full max-w-[680px] mx-auto flex items-center justify-between gap-2 min-w-0').children(
-      Button(h, { onPress: props.handlers.onOpenModels })
+      Button(h, { onPress: props.handlers.onOpenSettings })
         .class(ui.touchControl, ui.modelsTrigger)
-        .attr('aria-label', 'Offline models')
+        .attr('aria-label', 'Settings and offline models')
         .children(
           h.span.class(props.loadedCount > 0 ? ui.dotReady : ui.dotMuted).attr('aria-hidden', 'true'),
-          downloadIcon(h),
-          props.loadedCount > 0 ? `Offline (${String(props.loadedCount)})` : 'Offline',
+          slidersIcon(h),
+          props.loadedCount > 0 ? `Settings · ${String(props.loadedCount)}` : 'Settings',
+          props.hasActiveOptions &&
+            h.span.class('inline-block size-1.5 rounded-full bg-cobalt shrink-0').attr('aria-hidden', 'true'),
         ),
-      h.div.class('flex flex-nowrap items-center gap-1.5 shrink-0').children(
-        renderAiBadge(h, props.localStatus, props.handlers.onEnableLocalAi),
-        props.lastEngine !== null && h.span.class(ui.statusPillMuted).children(ttsEngineLabel(props.lastEngine)),
-        Button(h, { onPress: props.handlers.onOpenOptions })
-          .class(ui.touchControl, 'inline-flex items-center justify-center size-[34px] bg-surface shadow-control')
-          .attr('aria-label', 'Options')
-          .children(
-            slidersIcon(h),
-            props.hasActiveOptions &&
-              h.span
-                .class('absolute top-[5px] right-[5px] size-1.5 rounded-full bg-cobalt')
-                .attr('aria-hidden', 'true'),
-          ),
-        props.hasMessages &&
-          Button(h, { onPress: props.handlers.onClear }).class(ui.touchControl, ui.ghostButton).children('Clear'),
-      ),
+      h.div
+        .class('flex flex-nowrap items-center gap-1.5 shrink-0')
+        .children(
+          renderAiBadge(h, props.localStatus, props.handlers.onEnableLocalAi),
+          props.lastEngine !== null && h.span.class(ui.statusPillMuted).children(ttsEngineLabel(props.lastEngine)),
+          props.hasMessages &&
+            Button(h, { onPress: props.handlers.onClear }).class(ui.touchControl, ui.ghostButton).children('Clear'),
+        ),
     ),
   )
 

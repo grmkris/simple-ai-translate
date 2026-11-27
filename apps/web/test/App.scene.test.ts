@@ -20,13 +20,17 @@ describe('App scene', () => {
             localAiStatus: 'ready',
             voiceSupported: true,
             voicePhase: 'idle',
+            voiceAutoSend: true,
+            voicePressOrigin: null,
+            voiceReleaseMode: 'send',
             liveTranscript: '',
             lastVoiceEngine: null,
             cachedVoices: ['en'],
             whisperCached: false,
             busyModelId: null,
-            modelsSheetOpen: false,
-            optionsSheetOpen: false,
+            settingsTab: null,
+            languagePickerSlot: null,
+            languageQuery: '',
             autoSpeak: false,
             draft: '',
             pendingImages: [],
@@ -73,13 +77,18 @@ describe('App scene', () => {
           .toExist()
           .expect(HtmlLocator.role('button', { name: 'Remove Chinese' }))
           .toExist()
-          .click(HtmlLocator.role('button', { name: 'Options' }))
-          .expect(HtmlLocator.role('dialog', { name: 'Translation options' }))
+          .click(HtmlLocator.role('button', { name: 'Destination language: Slovenian' }))
+          .expect(HtmlLocator.role('dialog', { name: 'Destination language' }))
           .toExist()
-          .click(HtmlLocator.role('button', { name: 'Done' }))
-          .click(HtmlLocator.role('button', { name: 'Offline models' }))
-          .expect(HtmlLocator.role('dialog', { name: 'Offline models' }))
+          .expect(HtmlLocator.role('searchbox', { name: 'Search languages' }))
           .toExist()
+          .click(HtmlLocator.role('button', { name: 'Close' }))
+          .click(HtmlLocator.role('button', { name: 'Settings and offline models' }))
+          .expect(HtmlLocator.role('dialog', { name: 'Settings' }))
+          .toExist()
+          .expect(HtmlLocator.role('switch', { name: 'Auto-send voice translations' }))
+          .toExist()
+          .click(HtmlLocator.role('tab', { name: 'Offline models (1)' }))
           .expect(Locator.text('Piper Artur (CLARIN.SI), 63 MB'))
           .toExist()
           .expect(Locator.text('Piper Huayan, 63 MB'))
@@ -89,8 +98,8 @@ describe('App scene', () => {
           .click(HtmlLocator.role('button', { name: 'Download Slovenian voice' }))
           .expectExact(DownloadVoicePack)
           .resolve(DownloadVoicePack, 'sl')
-          .click(HtmlLocator.role('button', { name: 'Close' }))
-          .expect(Locator.text('Offline (2)'))
+          .click(HtmlLocator.role('button', { name: 'Done' }))
+          .expect(Locator.text('Settings · 2'))
           .toExist()
           .click(HtmlLocator.role('button', { name: 'Show Slovenian big' }))
           .expect(HtmlLocator.role('dialog', { name: 'Enlarged translation card' }))
