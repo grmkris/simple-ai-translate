@@ -6,7 +6,7 @@ import * as styles from './App.styles.ts'
 import type { ShowCardTarget } from './AppModel.ts'
 import type { LocalAiStatus } from './chat/ChatClient.ts'
 import * as modalStyles from './Composer.styles.ts'
-import { checkIcon, copyIcon, downloadIcon, expandIcon, speakerIcon, stopIcon } from './Icons.ts'
+import { checkIcon, copyIcon, downloadIcon, expandIcon, slidersIcon, speakerIcon, stopIcon } from './Icons.ts'
 import * as sheetStyles from './ModelsSheet.styles.ts'
 import { styled } from './Styled.ts'
 import type { TtsEngineKind } from './tts/TtsService.ts'
@@ -26,6 +26,7 @@ export interface ThreadMessageView {
 
 export interface HeaderHandlers<Msg> {
   readonly onOpenModels: Msg
+  readonly onOpenOptions: Msg
   readonly onEnableLocalAi: Msg
   readonly onClear: Msg
 }
@@ -75,6 +76,7 @@ export const renderHeader = <Msg>(
   h: Html.H<Msg>,
   props: {
     readonly loadedCount: number
+    readonly hasActiveOptions: boolean
     readonly localStatus: LocalAiStatus
     readonly lastEngine: TtsEngineKind | null
     readonly hasMessages: boolean
@@ -91,12 +93,18 @@ export const renderHeader = <Msg>(
             'true',
           ),
           downloadIcon(h),
-          props.loadedCount > 0 ? `Offline models · ${String(props.loadedCount)}` : 'Offline models',
+          props.loadedCount > 0 ? `Models · ${String(props.loadedCount)}` : 'Models',
         ),
       styled(h.div, styles.utilityRow()).children(
         renderAiBadge(h, props.localStatus, props.handlers.onEnableLocalAi),
         props.lastEngine !== null &&
           styled(h.span, styles.statusPillMuted()).children(ttsEngineLabel(props.lastEngine)),
+        styled(Button(h, { onPress: props.handlers.onOpenOptions }), styles.iconPillButton())
+          .attr('aria-label', 'Options')
+          .children(
+            slidersIcon(h),
+            props.hasActiveOptions && styled(h.span, styles.iconPillDot()).attr('aria-hidden', 'true'),
+          ),
         props.hasMessages &&
           styled(Button(h, { onPress: props.handlers.onClear }), styles.ghostButton()).children('Clear'),
       ),

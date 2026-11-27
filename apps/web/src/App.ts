@@ -103,6 +103,7 @@ export const App = Html.component({
         whisperCached: false,
         busyModelId: null,
         modelsSheetOpen: false,
+        optionsSheetOpen: false,
         autoSpeak: false,
         draft: '',
         pendingImages: [],
@@ -143,8 +144,10 @@ export const App = Html.component({
       CompletedCheckVoice: ($, { supported }) => $.evolve({ voiceSupported: supported }),
       CompletedLoadModelInventory: ($, { cachedVoices, whisperCached }) =>
         $.evolve({ cachedVoices: [...cachedVoices], whisperCached }),
-      OpenedModelsSheet: ($) => $.evolve({ modelsSheetOpen: true, errorBanner: null }),
+      OpenedModelsSheet: ($) => $.evolve({ modelsSheetOpen: true, optionsSheetOpen: false, errorBanner: null }),
       ClosedModelsSheet: ($) => $.evolve({ modelsSheetOpen: false }),
+      OpenedOptionsSheet: ($) => $.evolve({ optionsSheetOpen: true, modelsSheetOpen: false, errorBanner: null }),
+      ClosedOptionsSheet: ($) => $.evolve({ optionsSheetOpen: false }),
       ClickedDownloadVoice: ($, { language }) =>
         $.evolve({ busyModelId: `voice:${language}`, errorBanner: null }).run(
           DownloadVoicePack.make({ language }).pipe(
@@ -449,6 +452,10 @@ export const App = Html.component({
         model.modelsSheetOpen &&
           HtmlSubscription.onDocument('keydown', ({ key }) =>
             key === 'Escape' ? AppMessage.ClosedModelsSheet() : undefined,
+          ),
+        model.optionsSheetOpen &&
+          HtmlSubscription.onDocument('keydown', ({ key }) =>
+            key === 'Escape' ? AppMessage.ClosedOptionsSheet() : undefined,
           ),
       ]
     },

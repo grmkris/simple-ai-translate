@@ -5,25 +5,33 @@ import type { AppModel } from './AppModel.ts'
 import { renderHeader, renderShowCardModal, renderThread } from './AppViews.ts'
 import { renderComposer } from './ComposerView.ts'
 import { renderModelsSheet } from './ModelsSheetView.ts'
+import { renderOptionsSheet } from './OptionsSheetView.ts'
 import { styled } from './Styled.ts'
 
 const composerHandlers = {
   onNativeChange: (language: AppModel['nativeLanguage']) => AppMessage.ChangedNativeLanguage({ language }),
   onTargetChange: (language: AppModel['targetLanguage']) => AppMessage.ChangedTargetLanguage({ language }),
-  onAddExtraLanguage: (language: AppModel['targetLanguage']) => AppMessage.AddedExtraLanguage({ language }),
   onRemoveExtraLanguage: (language: AppModel['targetLanguage']) => AppMessage.RemovedExtraLanguage({ language }),
   onSwap: AppMessage.ClickedSwapLanguages(),
-  onOpenModels: AppMessage.OpenedModelsSheet(),
   onPickFiles: (files: ReadonlyArray<File>) => AppMessage.PickedFiles({ files }),
   onRemoveImage: (id: string) => AppMessage.RemovedPendingImage({ id }),
   onDraftChange: (value: string) => AppMessage.UpdatedDraft({ value }),
   onSubmit: AppMessage.SubmittedMessage(),
   onStop: AppMessage.ClickedStopStream(),
-  onModeChange: (mode: AppModel['mode']) => AppMessage.ChangedMode({ mode }),
-  onAutoSpeakChange: (enabled: boolean) => AppMessage.ToggledAutoSpeak({ enabled }),
+  onResetMode: AppMessage.ChangedMode({ mode: 'instant' }),
+  onDisableAutoSpeak: AppMessage.ToggledAutoSpeak({ enabled: false }),
   onPressHoldVoice: AppMessage.PressedHoldVoice(),
   onReleaseHoldVoice: AppMessage.ReleasedHoldVoice(),
   onCancelHoldVoice: AppMessage.CancelledHoldVoice(),
+} as const
+
+const optionsSheetHandlers = {
+  onClose: AppMessage.ClosedOptionsSheet(),
+  onOpenModels: AppMessage.OpenedModelsSheet(),
+  onAddExtraLanguage: (language: AppModel['targetLanguage']) => AppMessage.AddedExtraLanguage({ language }),
+  onRemoveExtraLanguage: (language: AppModel['targetLanguage']) => AppMessage.RemovedExtraLanguage({ language }),
+  onModeChange: (mode: AppModel['mode']) => AppMessage.ChangedMode({ mode }),
+  onAutoSpeakChange: (enabled: boolean) => AppMessage.ToggledAutoSpeak({ enabled }),
 } as const
 
 const modelsSheetHandlers = {
@@ -38,6 +46,7 @@ const modelsSheetHandlers = {
 
 const headerHandlers = {
   onOpenModels: AppMessage.OpenedModelsSheet(),
+  onOpenOptions: AppMessage.OpenedOptionsSheet(),
   onEnableLocalAi: AppMessage.ClickedEnableLocalAi(),
   onClear: AppMessage.ClickedClearChat(),
 } as const
@@ -46,11 +55,13 @@ export const renderAppShell = (h: Html.H<typeof AppMessage.Type>, model: AppMode
   const activeLanguages = activeLanguagesOf(model)
   const loadedCount =
     activeLanguages.filter((code) => model.cachedVoices.includes(code)).length + (model.whisperCached ? 1 : 0)
+  const hasActiveOptions = model.extraTargetLanguages.length > 0 || model.mode === 'deep' || model.autoSpeak
 
   return styled(h.div, styles.shell()).children(
     styled(h.div, styles.srOnly()).attr('role', 'status').attr('aria-live', 'polite').children(model.announcement),
     renderHeader(h, {
       loadedCount,
+      hasActiveOptions,
       localStatus: model.localAiStatus,
       lastEngine: model.lastEngine,
       hasMessages: model.messages.length > 0,
@@ -85,6 +96,16 @@ export const renderAppShell = (h: Html.H<typeof AppMessage.Type>, model: AppMode
       voicePhase: model.voicePhase,
       handlers: composerHandlers,
     }),
+    model.optionsSheetOpen &&
+      renderOptionsSheet(h, {
+        nativeLanguage: model.nativeLanguage,
+        targetLanguage: model.targetLanguage,
+        extraTargetLanguages: model.extraTargetLanguages,
+        cachedVoices: model.cachedVoices,
+        mode: model.mode,
+        autoSpeak: model.autoSpeak,
+        handlers: optionsSheetHandlers,
+      }),
     model.modelsSheetOpen &&
       renderModelsSheet(h, {
         activeLanguages,

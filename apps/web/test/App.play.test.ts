@@ -9,7 +9,7 @@ import { SpeechInput } from '../src/voice/SpeechInput.ts'
 
 describe('App play', () => {
   it.effect(
-    'loads model inventory, downloads a Piper voice, transcribes via Whisper hold-to-talk, streams, and auto-speaks',
+    'loads model inventory, downloads a Piper voice, configures Options sheet, transcribes via Whisper, streams, and auto-speaks',
     () =>
       Effect.gen(function* () {
         const spoken: Array<SpeakRequest> = []
@@ -36,13 +36,17 @@ describe('App play', () => {
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(App, {})
           yield* play.expect(Locator.text('On-device AI')).toExist()
-          yield* play.expect(Locator.text('Spanish: Not loaded')).toExist()
+          yield* play.expect(Locator.text('Models · 2')).toExist()
           yield* play.click(HtmlLocator.role('button', { name: 'Offline models' }))
           yield* play.click(HtmlLocator.role('button', { name: 'Download Spanish voice' }))
           yield* play.click(HtmlLocator.role('button', { name: 'Close' }))
-          yield* play.expect(Locator.text('Spanish: Loaded')).toExist()
+          yield* play.expect(Locator.text('Models · 3')).toExist()
+          yield* play.click(HtmlLocator.role('button', { name: 'Options' }))
           yield* play.click(HtmlLocator.role('radio', { name: 'Cloud deep' }))
           yield* play.click(HtmlLocator.role('switch', { name: 'Auto-speak translations' }))
+          yield* play.click(HtmlLocator.role('button', { name: 'Done' }))
+          yield* play.expect(HtmlLocator.role('button', { name: 'Switch back to Local first' })).toExist()
+          yield* play.expect(HtmlLocator.role('button', { name: 'Turn off auto-speak' })).toExist()
           yield* play.click(HtmlLocator.role('button', { name: 'Hold to talk' }))
           yield* play.click(HtmlLocator.role('button', { name: 'Translate' }))
           yield* play.expect(Locator.text('Dos espressos, por favor.')).toExist()

@@ -7,7 +7,7 @@ import { DownloadVoicePack, SpeakTranslation } from '../src/AppCommands.ts'
 
 describe('App scene', () => {
   it.effect(
-    'renders multi-language cards, bottom language dock, Offline Models sheet with Piper Artur, and Speak control',
+    'renders compact bottom dock with active chips only when enabled, Options sheet, Offline Models sheet, and Speak control',
     () =>
       Effect.gen(function* () {
         const scene = yield* HtmlScene.make(App, {})
@@ -25,6 +25,7 @@ describe('App scene', () => {
             whisperCached: false,
             busyModelId: null,
             modelsSheetOpen: false,
+            optionsSheetOpen: false,
             autoSpeak: false,
             draft: '',
             pendingImages: [],
@@ -69,8 +70,12 @@ describe('App scene', () => {
           .toExist()
           .expect(Locator.text('huǒchē zài nǎlǐ'))
           .toExist()
-          .expect(Locator.text('Slovenian: Not loaded'))
+          .expect(HtmlLocator.role('button', { name: 'Remove Chinese' }))
           .toExist()
+          .click(HtmlLocator.role('button', { name: 'Options' }))
+          .expect(HtmlLocator.role('dialog', { name: 'Translation options' }))
+          .toExist()
+          .click(HtmlLocator.role('button', { name: 'Done' }))
           .click(HtmlLocator.role('button', { name: 'Offline models' }))
           .expect(HtmlLocator.role('dialog', { name: 'Offline models' }))
           .toExist()
@@ -84,7 +89,7 @@ describe('App scene', () => {
           .expectExact(DownloadVoicePack)
           .resolve(DownloadVoicePack, 'sl')
           .click(HtmlLocator.role('button', { name: 'Close' }))
-          .expect(Locator.text('Slovenian: Loaded'))
+          .expect(Locator.text('Models · 2'))
           .toExist()
           .click(HtmlLocator.role('button', { name: 'Show Slovenian big' }))
           .expect(HtmlLocator.role('dialog', { name: 'Enlarged translation card' }))

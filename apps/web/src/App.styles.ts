@@ -51,6 +51,38 @@ export const modelsTrigger = style({
   '&:active': { transform: 'scale(0.96)' },
 })
 
+export const iconPillButton = style({
+  position: 'relative',
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  inlineSize: '34px',
+  blockSize: '34px',
+  borderRadius: 'pill',
+  borderWidth: '1px',
+  borderStyle: 'solid',
+  borderColor: 'border',
+  backgroundColor: 'surface',
+  color: 'ink',
+  cursor: 'pointer',
+  flexShrink: 0,
+  boxShadow: 'card',
+  transitionProperty: 'background-color, transform',
+  transitionDuration: 'press',
+  transitionTimingFunction: 'standard',
+  '&:active': { transform: 'scale(0.96)' },
+})
+
+export const iconPillDot = style({
+  position: 'absolute',
+  insetBlockStart: '5px',
+  insetInlineEnd: '5px',
+  inlineSize: '6px',
+  blockSize: '6px',
+  borderRadius: 'pill',
+  backgroundColor: 'live',
+})
+
 export const utilityRow = style({
   display: 'flex',
   flexWrap: 'nowrap',

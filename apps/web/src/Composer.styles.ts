@@ -15,13 +15,12 @@ export const langPill = style({
   alignItems: 'center',
   gap: 'hairline',
   inlineSize: '100%',
-  padding: '4px',
-  backgroundColor: 'surface',
+  padding: '3px',
+  backgroundColor: 'surfaceMuted',
   borderRadius: 'pill',
   borderWidth: '1px',
   borderStyle: 'solid',
   borderColor: 'border',
-  boxShadow: 'card',
 })
 
 export const langField = style({
@@ -36,7 +35,7 @@ export const langSelect = style({
   flex: '1 1 0',
   inlineSize: '100%',
   minInlineSize: '0',
-  minBlockSize: '36px',
+  minBlockSize: '34px',
   paddingInlineEnd: '6px',
   fontSize: 'control',
   fontWeight: 600,
@@ -53,25 +52,25 @@ export const swapButton = style({
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
-  inlineSize: '34px',
-  blockSize: '34px',
+  inlineSize: '32px',
+  blockSize: '32px',
   borderWidth: '0',
   borderRadius: 'pill',
-  backgroundColor: 'surfaceMuted',
+  backgroundColor: 'surface',
   color: 'ink',
   cursor: 'pointer',
   flexShrink: 0,
+  boxShadow: 'card',
   transitionProperty: 'background-color, transform',
   transitionDuration: 'press',
   transitionTimingFunction: 'standard',
   '&:active': { transform: 'scale(0.96)' },
 })
 
-export const langMetaRow = style({
+export const activeChipsRow = style({
   display: 'flex',
   flexWrap: 'wrap',
   alignItems: 'center',
-  justifyContent: 'space-between',
   gap: 'tight',
   paddingInline: '2px',
   minInlineSize: '0',
@@ -89,7 +88,7 @@ export const extraLangChip = style({
   display: 'inline-flex',
   alignItems: 'center',
   gap: 'tight',
-  minBlockSize: '30px',
+  minBlockSize: '28px',
   paddingInline: '10px',
   borderRadius: 'pill',
   borderWidth: '1px',
@@ -106,33 +105,18 @@ export const extraLangChip = style({
   '&:active': { transform: 'scale(0.96)' },
 })
 
-export const addLangSelect = style({
-  minBlockSize: '30px',
-  paddingInlineStart: '10px',
-  paddingInlineEnd: '8px',
-  borderRadius: 'pill',
-  borderWidth: '1px',
-  borderStyle: 'dashed',
-  borderColor: 'border',
-  backgroundColor: 'transparent !custom',
-  color: 'inkMuted',
-  fontSize: 'small',
-  fontWeight: 500,
-  cursor: 'pointer',
-})
-
-export const voicePackHint = style({
+export const activeChipLive = style({
   display: 'inline-flex',
   alignItems: 'center',
   gap: 'tight',
-  minBlockSize: '30px',
+  minBlockSize: '28px',
   paddingInline: '10px',
   borderRadius: 'pill',
   borderWidth: '0',
-  backgroundColor: 'surfaceMuted',
-  color: 'inkMuted',
+  backgroundColor: 'liveBg',
+  color: 'live',
   fontSize: 'small',
-  fontWeight: 500,
+  fontWeight: 600,
   cursor: 'pointer',
   transitionProperty: 'transform',
   transitionDuration: 'press',
@@ -140,26 +124,32 @@ export const voicePackHint = style({
   '&:active': { transform: 'scale(0.96)' },
 })
 
-export const switchField = style({
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 'snug',
+export const addLangSelect = style({
+  minBlockSize: '32px',
+  paddingInlineStart: '12px',
+  paddingInlineEnd: '8px',
+  borderRadius: 'pill',
+  borderWidth: '1px',
+  borderStyle: 'dashed',
+  borderColor: 'border',
+  backgroundColor: 'surface',
+  color: 'ink',
   fontSize: 'small',
   fontWeight: 500,
-  color: 'inkMuted',
   cursor: 'pointer',
 })
 
 export const switchTrack = style({
   display: 'inline-flex',
   alignItems: 'center',
-  inlineSize: '38px',
-  blockSize: '22px',
+  inlineSize: '40px',
+  blockSize: '24px',
   padding: '2px',
   borderWidth: '0',
   borderRadius: 'pill',
   backgroundColor: 'border',
   cursor: 'pointer',
+  flexShrink: 0,
   transitionProperty: 'background-color',
   transitionDuration: 'fast',
   transitionTimingFunction: 'standard',
@@ -168,8 +158,8 @@ export const switchTrack = style({
 
 export const switchThumb = style({
   display: 'block',
-  inlineSize: '18px',
-  blockSize: '18px',
+  inlineSize: '20px',
+  blockSize: '20px',
   borderRadius: 'pill',
   backgroundColor: 'surface',
   transitionProperty: 'transform',
@@ -184,17 +174,18 @@ export const modeGroup = style({
   gridAutoColumns: '1fr',
   padding: '2px',
   borderRadius: 'pill',
-  backgroundColor: 'surfaceMuted',
+  backgroundColor: 'surface',
   borderWidth: '1px',
   borderStyle: 'solid',
   borderColor: 'border',
+  flexShrink: 0,
 })
 
 export const modeOption = style({
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
-  minBlockSize: '28px',
+  minBlockSize: '30px',
   paddingInline: '12px',
   borderWidth: '0',
   borderRadius: 'pill',
@@ -202,25 +193,25 @@ export const modeOption = style({
   fontSize: 'small',
   fontWeight: 600,
   color: 'inkMuted',
+  whiteSpace: 'nowrap',
   cursor: 'pointer',
   transitionProperty: 'color, background-color',
   transitionDuration: 'fast',
   transitionTimingFunction: 'standard',
   '&[data-checked]': {
-    backgroundColor: 'surface',
-    color: 'ink',
-    boxShadow: 'card',
+    backgroundColor: 'accent',
+    color: 'onAccent',
   },
 })
 
 export const composerDock = style({
   inlineSize: '100%',
-  paddingBlockStart: '8px',
+  paddingBlockStart: '6px',
   paddingBlockEnd: '12px',
   paddingInline: '14px',
   backgroundColor: 'canvas',
   display: 'grid',
-  gap: 'snug',
+  gap: 'tight',
 })
 
 export const composerBox = style({
@@ -242,9 +233,9 @@ export const composerBox = style({
 export const composerTextarea = style({
   inlineSize: '100%',
   minInlineSize: '0',
-  minBlockSize: '42px',
+  minBlockSize: '40px',
   maxBlockSize: '140px',
-  paddingBlock: '8px',
+  paddingBlock: '6px',
   paddingInline: '6px',
   borderWidth: '0',
   borderRadius: 'chip',
@@ -364,18 +355,6 @@ export const sendButton = style({
   transitionTimingFunction: 'standard',
   '&:active': { transform: 'scale(0.96)' },
   '&:disabled': { opacity: 0.35, cursor: 'not-allowed' },
-})
-
-export const dockFooter = style({
-  inlineSize: '100%',
-  maxInlineSize: '680px',
-  marginInline: 'auto',
-  display: 'flex',
-  flexWrap: 'wrap',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 'snug',
-  paddingInline: '4px',
 })
 
 export const showOverlay = style({
