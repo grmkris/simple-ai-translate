@@ -76,7 +76,7 @@ const renderActiveChips = <Msg>(
     props.extraTargetLanguages.length > 0 || props.mode === 'deep' || props.autoSpeak || !props.voiceAutoSend
   if (!hasAny) return false
   return h.div
-    .class('flex flex-wrap items-center gap-1.5 px-0.5 min-w-0')
+    .class('w-full max-w-[680px] mx-auto flex flex-wrap items-center gap-1.5 px-0.5 min-w-0')
     .children(
       ...props.extraTargetLanguages.map((code) =>
         renderExtraLangChip(
@@ -108,7 +108,7 @@ const renderActiveChips = <Msg>(
 }
 
 const langTriggerClass =
-  'flex items-center justify-between gap-2 w-full min-w-0 min-h-[36px] px-3 border-0 rounded-full bg-transparent text-ink text-[14px] font-semibold cursor-pointer transition-[background-color,transform] duration-120 ease-standard hover:bg-surface-hover active:scale-[0.98]'
+  'flex items-center justify-center gap-1.5 w-full min-w-0 min-h-[34px] px-3 border-0 rounded-full bg-transparent text-ink-muted text-[13px] font-semibold cursor-pointer transition-[background-color,color,transform] duration-120 ease-standard hover:bg-surface-muted hover:text-ink active:scale-[0.98]'
 
 const renderLanguageTrigger = <Msg>(
   h: Html.H<Msg>,
@@ -124,12 +124,8 @@ const renderLanguageTrigger = <Msg>(
     .attr('aria-label', props.ariaLabel)
     .attr('title', voiceReadyTitle(props.code, props.cachedVoices))
     .children(
-      h.span
-        .class('flex items-center gap-2 min-w-0')
-        .children(
-          props.cachedVoices.includes(props.code) && h.span.class(ui.dotReady).attr('aria-hidden', 'true'),
-          h.span.class('truncate').children(LANGUAGE_LABELS[props.code]),
-        ),
+      props.cachedVoices.includes(props.code) && h.span.class(ui.dotReady).attr('aria-hidden', 'true'),
+      h.span.class('truncate text-ink').children(LANGUAGE_LABELS[props.code]),
       h.span.class('text-ink-muted inline-flex shrink-0').children(chevronDownIcon(h)),
     )
 
@@ -144,9 +140,7 @@ const renderBottomLanguageBar = <Msg>(
   },
 ) =>
   h.div
-    .class(
-      'glass-pill grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 w-full p-[3px] rounded-full shadow-control',
-    )
+    .class('grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 w-full max-w-[680px] mx-auto min-w-0')
     .children(
       renderLanguageTrigger(h, {
         code: props.nativeLanguage,
@@ -155,7 +149,7 @@ const renderBottomLanguageBar = <Msg>(
         onPress: props.handlers.onOpenNativePicker,
       }),
       Button(h, { onPress: props.handlers.onSwap })
-        .class(ui.touchControl, 'inline-flex items-center justify-center size-8 bg-surface shadow-control')
+        .class(ui.touchControl, 'inline-flex items-center justify-center size-8 bg-surface-muted text-ink-muted')
         .attr('aria-label', 'Swap languages')
         .attr('title', 'Swap languages (S)')
         .children(swapIcon(h, props.swapFlipped)),
@@ -382,47 +376,48 @@ export const renderComposer = <Msg>(h: Html.H<Msg>, props: ComposerProps<Msg>) =
   const placeholder = props.voicePhase === 'recording' ? 'Listening…' : 'Message…'
   const glow = glowStateFor(props.voicePhase, props.voiceReleaseMode, props.isStreaming)
 
-  return h.footer.class('w-full min-w-0 pt-1 pb-3.5 px-3.5 bg-canvas grid gap-2').children(
-    h.div
-      .class('w-full max-w-[680px] mx-auto grid gap-1.5 min-w-0')
-      .children(renderActiveChips(h, props), renderBottomLanguageBar(h, props)),
-    h.div
-      .class('composer-shell w-full max-w-[680px] mx-auto min-w-0')
-      .attr('data-glow', glow)
-      .children(
-        h.div.class('composer-glow').attr('aria-hidden', 'true'),
-        h.form
-          .class('glass-composer w-full p-2.5 rounded-composer shadow-composer grid gap-2 min-w-0')
-          .dropTarget({ accepts: ['Files'] })
-          .on('drop', ({ files }) => (files.length > 0 ? props.handlers.onPickFiles([...files]) : undefined))
-          .on('submit', props.handlers.onSubmit)
-          .children(
-            renderVoiceGestureHint(
-              h,
-              props.voicePhase,
-              props.voiceHandsFree,
-              props.voiceAutoSend,
-              props.voiceReleaseMode,
-            ),
-            renderPendingThumbs(h, props.pendingImages, props.handlers.onRemoveImage),
-            h.textarea
-              .key('composer-textarea')
-              .class(
-                'w-full min-w-0 field-sizing-content min-h-[40px] max-h-[140px] p-1.5 border-0 rounded-chip bg-transparent resize-none text-[16px] leading-[1.4]',
-              )
-              .attr('aria-label', 'Message to translate')
-              .attr('rows', '1')
-              .attr('placeholder', placeholder)
-              .value(displayDraft)
-              .on('input', ({ value }) => props.handlers.onDraftChange(value))
-              .on(
-                'keydown',
-                ({ key, shift, composing }) =>
-                  key === 'Enter' && !shift && !composing ? props.handlers.onSubmit : undefined,
-                { preventDefault: true },
+  return h.footer
+    .class('w-full min-w-0 pt-1 pb-[calc(10px+env(safe-area-inset-bottom))] px-3.5 bg-canvas grid gap-2')
+    .children(
+      renderActiveChips(h, props),
+      h.div
+        .class('composer-shell w-full max-w-[680px] mx-auto min-w-0')
+        .attr('data-glow', glow)
+        .children(
+          h.div.class('composer-glow').attr('aria-hidden', 'true'),
+          h.form
+            .class('glass-composer w-full p-2.5 rounded-composer shadow-composer grid gap-2 min-w-0')
+            .dropTarget({ accepts: ['Files'] })
+            .on('drop', ({ files }) => (files.length > 0 ? props.handlers.onPickFiles([...files]) : undefined))
+            .on('submit', props.handlers.onSubmit)
+            .children(
+              renderVoiceGestureHint(
+                h,
+                props.voicePhase,
+                props.voiceHandsFree,
+                props.voiceAutoSend,
+                props.voiceReleaseMode,
               ),
-            renderComposerActions(h, { ...props, canSend }),
-          ),
-      ),
-  )
+              renderPendingThumbs(h, props.pendingImages, props.handlers.onRemoveImage),
+              h.textarea
+                .key('composer-textarea')
+                .class(
+                  'w-full min-w-0 field-sizing-content min-h-[40px] max-h-[140px] p-1.5 border-0 rounded-chip bg-transparent resize-none text-[16px] leading-[1.4]',
+                )
+                .attr('aria-label', 'Message to translate')
+                .attr('rows', '1')
+                .attr('placeholder', placeholder)
+                .value(displayDraft)
+                .on('input', ({ value }) => props.handlers.onDraftChange(value))
+                .on(
+                  'keydown',
+                  ({ key, shift, composing }) =>
+                    key === 'Enter' && !shift && !composing ? props.handlers.onSubmit : undefined,
+                  { preventDefault: true },
+                ),
+              renderComposerActions(h, { ...props, canSend }),
+            ),
+        ),
+      renderBottomLanguageBar(h, props),
+    )
 }

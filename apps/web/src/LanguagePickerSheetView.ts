@@ -93,20 +93,29 @@ export const renderLanguagePickerSheet = <Msg>(h: Html.H<Msg>, props: LanguagePi
     key: 'language-picker-drawer',
     open: props.slot !== null,
     title: titleForSlot(activeSlot),
-    subtitle: `${String(SUPPORTED_LANGUAGES.length)} languages — green dot means local voice is downloaded.`,
     closeLabel: 'Close',
     onClose: props.handlers.onClose,
-    body: () =>
+    body: (drawer) =>
       h.div.class('grid gap-3').children(
         h.div.class('flex items-center gap-2 px-3 min-h-[42px] rounded-inner bg-surface-muted').children(
           h.span.class('text-ink-muted inline-flex shrink-0').children(searchIcon(h)),
-          h.input
-            .class('flex-1 w-full min-w-0 bg-transparent border-0 text-[15px] text-ink outline-none')
+          drawer
+            .initialFocus(
+              h.input.class('flex-1 w-full min-w-0 bg-transparent border-0 text-[15px] text-ink outline-none'),
+            )
             .attr('type', 'search')
             .attr('aria-label', 'Search languages')
             .attr('placeholder', `Search ${String(SUPPORTED_LANGUAGES.length)} languages…`)
             .value(props.query)
-            .on('input', ({ value }) => props.handlers.onQueryChange(value)),
+            .on('input', ({ value }) => props.handlers.onQueryChange(value))
+            .on(
+              'keydown',
+              ({ key, composing }) => {
+                const first = languages[0]
+                return key === 'Enter' && !composing && first !== undefined ? props.handlers.onSelect(first) : undefined
+              },
+              { preventDefault: true },
+            ),
         ),
         h.div.class('grid gap-1 max-h-[50dvh] overflow-y-auto -mx-1 px-1').children(
           ...(languages.length > 0
