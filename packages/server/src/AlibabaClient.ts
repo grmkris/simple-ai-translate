@@ -57,62 +57,67 @@ const errorFromStatus = (status: number, body: string): ChatError => {
 export const makeAlibabaClient = (settings: {
   readonly baseUrl: string
   readonly apiKey: Redacted.Redacted
-  readonly fetch: FetchLike
-}): AlibabaClientService => ({
-  streamChat: (input) =>
-    Stream.unwrap(
-      Effect.gen(function* () {
-        const response = yield* Effect.tryPromise({
-          try: (signal) =>
-            settings.fetch(`${settings.baseUrl}/chat/completions`, {
-              method: 'POST',
-              headers: {
-                authorization: `Bearer ${Redacted.value(settings.apiKey)}`,
-                'content-type': 'application/json',
-              },
-              body: JSON.stringify({
-                model: input.model,
-                messages: input.messages,
-                max_tokens: input.maxTokens,
-                stream: true,
-                enable_thinking: input.enableThinking,
+  readonly fetch?: FetchLike
+}): AlibabaClientService => {
+  const fetchImpl = settings.fetch ?? defaultFetch
+  return {
+    streamChat: (input) =>
+      Stream.unwrap(
+        Effect.gen(function* () {
+          const response = yield* Effect.tryPromise({
+            try: (signal) =>
+              fetchImpl(`${settings.baseUrl}/chat/completions`, {
+                method: 'POST',
+                headers: {
+                  authorization: `Bearer ${Redacted.value(settings.apiKey)}`,
+                  'content-type': 'application/json',
+                },
+                body: JSON.stringify({
+                  model: input.model,
+                  messages: input.messages,
+                  max_tokens: input.maxTokens,
+                  stream: true,
+                  enable_thinking: input.enableThinking,
+                }),
+                signal,
               }),
-              signal,
-            }),
-          catch: () => new ProviderUnavailable({ reason: 'Could not reach Alibaba Token Plan.' }),
-        })
-        if (!response.ok) {
-          const text = yield* Effect.promise(() => response.text().catch(() => ''))
-          return yield* Effect.fail(errorFromStatus(response.status, text))
-        }
-        const body = response.body
-        if (body === null) {
-          return yield* Effect.fail(new ProviderUnavailable({ reason: 'Provider returned an empty stream.' }))
-        }
-        return Stream.fromReadableStream({
-          evaluate: () => body,
-          onError: () => new ProviderUnavailable({ reason: 'Interrupted while reading translation stream.' }),
-        }).pipe(
-          Stream.decodeText(),
-          Stream.pipeThroughChannel(Sse.decode()),
-          Stream.map(({ data }) => data.trim()),
-          Stream.takeWhile((data) => data !== '[DONE]'),
-          Stream.filter((data) => data.length > 0),
-          Stream.mapEffect((data) =>
-            decodeChunk(data).pipe(
-              Effect.map((chunk) => chunk.choices[0]?.delta?.content ?? ''),
-              Effect.mapError(() => new ProviderUnavailable({ reason: 'Unexpected streaming payload from provider.' })),
+            catch: () => new ProviderUnavailable({ reason: 'Could not reach Alibaba Token Plan.' }),
+          })
+          if (!response.ok) {
+            const text = yield* Effect.promise(() => response.text().catch(() => ''))
+            return yield* Effect.fail(errorFromStatus(response.status, text))
+          }
+          const body = response.body
+          if (body === null) {
+            return yield* Effect.fail(new ProviderUnavailable({ reason: 'Provider returned an empty stream.' }))
+          }
+          return Stream.fromReadableStream({
+            evaluate: () => body,
+            onError: () => new ProviderUnavailable({ reason: 'Interrupted while reading translation stream.' }),
+          }).pipe(
+            Stream.decodeText(),
+            Stream.pipeThroughChannel(Sse.decode()),
+            Stream.map(({ data }) => data.trim()),
+            Stream.takeWhile((data) => data !== '[DONE]'),
+            Stream.filter((data) => data.length > 0),
+            Stream.mapEffect((data) =>
+              decodeChunk(data).pipe(
+                Effect.map((chunk) => chunk.choices[0]?.delta?.content ?? ''),
+                Effect.mapError(
+                  () => new ProviderUnavailable({ reason: 'Unexpected streaming payload from provider.' }),
+                ),
+              ),
             ),
-          ),
-          Stream.filter((delta) => delta.length > 0),
-          Stream.catchTags({
-            Retry: () => Stream.fail(new ProviderUnavailable({ reason: 'Stream interrupted.' })),
-            SseError: () => Stream.fail(new ProviderUnavailable({ reason: 'Malformed event stream from provider.' })),
-          }),
-        )
-      }),
-    ),
-})
+            Stream.filter((delta) => delta.length > 0),
+            Stream.catchTags({
+              Retry: () => Stream.fail(new ProviderUnavailable({ reason: 'Stream interrupted.' })),
+              SseError: () => Stream.fail(new ProviderUnavailable({ reason: 'Malformed event stream from provider.' })),
+            }),
+          )
+        }),
+      ),
+  }
+}
 
 const defaultFetch: FetchLike = (input, init) => globalThis.fetch(input, init)
 

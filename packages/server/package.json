@@ -4,10 +4,13 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./main": "./src/Main.ts"
+    "./main": "./src/Main.ts",
+    "./worker": "./src/Worker.ts"
   },
   "dependencies": {
+    "@alchemy.run/cloudflare": "catalog:",
     "@simple-ai-translate/protocol": "workspace:*",
+    "alchemy": "catalog:",
     "effect": "catalog:"
   }
 }

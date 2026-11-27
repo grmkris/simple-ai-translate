@@ -6,5 +6,13 @@
   "browserAllGzip": {
     "bytes": 130000,
     "why": "Native Effect UI + @effect/ui-kit: all main client chunks + CSS gzipped"
+  },
+  "workerEntry": {
+    "bytes": 650000,
+    "why": "Cloudflare TranslateWorker Rolldown entry chunk (Effect 4 + Alchemy Worker runtime + SSE streaming)"
+  },
+  "workerUpload": {
+    "bytes": 750000,
+    "why": "Cloudflare TranslateWorker total uploaded JS bundle size"
   }
 }

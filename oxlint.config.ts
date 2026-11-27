@@ -25,7 +25,10 @@ export default defineConfig({
   env: { es2024: true },
   rules: {
     'zyzz/valid-styles': 'error',
-    'vitest/no-standalone-expect': ['error', { additionalTestBlockFunctions: ['it.effect', 'it.live', 'it.scoped'] }],
+    'vitest/no-standalone-expect': [
+      'error',
+      { additionalTestBlockFunctions: ['it.effect', 'it.live', 'it.scoped', 'native.test'] },
+    ],
     'typescript/no-explicit-any': 'error',
     'typescript/no-non-null-assertion': 'error',
     'typescript/no-floating-promises': ['error', { ignoreVoid: false }],

@@ -3,7 +3,7 @@
   "minLines": 8,
   "minTokens": 50,
   "format": ["typescript"],
-  "path": ["apps", "packages", "tools"],
+  "path": ["apps", "packages", "tools", "alchemy.run.ts"],
   "ignore": ["**/node_modules/**", "**/dist/**", "tools/oxlint/anti-slop/**"],
   "reporters": ["console"]
 }

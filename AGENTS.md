@@ -20,7 +20,7 @@ Clean merged, clean, unlocked worktrees with `bun run prune:worktrees` (dry-run 
 
 ```bash
 bun install --frozen-lockfile
-heavy --wait bun run check              # full static + build + bundle + unit test gate
+heavy --wait bun run check              # full static + build + bundle + unit + real workerd native test gate
 heavy --wait bun run check:static       # parallel lint-checks + build-checks lanes
 bun run check:files <paths...>          # fast inner-loop check (format, lint, typecheck, related tests)
 bun run format                          # oxfmt --write
@@ -28,9 +28,15 @@ bun run format:check                    # oxfmt --check
 heavy --wait bun run typecheck          # @effect/tsgo packaged tsrs (TypeScript 7 + Effect 4 diagnostics)
 heavy --wait bun run lint               # type-aware Oxlint via tsrs-lint (TSRS_FAST=0) + anti-slop + zyzz + repo rules
 heavy --wait bun run test:unit          # Vitest (bun test is guarded for *.native.test.ts only)
+heavy --wait bun run test:native        # build + real workerd acceptance test via @alchemy.run/test/Bun
 bun run build                           # Vite 8 client build (zyzz + manifest)
-bun run bundle:check                    # client gzip budgets in tools/budgets.json
-bun run dev                             # Vite dev server + Effect UI DevTools MCP at http://127.0.0.1:4774/mcp
+bun run bundle:check                    # browser gzip + TranslateWorker Rolldown budgets in tools/budgets.json
+bun run dev                             # local Bun API + Vite dev server + Effect UI DevTools MCP at http://127.0.0.1:4774/mcp
+bun run dev:cf                          # local Cloudflare Workers dev via Alchemy v2 (workerd + static assets)
+bun run plan:dev                        # dry-run Alchemy v2 Cloudflare plan for dev stage
+bun run deploy:dev                      # deploy to Cloudflare Workers (dev stage)
+bun run plan:prod                       # dry-run Alchemy v2 Cloudflare plan for prod stage
+bun run deploy:prod                     # deploy to Cloudflare Workers (prod stage)
 bun run agents:sync                     # sync CLAUDE.md, .claude/skills, .codex/config.toml, .cursor/mcp.json
 bun run agents:check                    # verify zero agent-config drift + skill provenance hashes
 bun run lint:workflows                  # SHA-pinned actionlint
@@ -43,8 +49,9 @@ bun run deps:outdated                   # report pinned npm packages behind late
 Exact pinned versions in root `package.json` workspaces catalog:
 
 - **Runtime & Package Manager**: Bun 1.4.4 (`bunfig.toml` with `exact = true` and 72h `minimumReleaseAge`).
-- **Core**: Effect 4 (`effect@4.1.6`), `@effect/platform-browser`, `@effect/platform-bun`, `@effect/platform-node`, `@effect/vitest`.
+- **Core**: Effect 4 (`effect@4.1.5`), `@effect/platform-browser`, `@effect/platform-bun`, `@effect/platform-node`, `@effect/vitest`.
 - **Frontend**: Effect UI (`@effect/ui`, `@effect/ui-kit`, `@effect/ui-devtools` pinned to exact `pkg.pr.new` commit `87a704b`), `zyzz` typed styles (`zyzz/vite` + `zyzz/oxlint`, zero hand-written CSS, zero Tailwind), Vite 8.
+- **Deployment & Edge**: Alchemy v2 (`alchemy@2.0.0-beta.87`, `@alchemy.run/cloudflare`, `@alchemy.run/test`) deploying a single-origin Effect-native Cloudflare Worker (`TranslateWorker`) with Static Assets (`apps/web/dist`), `runWorkerFirst: ['/api/*']`, Cloudflare Observability logs + traces, and real `workerd` native acceptance tests (`*.native.test.ts`).
 - **Type Safety & Linting**: `@effect/tsgo` packaged `tsrs` (TypeScript 7 + Effect 4 diagnostics in one pass, zero fallback), `oxlint` with type-aware `tsrs-lint` (`TSRS_FAST=0`), `oxfmt`, vendored `anti-slop` + `anti-slop/effect`, custom `tools/oxlint/repo.ts`, `oxlint-plugin-complexity`, `knip`, `jscpd`.
 - **Testing**: Vitest 5 + `@effect/vitest` + Effect UI's `Story`, `HtmlScene`, and `HtmlPlay` (`TestClock`).
 

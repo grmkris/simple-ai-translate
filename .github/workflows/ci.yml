@@ -62,6 +62,7 @@ jobs:
       - run: bun run unused:production
       - run: bun run duplicates:check
       - run: bun run test:unit
+      - run: bun run test:native:built
 
   check:
     name: Check

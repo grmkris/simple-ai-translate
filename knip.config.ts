@@ -4,6 +4,7 @@ export default {
   workspaces: {
     '.': {
       entry: [
+        'alchemy.run.ts!',
         'tools/claude-post-edit-format.ts!',
         'tools/oxlint/*.ts!',
         'tools/lint-effect-boundaries.ts!',
@@ -29,7 +30,7 @@ export default {
       project: ['src/**/*.ts!', 'test/**/*.ts'],
     },
     'packages/server': {
-      entry: ['test/**/*.test.ts'],
+      entry: ['test/**/*.test.ts', 'test/MockAlibabaWorker.ts'],
       project: ['src/**/*.ts!', 'test/**/*.ts'],
     },
   },

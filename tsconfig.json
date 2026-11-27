@@ -3,7 +3,7 @@
     "target": "ES2023",
     "module": "Preserve",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "types": ["node", "bun", "vite/client"],
+    "types": ["node", "bun", "@cloudflare/workers-types", "vite/client"],
     "moduleResolution": "Bundler",
     "strict": true,
     "noUncheckedIndexedAccess": true,
@@ -80,6 +80,6 @@
       }
     ]
   },
-  "include": ["apps/**/*.ts", "packages/**/*.ts", "tools/**/*.ts", "*.config.ts"],
+  "include": ["apps/**/*.ts", "packages/**/*.ts", "tools/**/*.ts", "*.config.ts", "alchemy.run.ts"],
   "exclude": ["node_modules", "**/dist/**", "tools/oxlint/anti-slop/**", ".agents/**", "repos/**"]
 }

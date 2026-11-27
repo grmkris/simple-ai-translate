@@ -2,7 +2,11 @@ import { describe, expect, it } from '@effect/vitest'
 import { Effect, Layer, Redacted, Schema, Stream } from 'effect'
 import {
   ALIBABA_TOKEN_PLAN_BASE_URL,
+  API_CSP,
+  ASSET_HEADERS_FILE,
   AlibabaClient,
+  DOCUMENT_CSP,
+  apiResponseHeaders,
   buildCompletionMessages,
   checkHealth,
   makeAlibabaClient,
@@ -123,6 +127,12 @@ describe('AlibabaClient and TranslatorAgent', () => {
       ).toHaveLength(2)
       const status = yield* checkHealth
       expect(status.ok).toBe(true)
+
+      const headers = apiResponseHeaders('req-1')
+      expect(headers['content-security-policy']).toBe(API_CSP)
+      expect(headers['x-correlation-id']).toBe('req-1')
+      expect(DOCUMENT_CSP).toContain('huggingface.co')
+      expect(ASSET_HEADERS_FILE).toContain('public, max-age=31536000, immutable')
     }).pipe(Effect.provide(TranslatorAgent.layer.pipe(Layer.provide(AlibabaClient.layerTest(['電車はどこですか？']))))),
   )
 })
