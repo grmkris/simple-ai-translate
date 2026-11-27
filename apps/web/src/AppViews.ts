@@ -1,7 +1,6 @@
-import { Button, Switch } from '@effect/ui-kit'
+import { Button } from '@effect/ui-kit'
 import type { Html } from '@effect/ui/html'
 import {
-  LANGUAGES,
   LANGUAGE_LABELS,
   LanguageCode,
   MAX_EXTRA_TARGET_LANGUAGES,
@@ -16,6 +15,7 @@ import * as styles from './App.styles.ts'
 import type { ShowCardTarget } from './AppModel.ts'
 import type { LocalAiStatus } from './chat/ChatClient.ts'
 import * as modalStyles from './Composer.styles.ts'
+import { checkIcon, copyIcon, expandIcon, speakerIcon, stopIcon, swapIcon } from './Icons.ts'
 import { styled } from './Styled.ts'
 import type { TtsEngineKind } from './tts/TtsService.ts'
 
@@ -38,7 +38,6 @@ export interface HeaderHandlers<Msg> {
   readonly onAddExtraLanguage: (language: LanguageCode) => Msg
   readonly onRemoveExtraLanguage: (language: LanguageCode) => Msg
   readonly onSwap: Msg
-  readonly onAutoSpeakChange: (enabled: boolean) => Msg
   readonly onEnableLocalAi: Msg
   readonly onClear: Msg
 }
@@ -55,7 +54,7 @@ export interface MessageHandlers<Msg> {
 
 const STARTER_PROMPTS = [
   'Two espressos and still water, please.',
-  'Which platform does the next train to the center leave from?',
+  'Which platform does the next train leave from?',
   'Does this dish contain nuts or dairy?',
   'Can we pay by card here?',
 ] as const
@@ -63,15 +62,13 @@ const STARTER_PROMPTS = [
 const REFINE_ACTIONS = [
   { label: 'More polite', prompt: 'Rewrite the previous translation in a more polite register.' },
   { label: 'Shorter', prompt: 'Make the previous translation shorter and simpler to say aloud.' },
-  { label: 'Word breakdown', prompt: 'Explain the key words in the previous translation.' },
+  { label: 'Explain words', prompt: 'Explain the key words in the previous translation.' },
 ] as const
 
 const decodeLanguage = Schema.decodeUnknownOption(LanguageCode)
 
 const languageOptions = <Msg>(h: Html.H<Msg>) =>
-  SUPPORTED_LANGUAGES.map((code) =>
-    h.option.key(code).attr('value', code).children(`${LANGUAGE_LABELS[code]} (${LANGUAGES[code].nativeName})`),
-  )
+  SUPPORTED_LANGUAGES.map((code) => h.option.key(code).attr('value', code).children(LANGUAGE_LABELS[code]))
 
 const ttsEngineLabel = (engine: TtsEngineKind): string => {
   if (engine === 'kokoro-webgpu') return 'Kokoro WebGPU'
@@ -82,10 +79,10 @@ const ttsEngineLabel = (engine: TtsEngineKind): string => {
 const renderAiBadge = <Msg>(h: Html.H<Msg>, status: LocalAiStatus, onEnable: Msg) => {
   if (status === 'ready') return styled(h.span, styles.statusPillLive()).children('On-device AI')
   if (status === 'downloadable') {
-    return styled(Button(h, { onPress: onEnable }), styles.statusPillButton()).children('Enable on-device AI')
+    return styled(Button(h, { onPress: onEnable }), styles.statusPillButton()).children('Enable local AI')
   }
-  if (status === 'downloading') return styled(h.span, styles.statusPillLive()).children('Downloading AI…')
-  return styled(h.span, styles.statusPillMuted()).children('Cloud backup')
+  if (status === 'downloading') return styled(h.span, styles.statusPillLive()).children('Downloading…')
+  return styled(h.span, styles.statusPillMuted()).children('Cloud')
 }
 
 const renderExtraLanguages = <Msg>(
@@ -107,7 +104,7 @@ const renderExtraLanguages = <Msg>(
       styled(Button(h, { onPress: props.onRemove(code) }), styles.extraLangChip())
         .key(code)
         .attr('aria-label', `Remove ${LANGUAGE_LABELS[code]}`)
-        .children(`+ ${LANGUAGE_LABELS[code]} ×`),
+        .children(`${LANGUAGE_LABELS[code]} ×`),
     ),
     props.extraTargetLanguages.length < MAX_EXTRA_TARGET_LANGUAGES &&
       styled(h.select, styles.addLangSelect())
@@ -118,7 +115,7 @@ const renderExtraLanguages = <Msg>(
           return Option.isSome(decoded) ? props.onAdd(decoded.value) : undefined
         })
         .children(
-          h.option.attr('value', '').children('+ Multi-lang'),
+          h.option.attr('value', '').children('+ Language'),
           ...available.map((code) => h.option.key(code).attr('value', code).children(LANGUAGE_LABELS[code])),
         ),
   )
@@ -130,7 +127,6 @@ export const renderHeader = <Msg>(
     readonly nativeLanguage: LanguageCode
     readonly targetLanguage: LanguageCode
     readonly extraTargetLanguages: ReadonlyArray<LanguageCode>
-    readonly autoSpeak: boolean
     readonly localStatus: LocalAiStatus
     readonly lastEngine: TtsEngineKind | null
     readonly hasMessages: boolean
@@ -139,28 +135,28 @@ export const renderHeader = <Msg>(
 ) =>
   styled(h.header, styles.topBar()).children(
     styled(h.div, styles.topBarInner()).children(
-      styled(h.div, styles.langCluster()).children(
-        styled(h.div, styles.langPill()).children(
-          styled(h.select, styles.langSelect())
-            .attr('aria-label', 'Your language')
-            .value(props.nativeLanguage)
-            .on('change', ({ value }) => {
-              const decoded = decodeLanguage(value)
-              return Option.isSome(decoded) ? props.handlers.onNativeChange(decoded.value) : undefined
-            })
-            .children(...languageOptions(h)),
-          styled(Button(h, { onPress: props.handlers.onSwap }), styles.swapButton())
-            .attr('aria-label', 'Swap languages')
-            .children('⇄'),
-          styled(h.select, styles.langSelect())
-            .attr('aria-label', 'Destination language')
-            .value(props.targetLanguage)
-            .on('change', ({ value }) => {
-              const decoded = decodeLanguage(value)
-              return Option.isSome(decoded) ? props.handlers.onTargetChange(decoded.value) : undefined
-            })
-            .children(...languageOptions(h)),
-        ),
+      styled(h.div, styles.langPill()).children(
+        styled(h.select, styles.langSelect())
+          .attr('aria-label', 'Your language')
+          .value(props.nativeLanguage)
+          .on('change', ({ value }) => {
+            const decoded = decodeLanguage(value)
+            return Option.isSome(decoded) ? props.handlers.onNativeChange(decoded.value) : undefined
+          })
+          .children(...languageOptions(h)),
+        styled(Button(h, { onPress: props.handlers.onSwap }), styles.swapButton())
+          .attr('aria-label', 'Swap languages')
+          .children(swapIcon(h)),
+        styled(h.select, styles.langSelect())
+          .attr('aria-label', 'Destination language')
+          .value(props.targetLanguage)
+          .on('change', ({ value }) => {
+            const decoded = decodeLanguage(value)
+            return Option.isSome(decoded) ? props.handlers.onTargetChange(decoded.value) : undefined
+          })
+          .children(...languageOptions(h)),
+      ),
+      styled(h.div, styles.topSubRow()).children(
         renderExtraLanguages(h, {
           nativeLanguage: props.nativeLanguage,
           targetLanguage: props.targetLanguage,
@@ -168,24 +164,13 @@ export const renderHeader = <Msg>(
           onAdd: props.handlers.onAddExtraLanguage,
           onRemove: props.handlers.onRemoveExtraLanguage,
         }),
-      ),
-      styled(h.div, styles.utilityRow()).children(
-        renderAiBadge(h, props.localStatus, props.handlers.onEnableLocalAi),
-        props.lastEngine !== null &&
-          styled(h.span, styles.statusPillMuted()).children(ttsEngineLabel(props.lastEngine)),
-        Switch(h, {
-          props: { checked: props.autoSpeak, name: 'auto-speak' },
-          onToggle: ({ checked }) => props.handlers.onAutoSpeakChange(checked),
-          view: (parts) =>
-            styled(h.label, styles.switchField()).children(
-              'Auto-speak',
-              parts
-                .root(styled(h.button, styles.switchTrack()).attr('aria-label', 'Auto-speak translations'))
-                .children(parts.thumb(styled(h.span, styles.switchThumb()))),
-            ),
-        }),
-        props.hasMessages &&
-          styled(Button(h, { onPress: props.handlers.onClear }), styles.ghostButton()).children('Clear'),
+        styled(h.div, styles.utilityRow()).children(
+          renderAiBadge(h, props.localStatus, props.handlers.onEnableLocalAi),
+          props.lastEngine !== null &&
+            styled(h.span, styles.statusPillMuted()).children(ttsEngineLabel(props.lastEngine)),
+          props.hasMessages &&
+            styled(Button(h, { onPress: props.handlers.onClear }), styles.ghostButton()).children('Clear'),
+        ),
       ),
     ),
   )
@@ -196,28 +181,13 @@ export const renderEmptyState = <Msg>(
     readonly nativeLanguage: LanguageCode
     readonly targetLanguage: LanguageCode
     readonly extraTargetLanguages: ReadonlyArray<LanguageCode>
-    readonly localStatus: LocalAiStatus
     readonly onPickStarter: (prompt: string) => Msg
-    readonly onEnableLocalAi: Msg
   },
 ) => {
-  const targetHeading = [props.targetLanguage, ...props.extraTargetLanguages]
-    .map((code) => LANGUAGE_LABELS[code])
-    .join(' + ')
+  const targets = [props.targetLanguage, ...props.extraTargetLanguages].map((code) => LANGUAGE_LABELS[code]).join(', ')
   return styled(h.section, styles.emptyState()).children(
-    styled(h.h1, styles.emptyHeading()).children(`${LANGUAGE_LABELS[props.nativeLanguage]} ⇄ ${targetHeading}`),
-    styled(h.p, styles.emptyBody()).children(
-      'Pocket interpreter with hold-to-talk transcription, spoken playback, phonetic reading, and multi-language translation. Runs locally in Chrome when available, with automatic cloud backup.',
-    ),
-    props.localStatus === 'downloadable' &&
-      styled(h.div, styles.localOfferCard()).children(
-        styled(h.p, styles.localOfferText()).children(
-          'Your browser supports Chrome built-in Gemini Nano for private offline translations.',
-        ),
-        styled(Button(h, { onPress: props.onEnableLocalAi }), styles.statusPillButton()).children(
-          'Download on-device model',
-        ),
-      ),
+    styled(h.h1, styles.emptyHeading()).children(`${LANGUAGE_LABELS[props.nativeLanguage]} to ${targets}`),
+    styled(h.p, styles.emptyBody()).children('Hold the mic to speak, type a phrase, or snap a menu or sign.'),
     styled(h.div, styles.starterGrid()).children(
       ...STARTER_PROMPTS.map((prompt) =>
         styled(Button(h, { onPress: props.onPickStarter(prompt) }), styles.starterChip())
@@ -230,15 +200,14 @@ export const renderEmptyState = <Msg>(
 
 const sourceBadgeText = (message: ThreadMessageView): string => {
   if (message.status === 'streaming') return 'Translating…'
-  const origin = message.source === 'local' ? 'On-device' : 'Cloud backup'
-  return message.model.length > 0 ? `${origin} · ${message.model}` : origin
+  return message.source === 'local' ? 'On-device' : 'Cloud'
 }
 
 const renderUserTurn = <Msg>(h: Html.H<Msg>, message: ThreadMessageView) =>
   styled(h.div, styles.sourceUtterance())
     .key(message.id)
     .children(
-      styled(h.span, styles.sourceMeta()).children(`You · ${LANGUAGE_LABELS[message.speakLanguage]}`),
+      styled(h.span, styles.sourceMeta()).children(LANGUAGE_LABELS[message.speakLanguage]),
       message.images.length > 0 &&
         styled(h.div, styles.thumbGrid()).children(
           ...message.images.map((image) =>
@@ -291,7 +260,7 @@ const renderTranslationSection = <Msg>(
               styles.speakAction(),
             )
               .attr('aria-label', isSpeaking ? 'Stop audio' : `Speak ${LANGUAGE_LABELS[speakLanguage]}`)
-              .children(isSpeaking ? 'Stop audio' : 'Speak'),
+              .children(isSpeaking ? stopIcon(h) : speakerIcon(h), isSpeaking ? 'Stop' : 'Speak'),
           primary.length > 0 &&
             styled(
               Button(h, {
@@ -305,9 +274,10 @@ const renderTranslationSection = <Msg>(
               styles.secondaryAction(),
             )
               .attr('aria-label', `Show ${LANGUAGE_LABELS[speakLanguage]} big`)
-              .children('Show big'),
+              .children(expandIcon(h), 'Show'),
           primary.length > 0 &&
             styled(Button(h, { onPress: options.onCopy(sectionKey, primary) }), styles.secondaryAction()).children(
+              isCopied ? checkIcon(h) : copyIcon(h),
               isCopied ? 'Copied' : 'Copy',
             ),
         ),
@@ -377,7 +347,7 @@ export const renderShowCardModal = <Msg>(
                 : options.onSpeak(target.messageId, target.text, target.language),
             }),
             styles.speakAction(),
-          ).children(options.isSpeaking ? 'Stop audio' : 'Speak aloud'),
+          ).children(options.isSpeaking ? stopIcon(h) : speakerIcon(h), options.isSpeaking ? 'Stop audio' : 'Speak'),
           styled(Button(h, { onPress: options.onClose }), styles.ghostButton()).children('Close'),
         ),
       ),

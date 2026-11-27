@@ -1,5 +1,43 @@
 import { style } from './zyzz.config.ts'
 
+export const switchField = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 'snug',
+  fontSize: 'small',
+  fontWeight: 500,
+  color: 'inkMuted',
+  cursor: 'pointer',
+})
+
+export const switchTrack = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  inlineSize: '38px',
+  blockSize: '22px',
+  padding: '2px',
+  borderWidth: '0',
+  borderRadius: 'pill',
+  backgroundColor: 'border',
+  cursor: 'pointer',
+  transitionProperty: 'background-color',
+  transitionDuration: 'fast',
+  transitionTimingFunction: 'standard',
+  '&[data-checked]': { backgroundColor: 'live' },
+})
+
+export const switchThumb = style({
+  display: 'block',
+  inlineSize: '18px',
+  blockSize: '18px',
+  borderRadius: 'pill',
+  backgroundColor: 'surface',
+  transitionProperty: 'transform',
+  transitionDuration: 'fast',
+  transitionTimingFunction: 'standard',
+  '&[data-checked]': { transform: 'translateX(16px)' },
+})
+
 export const modeGroup = style({
   display: 'inline-grid',
   gridAutoFlow: 'column',
@@ -16,7 +54,7 @@ export const modeOption = style({
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
-  minBlockSize: '30px',
+  minBlockSize: '28px',
   paddingInline: '12px',
   borderWidth: '0',
   borderRadius: 'pill',
@@ -36,8 +74,10 @@ export const modeOption = style({
 })
 
 export const composerDock = style({
-  paddingBlock: '12px',
-  paddingInline: '16px',
+  inlineSize: '100%',
+  paddingBlockStart: '8px',
+  paddingBlockEnd: '14px',
+  paddingInline: '14px',
   backgroundColor: 'canvas',
   display: 'grid',
   gap: 'snug',
@@ -45,9 +85,9 @@ export const composerDock = style({
 
 export const composerBox = style({
   inlineSize: '100%',
-  maxInlineSize: '740px',
+  maxInlineSize: '680px',
   marginInline: 'auto',
-  padding: '8px',
+  padding: '10px',
   borderRadius: 'composer',
   backgroundColor: 'surface',
   boxShadow: 'composer',
@@ -56,43 +96,65 @@ export const composerBox = style({
   borderColor: 'border',
   display: 'grid',
   gap: 'snug',
+  minInlineSize: '0',
 })
 
-export const composerInputRow = style({
+export const composerTextarea = style({
+  inlineSize: '100%',
+  minInlineSize: '0',
+  minBlockSize: '42px',
+  maxBlockSize: '140px',
+  paddingBlock: '8px',
+  paddingInline: '6px',
+  borderWidth: '0',
+  borderRadius: 'chip',
+  backgroundColor: 'transparent !custom',
+  resize: 'none',
+  fontSize: 'body',
+  lineHeight: 1.4,
+})
+
+export const composerActionRow = style({
   display: 'flex',
-  alignItems: 'flex-end',
+  alignItems: 'center',
   gap: 'snug',
+  minInlineSize: '0',
 })
 
 export const attachLabel = style({
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
-  minBlockSize: '44px',
-  paddingInline: '13px',
+  inlineSize: '44px',
+  blockSize: '44px',
   borderRadius: 'inner',
   backgroundColor: 'surfaceMuted',
-  fontSize: 'control',
-  fontWeight: 600,
+  color: 'ink',
   cursor: 'pointer',
   flexShrink: 0,
   transitionProperty: 'background-color, transform',
   transitionDuration: 'press',
   transitionTimingFunction: 'standard',
-  '&:hover': { backgroundColor: 'surfaceHover' },
   '&:active': { transform: 'scale(0.96)' },
 })
 
 export const voiceControlGroup = style({
-  display: 'inline-flex',
+  flex: '1 1 0',
+  minInlineSize: '0',
+  display: 'flex',
   alignItems: 'center',
   gap: 'tight',
-  flexShrink: 0,
 })
 
 export const micButton = style({
+  flex: '1 1 0',
+  minInlineSize: '0',
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: 'snug',
   minBlockSize: '44px',
-  paddingInline: '13px',
+  paddingInline: '14px',
   borderWidth: '0',
   borderRadius: 'inner',
   backgroundColor: 'surfaceMuted',
@@ -100,17 +162,23 @@ export const micButton = style({
   fontSize: 'control',
   fontWeight: 600,
   cursor: 'pointer',
-  flexShrink: 0,
   userSelect: 'none',
   touchAction: 'none',
+  whiteSpace: 'nowrap',
+  overflow: 'clip',
   transitionProperty: 'background-color, color, transform',
   transitionDuration: 'press',
   transitionTimingFunction: 'standard',
-  '&:hover': { backgroundColor: 'surfaceHover' },
   '&:active': { transform: 'scale(0.97)' },
 })
 
 export const micButtonListening = style({
+  flex: '1 1 0',
+  minInlineSize: '0',
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: 'snug',
   minBlockSize: '44px',
   paddingInline: '14px',
   borderWidth: '0',
@@ -120,57 +188,47 @@ export const micButtonListening = style({
   fontSize: 'control',
   fontWeight: 700,
   cursor: 'pointer',
-  flexShrink: 0,
   userSelect: 'none',
   touchAction: 'none',
-  transform: 'scale(1.03)',
+  whiteSpace: 'nowrap',
+  overflow: 'clip',
+  transform: 'scale(0.98)',
+})
+
+export const spacer = style({
+  flex: '1 1 0',
 })
 
 export const hiddenInput = style({
   position: 'absolute',
   inlineSize: '1px',
   blockSize: '1px',
-  overflow: 'hidden',
+  overflow: 'clip',
   clipPath: 'inset(50%)',
 })
 
-export const composerTextarea = style({
-  flex: '1 1 auto',
-  minInlineSize: '0',
-  minBlockSize: '44px',
-  maxBlockSize: '160px',
-  paddingBlock: '10px',
-  paddingInline: '10px',
-  borderWidth: '0',
-  borderRadius: 'inner',
-  backgroundColor: 'transparent !custom',
-  resize: 'none',
-  fontSize: 'body',
-  lineHeight: 1.4,
-})
-
 export const sendButton = style({
-  minBlockSize: '44px',
-  paddingInline: '18px',
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  inlineSize: '44px',
+  blockSize: '44px',
   borderWidth: '0',
   borderRadius: 'inner',
   backgroundColor: 'accent',
   color: 'onAccent',
-  fontSize: 'control',
-  fontWeight: 600,
   cursor: 'pointer',
   flexShrink: 0,
   transitionProperty: 'background-color, opacity, transform',
   transitionDuration: 'press',
   transitionTimingFunction: 'standard',
-  '&:hover': { backgroundColor: 'accentHover' },
   '&:active': { transform: 'scale(0.96)' },
-  '&:disabled': { opacity: 0.4, cursor: 'not-allowed' },
+  '&:disabled': { opacity: 0.35, cursor: 'not-allowed' },
 })
 
 export const dockFooter = style({
   inlineSize: '100%',
-  maxInlineSize: '740px',
+  maxInlineSize: '680px',
   marginInline: 'auto',
   display: 'flex',
   flexWrap: 'wrap',
@@ -186,19 +244,16 @@ export const showOverlay = style({
   backgroundColor: 'backdrop',
   display: 'grid',
   placeItems: 'center',
-  padding: '20px',
+  padding: '16px',
   zIndex: 50,
 })
 
 export const showCard = style({
   inlineSize: '100%',
-  maxInlineSize: '720px',
-  padding: '32px',
+  maxInlineSize: '680px',
+  padding: '28px',
   borderRadius: 'card',
   backgroundColor: 'surface',
-  borderWidth: '1px',
-  borderStyle: 'solid',
-  borderColor: 'border',
   boxShadow: 'composer',
   display: 'grid',
   gap: 'section',
@@ -208,6 +263,6 @@ export const showCardText = style({
   fontSize: 'showCard',
   fontWeight: 700,
   letterSpacing: '-0.03em',
-  lineHeight: 1.15,
+  lineHeight: 1.12,
   overflowWrap: 'anywhere',
 })

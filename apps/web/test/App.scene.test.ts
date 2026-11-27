@@ -63,7 +63,7 @@ describe('App scene', () => {
         .toExist()
         .expect(Locator.text('densha wa doko desu ka'))
         .toExist()
-        .expect(Locator.text('On-device · gemini-nano'))
+        .expect(Locator.text('On-device'))
         .toExist()
         .click(HtmlLocator.role('button', { name: 'Show Spanish big' }))
         .expect(HtmlLocator.role('dialog', { name: 'Enlarged translation card' }))

@@ -2,9 +2,11 @@ import { style } from './zyzz.config.ts'
 
 export const shell = style({
   display: 'grid',
-  gridTemplateRows: 'auto 1fr auto',
+  gridTemplateRows: 'auto minmax(0, 1fr) auto',
+  inlineSize: '100%',
   blockSize: '100dvh',
   backgroundColor: 'canvas',
+  overflow: 'clip',
 })
 
 export const topBar = style({
@@ -13,70 +15,24 @@ export const topBar = style({
   borderBlockEndColor: 'border',
   backgroundColor: 'surface',
   paddingBlock: '10px',
-  paddingInline: '16px',
+  paddingInline: '14px',
 })
 
 export const topBarInner = style({
-  maxInlineSize: '820px',
+  inlineSize: '100%',
+  maxInlineSize: '680px',
   marginInline: 'auto',
-  display: 'flex',
-  flexWrap: 'wrap',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 'related',
-})
-
-export const langCluster = style({
-  display: 'flex',
-  flexWrap: 'wrap',
-  alignItems: 'center',
+  display: 'grid',
   gap: 'snug',
-})
-
-export const extraLangRow = style({
-  display: 'inline-flex',
-  flexWrap: 'wrap',
-  alignItems: 'center',
-  gap: 'tight',
-})
-
-export const extraLangChip = style({
-  minBlockSize: '34px',
-  paddingInline: '10px',
-  borderRadius: 'pill',
-  borderWidth: '1px',
-  borderStyle: 'solid',
-  borderColor: 'border',
-  backgroundColor: 'surfaceMuted',
-  color: 'ink',
-  fontSize: 'small',
-  fontWeight: 600,
-  cursor: 'pointer',
-  transitionProperty: 'background-color, transform',
-  transitionDuration: 'press',
-  transitionTimingFunction: 'standard',
-  '&:hover': { backgroundColor: 'surfaceHover' },
-  '&:active': { transform: 'scale(0.96)' },
-})
-
-export const addLangSelect = style({
-  minBlockSize: '34px',
-  paddingInline: '10px',
-  borderRadius: 'pill',
-  borderWidth: '1px',
-  borderStyle: 'dashed',
-  borderColor: 'border',
-  backgroundColor: 'surface',
-  color: 'inkMuted',
-  fontSize: 'small',
-  fontWeight: 600,
-  cursor: 'pointer',
+  minInlineSize: '0',
 })
 
 export const langPill = style({
-  display: 'inline-flex',
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)',
   alignItems: 'center',
   gap: 'hairline',
+  inlineSize: '100%',
   padding: '4px',
   backgroundColor: 'surfaceMuted',
   borderRadius: 'pill',
@@ -86,7 +42,9 @@ export const langPill = style({
 })
 
 export const langSelect = style({
-  minBlockSize: '36px',
+  inlineSize: '100%',
+  minInlineSize: '0',
+  minBlockSize: '38px',
   paddingInline: '12px',
   fontSize: 'control',
   fontWeight: 600,
@@ -94,41 +52,95 @@ export const langSelect = style({
   borderWidth: '0',
   borderRadius: 'pill',
   cursor: 'pointer',
+  overflow: 'clip',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
 })
 
 export const swapButton = style({
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
-  inlineSize: '34px',
-  blockSize: '34px',
+  inlineSize: '36px',
+  blockSize: '36px',
   borderWidth: '0',
   borderRadius: 'pill',
   backgroundColor: 'surface',
   color: 'ink',
-  fontSize: 'control',
-  fontWeight: 700,
+  cursor: 'pointer',
+  flexShrink: 0,
+  boxShadow: 'card',
+  transitionProperty: 'background-color, transform',
+  transitionDuration: 'press',
+  transitionTimingFunction: 'standard',
+  '&:active': { transform: 'scale(0.96)' },
+})
+
+export const topSubRow = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 'snug',
+  minInlineSize: '0',
+})
+
+export const extraLangRow = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: 'tight',
+  minInlineSize: '0',
+})
+
+export const extraLangChip = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  minBlockSize: '32px',
+  paddingInline: '10px',
+  borderRadius: 'pill',
+  borderWidth: '1px',
+  borderStyle: 'solid',
+  borderColor: 'border',
+  backgroundColor: 'surfaceMuted',
+  color: 'ink',
+  fontSize: 'small',
+  fontWeight: 500,
   cursor: 'pointer',
   transitionProperty: 'background-color, transform',
   transitionDuration: 'press',
   transitionTimingFunction: 'standard',
-  '&:hover': { backgroundColor: 'surfaceHover' },
-  '&:active': { transform: 'scale(0.94)' },
+  '&:active': { transform: 'scale(0.96)' },
+})
+
+export const addLangSelect = style({
+  minBlockSize: '32px',
+  paddingInlineStart: '12px',
+  paddingInlineEnd: '8px',
+  borderRadius: 'pill',
+  borderWidth: '1px',
+  borderStyle: 'dashed',
+  borderColor: 'border',
+  backgroundColor: 'transparent !custom',
+  color: 'inkMuted',
+  fontSize: 'small',
+  fontWeight: 500,
+  cursor: 'pointer',
 })
 
 export const utilityRow = style({
   display: 'flex',
   flexWrap: 'wrap',
   alignItems: 'center',
-  gap: 'related',
+  gap: 'tight',
 })
 
 export const statusPillLive = style({
   display: 'inline-flex',
   alignItems: 'center',
   gap: 'tight',
-  minBlockSize: '32px',
-  paddingInline: '11px',
+  minBlockSize: '30px',
+  paddingInline: '10px',
   borderRadius: 'pill',
   fontSize: 'small',
   fontWeight: 600,
@@ -141,11 +153,11 @@ export const statusPillMuted = style({
   display: 'inline-flex',
   alignItems: 'center',
   gap: 'tight',
-  minBlockSize: '32px',
-  paddingInline: '11px',
+  minBlockSize: '30px',
+  paddingInline: '10px',
   borderRadius: 'pill',
   fontSize: 'small',
-  fontWeight: 600,
+  fontWeight: 500,
   backgroundColor: 'surfaceMuted',
   color: 'inkMuted',
   borderWidth: '0',
@@ -155,7 +167,7 @@ export const statusPillButton = style({
   display: 'inline-flex',
   alignItems: 'center',
   gap: 'tight',
-  minBlockSize: '34px',
+  minBlockSize: '32px',
   paddingInline: '12px',
   borderRadius: 'pill',
   fontSize: 'small',
@@ -169,174 +181,123 @@ export const statusPillButton = style({
   transitionProperty: 'background-color, transform',
   transitionDuration: 'press',
   transitionTimingFunction: 'standard',
-  '&:hover': { backgroundColor: 'liveHover' },
   '&:active': { transform: 'scale(0.96)' },
 })
 
 export const ghostButton = style({
-  minBlockSize: '36px',
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  minBlockSize: '32px',
   paddingInline: '12px',
-  fontSize: 'control',
+  fontSize: 'small',
   fontWeight: 600,
   color: 'ink',
   backgroundColor: 'surfaceMuted',
-  borderWidth: '1px',
-  borderStyle: 'solid',
-  borderColor: 'border',
+  borderWidth: '0',
   borderRadius: 'pill',
   cursor: 'pointer',
   transitionProperty: 'background-color, transform',
   transitionDuration: 'press',
   transitionTimingFunction: 'standard',
-  '&:hover': { backgroundColor: 'surfaceHover' },
   '&:active': { transform: 'scale(0.96)' },
-})
-
-export const switchField = style({
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 'snug',
-  fontSize: 'control',
-  fontWeight: 500,
-  color: 'ink',
-  cursor: 'pointer',
-})
-
-export const switchTrack = style({
-  display: 'inline-flex',
-  alignItems: 'center',
-  inlineSize: '42px',
-  blockSize: '24px',
-  padding: '2px',
-  borderWidth: '0',
-  borderRadius: 'pill',
-  backgroundColor: 'border',
-  cursor: 'pointer',
-  transitionProperty: 'background-color',
-  transitionDuration: 'fast',
-  transitionTimingFunction: 'standard',
-  '&[data-checked]': { backgroundColor: 'live' },
-})
-
-export const switchThumb = style({
-  display: 'block',
-  inlineSize: '20px',
-  blockSize: '20px',
-  borderRadius: 'pill',
-  backgroundColor: 'surface',
-  transitionProperty: 'transform',
-  transitionDuration: 'fast',
-  transitionTimingFunction: 'standard',
-  '&[data-checked]': { transform: 'translateX(18px)' },
 })
 
 export const srOnly = style({
   position: 'absolute',
   inlineSize: '1px',
   blockSize: '1px',
-  overflow: 'hidden',
+  overflow: 'clip',
   clipPath: 'inset(50%)',
   whiteSpace: 'nowrap',
 })
 
 export const threadScroll = style({
   overflowY: 'auto',
-  paddingBlock: '24px',
-  paddingInline: '16px',
+  overflowX: 'clip',
+  overscrollBehaviorY: 'contain',
+  paddingBlock: '20px',
+  paddingInline: '14px',
 })
 
 export const threadInner = style({
-  maxInlineSize: '740px',
+  inlineSize: '100%',
+  maxInlineSize: '680px',
   marginInline: 'auto',
   display: 'grid',
   gap: 'section',
+  minInlineSize: '0',
 })
 
 export const emptyState = style({
-  paddingBlockStart: '36px',
+  paddingBlockStart: 'clamp(16px, 5vh, 52px)',
   display: 'grid',
-  gap: 'section',
+  gap: 'grid',
   justifyItems: 'start',
+  minInlineSize: '0',
 })
 
 export const emptyHeading = style({
   fontSize: 'heading',
   fontWeight: 700,
-  letterSpacing: '-0.025em',
+  letterSpacing: '-0.03em',
   lineHeight: 1.15,
 })
 
 export const emptyBody = style({
   color: 'inkMuted',
-  maxInlineSize: '52ch',
-})
-
-export const localOfferCard = style({
-  inlineSize: '100%',
-  display: 'flex',
-  flexWrap: 'wrap',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 'related',
-  paddingBlock: '14px',
-  paddingInline: '16px',
-  borderRadius: 'card',
-  backgroundColor: 'surface',
-  borderWidth: '1px',
-  borderStyle: 'solid',
-  borderColor: 'border',
-})
-
-export const localOfferText = style({
-  fontSize: 'control',
-  color: 'inkMuted',
+  maxInlineSize: '44ch',
+  fontSize: 'body',
 })
 
 export const starterGrid = style({
   display: 'grid',
   inlineSize: '100%',
-  gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
   gap: 'related',
+  paddingBlockStart: '4px',
 })
 
 export const starterChip = style({
-  minBlockSize: '52px',
+  inlineSize: '100%',
+  minInlineSize: '0',
+  minBlockSize: '48px',
   paddingInline: '16px',
   paddingBlock: '12px',
   fontSize: 'control',
   fontWeight: 500,
+  lineHeight: 1.35,
   backgroundColor: 'surface',
   borderWidth: '1px',
   borderStyle: 'solid',
   borderColor: 'border',
-  borderRadius: 'card',
+  borderRadius: 'inner',
   boxShadow: 'card',
   cursor: 'pointer',
   textAlign: 'start',
   transitionProperty: 'background-color, transform',
   transitionDuration: 'press',
   transitionTimingFunction: 'standard',
-  '&:hover': { backgroundColor: 'surfaceMuted' },
-  '&:active': { transform: 'scale(0.98)' },
+  '&:active': { transform: 'scale(0.97)' },
 })
 
 export const exchangeGroup = style({
   display: 'grid',
-  gap: 'snug',
+  gap: 'related',
+  minInlineSize: '0',
 })
 
 export const sourceUtterance = style({
   display: 'grid',
   gap: 'tight',
-  paddingInline: '6px',
+  paddingInline: '4px',
+  minInlineSize: '0',
 })
 
 export const sourceMeta = style({
   fontSize: 'small',
   fontWeight: 600,
   color: 'inkMuted',
-  textTransform: 'uppercase',
-  letterSpacing: '0.04em',
 })
 
 export const sourceText = style({
@@ -348,13 +309,11 @@ export const sourceText = style({
 
 export const translationCard = style({
   inlineSize: '100%',
+  minInlineSize: '0',
   paddingBlock: '18px',
-  paddingInline: '20px',
+  paddingInline: '18px',
   backgroundColor: 'surface',
   borderRadius: 'card',
-  borderWidth: '1px',
-  borderStyle: 'solid',
-  borderColor: 'border',
   boxShadow: 'card',
   display: 'grid',
   gap: 'related',
@@ -370,22 +329,22 @@ export const cardHeader = style({
 
 export const translationPrimary = style({
   fontSize: 'translation',
-  fontWeight: 620,
-  letterSpacing: '-0.02em',
-  lineHeight: 1.32,
+  fontWeight: 600,
+  letterSpacing: '-0.025em',
+  lineHeight: 1.24,
   whiteSpace: 'pre-wrap',
   overflowWrap: 'anywhere',
 })
 
 export const pronunciationStrip = style({
-  paddingBlock: '8px',
+  paddingBlock: '9px',
   paddingInline: '12px',
-  borderRadius: 'inner',
+  borderRadius: 'chip',
   backgroundColor: 'phoneticBg',
-  fontFamily: 'mono',
   fontSize: 'control',
   color: 'inkMuted',
   lineHeight: 1.45,
+  overflowWrap: 'anywhere',
 })
 
 export const translationNote = style({
@@ -405,7 +364,7 @@ export const cardFooter = style({
   alignItems: 'center',
   justifyContent: 'space-between',
   gap: 'snug',
-  paddingBlockStart: '4px',
+  paddingBlockStart: '2px',
 })
 
 export const actionGroup = style({
@@ -416,8 +375,11 @@ export const actionGroup = style({
 })
 
 export const speakAction = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 'tight',
   minBlockSize: '40px',
-  paddingInline: '16px',
+  paddingInline: '14px',
   fontSize: 'control',
   fontWeight: 600,
   backgroundColor: 'liveBg',
@@ -428,15 +390,17 @@ export const speakAction = style({
   transitionProperty: 'background-color, transform',
   transitionDuration: 'press',
   transitionTimingFunction: 'standard',
-  '&:hover': { backgroundColor: 'liveHover' },
   '&:active': { transform: 'scale(0.96)' },
 })
 
 export const secondaryAction = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 'tight',
   minBlockSize: '40px',
-  paddingInline: '14px',
+  paddingInline: '12px',
   fontSize: 'control',
-  fontWeight: 600,
+  fontWeight: 500,
   backgroundColor: 'surfaceMuted',
   color: 'ink',
   borderWidth: '0',
@@ -445,7 +409,6 @@ export const secondaryAction = style({
   transitionProperty: 'background-color, transform',
   transitionDuration: 'press',
   transitionTimingFunction: 'standard',
-  '&:hover': { backgroundColor: 'surfaceHover' },
   '&:active': { transform: 'scale(0.96)' },
 })
 
@@ -453,14 +416,13 @@ export const refineRow = style({
   display: 'flex',
   flexWrap: 'wrap',
   gap: 'snug',
-  paddingInlineStart: '4px',
 })
 
 export const refineChip = style({
-  minBlockSize: '34px',
+  minBlockSize: '36px',
   paddingInline: '12px',
   fontSize: 'small',
-  fontWeight: 600,
+  fontWeight: 500,
   backgroundColor: 'surface',
   color: 'inkMuted',
   borderWidth: '1px',
@@ -471,7 +433,6 @@ export const refineChip = style({
   transitionProperty: 'background-color, color, transform',
   transitionDuration: 'press',
   transitionTimingFunction: 'standard',
-  '&:hover': { backgroundColor: 'surfaceMuted', color: 'ink' },
   '&:active': { transform: 'scale(0.96)' },
 })
 
@@ -499,10 +460,10 @@ export const thumbGrid = style({
 
 export const thumbWrap = style({
   position: 'relative',
-  inlineSize: '72px',
-  blockSize: '72px',
+  inlineSize: '68px',
+  blockSize: '68px',
   borderRadius: 'inner',
-  overflow: 'hidden',
+  overflow: 'clip',
   outlineWidth: '1px',
   outlineStyle: 'solid',
   outlineColor: 'imageOutline',
@@ -520,8 +481,8 @@ export const thumbRemove = style({
   position: 'absolute',
   insetBlockStart: '4px',
   insetInlineEnd: '4px',
-  inlineSize: '24px',
-  blockSize: '24px',
+  inlineSize: '22px',
+  blockSize: '22px',
   borderRadius: 'pill',
   borderWidth: '0',
   backgroundColor: 'ink',

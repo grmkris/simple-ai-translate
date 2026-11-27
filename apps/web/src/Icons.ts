@@ -1,0 +1,92 @@
+import type { Html } from '@effect/ui/html'
+
+interface IconOptions {
+  readonly size?: number
+  readonly paths: ReadonlyArray<string>
+}
+
+const iconDataUrl = (paths: ReadonlyArray<string>): string => {
+  const inner = paths.map((d) => `<path d='${d}'/>`).join('')
+  const svg =
+    `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' ` +
+    `stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'>${inner}</svg>`
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`
+}
+
+const iconGlyph = <Msg>(h: Html.H<Msg>, { size = 18, paths }: IconOptions) =>
+  h.span.attr('aria-hidden', 'true').style({
+    display: 'inline-block',
+    inlineSize: `${String(size)}px`,
+    blockSize: `${String(size)}px`,
+    flexShrink: '0',
+    backgroundColor: 'currentColor',
+    maskImage: `url("${iconDataUrl(paths)}")`,
+    maskRepeat: 'no-repeat',
+    maskPosition: 'center',
+    maskSize: 'contain',
+  })
+
+export const swapIcon = <Msg>(h: Html.H<Msg>) =>
+  iconGlyph(h, {
+    size: 16,
+    paths: ['M7 16V4m0 0L3 8m4-4l4 4', 'M17 8v12m0 0l4-4m-4 4l-4-4'],
+  })
+
+export const cameraIcon = <Msg>(h: Html.H<Msg>) =>
+  iconGlyph(h, {
+    size: 19,
+    paths: [
+      'M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z',
+      'M12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
+    ],
+  })
+
+export const micIcon = <Msg>(h: Html.H<Msg>) =>
+  iconGlyph(h, {
+    size: 18,
+    paths: [
+      'M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z',
+      'M19 10v2a7 7 0 0 1-14 0v-2',
+      'M12 19v4',
+      'M8 23h8',
+    ],
+  })
+
+export const sendIcon = <Msg>(h: Html.H<Msg>) =>
+  iconGlyph(h, {
+    size: 18,
+    paths: ['M12 19V5', 'M5 12l7-7 7 7'],
+  })
+
+export const stopIcon = <Msg>(h: Html.H<Msg>) =>
+  iconGlyph(h, {
+    size: 15,
+    paths: ['M6 6h12v12H6z'],
+  })
+
+export const speakerIcon = <Msg>(h: Html.H<Msg>) =>
+  iconGlyph(h, {
+    size: 16,
+    paths: ['M11 5L6 9H2v6h4l5 4V5z', 'M15.54 8.46a5 5 0 0 1 0 7.07', 'M19.07 4.93a10 10 0 0 1 0 14.14'],
+  })
+
+export const expandIcon = <Msg>(h: Html.H<Msg>) =>
+  iconGlyph(h, {
+    size: 15,
+    paths: ['M15 3h6v6', 'M9 21H3v-6', 'M21 3l-7 7', 'M3 21l7-7'],
+  })
+
+export const copyIcon = <Msg>(h: Html.H<Msg>) =>
+  iconGlyph(h, {
+    size: 15,
+    paths: [
+      'M9 9h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V11a2 2 0 0 1 2-2z',
+      'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1',
+    ],
+  })
+
+export const checkIcon = <Msg>(h: Html.H<Msg>) =>
+  iconGlyph(h, {
+    size: 15,
+    paths: ['M20 6L9 17l-5-5'],
+  })
