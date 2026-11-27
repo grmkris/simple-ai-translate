@@ -3,79 +3,100 @@ import { Locator } from '@effect/ui/testing'
 import { describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import { App } from '../src/App.ts'
-import { SpeakTranslation } from '../src/AppCommands.ts'
+import { DownloadVoicePack, SpeakTranslation } from '../src/AppCommands.ts'
 
 describe('App scene', () => {
-  it.effect('renders multi-language translation cards with pronunciation, Show big modal, and Speak control', () =>
-    Effect.gen(function* () {
-      const scene = yield* HtmlScene.make(App, {})
-      scene
-        .given({
-          nativeLanguage: 'en',
-          targetLanguage: 'es',
-          extraTargetLanguages: ['ja'],
-          mode: 'instant',
-          localAiStatus: 'ready',
-          voiceSupported: true,
-          voicePhase: 'idle',
-          lastVoiceEngine: null,
-          autoSpeak: false,
-          draft: '',
-          pendingImages: [],
-          messages: [
-            {
-              id: 'u-1',
-              role: 'user',
-              text: 'Where is the train?',
-              images: [],
-              status: 'done',
-              model: '',
-              source: 'local',
-              speakText: '',
-              pronunciation: '',
-              speakLanguage: 'en',
-            },
-            {
-              id: 'a-1',
-              role: 'assistant',
-              text: '===es\n¿Dónde está el tren?\n~~~\nDOHN-deh ehs-TAH ehl trehn\n---\nWorks for metro and regional trains.\n===ja\n電車はどこですか？\n~~~\ndensha wa doko desu ka',
-              images: [],
-              status: 'done',
-              model: 'gemini-nano',
-              source: 'local',
-              speakText: '¿Dónde está el tren?',
-              pronunciation: 'DOHN-deh ehs-TAH ehl trehn',
-              speakLanguage: 'es',
-            },
-          ],
-          activeStream: null,
-          speakingMessageId: null,
-          showCard: null,
-          lastEngine: null,
-          copiedKey: null,
-          announcement: '',
-          errorBanner: null,
-          sequence: 1,
-        })
-        .expect(Locator.text('¿Dónde está el tren?'))
-        .toExist()
-        .expect(Locator.text('電車はどこですか？'))
-        .toExist()
-        .expect(Locator.text('densha wa doko desu ka'))
-        .toExist()
-        .expect(Locator.text('On-device'))
-        .toExist()
-        .click(HtmlLocator.role('button', { name: 'Show Spanish big' }))
-        .expect(HtmlLocator.role('dialog', { name: 'Enlarged translation card' }))
-        .toExist()
-        .click(HtmlLocator.role('button', { name: 'Close' }))
-        .click(HtmlLocator.role('button', { name: 'Speak Spanish' }))
-        .expectExact(SpeakTranslation)
-        .expect(HtmlLocator.role('button', { name: 'Stop audio' }))
-        .toExist()
-        .resolve(SpeakTranslation, 'kokoro-webgpu')
-        .expect(Locator.text('Kokoro WebGPU'))
-        .toExist()
-    }),
+  it.effect(
+    'renders multi-language cards, bottom language dock, Offline Models sheet with Piper Artur, and Speak control',
+    () =>
+      Effect.gen(function* () {
+        const scene = yield* HtmlScene.make(App, {})
+        scene
+          .given({
+            nativeLanguage: 'en',
+            targetLanguage: 'sl',
+            extraTargetLanguages: ['zh'],
+            mode: 'instant',
+            localAiStatus: 'ready',
+            voiceSupported: true,
+            voicePhase: 'idle',
+            lastVoiceEngine: null,
+            cachedVoices: ['en'],
+            whisperCached: false,
+            busyModelId: null,
+            modelsSheetOpen: false,
+            autoSpeak: false,
+            draft: '',
+            pendingImages: [],
+            messages: [
+              {
+                id: 'u-1',
+                role: 'user',
+                text: 'Where is the train?',
+                images: [],
+                status: 'done',
+                model: '',
+                source: 'local',
+                speakText: '',
+                pronunciation: '',
+                speakLanguage: 'en',
+              },
+              {
+                id: 'a-1',
+                role: 'assistant',
+                text: '===sl\nKje je vlak?\n~~~\nkyeh yeh vlahk\n---\nNatural everyday question.\n===zh\n火车在哪里？\n~~~\nhuǒchē zài nǎlǐ',
+                images: [],
+                status: 'done',
+                model: 'gemini-nano',
+                source: 'local',
+                speakText: 'Kje je vlak?',
+                pronunciation: 'kyeh yeh vlahk',
+                speakLanguage: 'sl',
+              },
+            ],
+            activeStream: null,
+            speakingMessageId: null,
+            showCard: null,
+            lastEngine: null,
+            copiedKey: null,
+            announcement: '',
+            errorBanner: null,
+            sequence: 1,
+          })
+          .expect(Locator.text('Kje je vlak?'))
+          .toExist()
+          .expect(Locator.text('火车在哪里？'))
+          .toExist()
+          .expect(Locator.text('huǒchē zài nǎlǐ'))
+          .toExist()
+          .expect(Locator.text('Slovenian: Not loaded'))
+          .toExist()
+          .click(HtmlLocator.role('button', { name: 'Offline models' }))
+          .expect(HtmlLocator.role('dialog', { name: 'Offline models' }))
+          .toExist()
+          .expect(Locator.text('Piper Artur (CLARIN.SI) · 63 MB'))
+          .toExist()
+          .expect(Locator.text('Piper Huayan · 63 MB'))
+          .toExist()
+          .expect(Locator.text('Whisper Small (Multilingual)'))
+          .toExist()
+          .click(HtmlLocator.role('button', { name: 'Download Slovenian voice' }))
+          .expectExact(DownloadVoicePack)
+          .resolve(DownloadVoicePack, 'sl')
+          .click(HtmlLocator.role('button', { name: 'Close' }))
+          .expect(Locator.text('Slovenian: Loaded'))
+          .toExist()
+          .click(HtmlLocator.role('button', { name: 'Show Slovenian big' }))
+          .expect(HtmlLocator.role('dialog', { name: 'Enlarged translation card' }))
+          .toExist()
+          .click(HtmlLocator.role('button', { name: 'Close' }))
+          .click(HtmlLocator.role('button', { name: 'Speak Slovenian' }))
+          .expectExact(SpeakTranslation)
+          .expect(HtmlLocator.role('button', { name: 'Stop audio' }))
+          .toExist()
+          .resolve(SpeakTranslation, 'piper-wasm')
+          .expect(Locator.text('Piper Local'))
+          .toExist()
+      }),
   )
 })

@@ -90,3 +90,15 @@ export const checkIcon = <Msg>(h: Html.H<Msg>) =>
     size: 15,
     paths: ['M20 6L9 17l-5-5'],
   })
+
+export const downloadIcon = <Msg>(h: Html.H<Msg>) =>
+  iconGlyph(h, {
+    size: 15,
+    paths: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'M7 10l5 5 5-5', 'M12 15V3'],
+  })
+
+export const trashIcon = <Msg>(h: Html.H<Msg>) =>
+  iconGlyph(h, {
+    size: 14,
+    paths: ['M3 6h18', 'M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6', 'M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2'],
+  })

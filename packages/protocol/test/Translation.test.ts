@@ -8,6 +8,7 @@ import {
   MODEL_FOR_MODE,
   SUPPORTED_LANGUAGES,
   buildTranslatorSystemPrompt,
+  localVoicePackOf,
   parseMultiTranslations,
   parseTranslationParts,
 } from '../src/index.ts'
@@ -123,8 +124,15 @@ describe('protocol chat and language contracts', () => {
       ).toContain('===<code>')
       for (const code of SUPPORTED_LANGUAGES) {
         expect(LANGUAGES[code].bcp47.length).toBeGreaterThan(2)
+        expect(LANGUAGES[code].whisperLanguage.length).toBeGreaterThan(2)
         expect(LANGUAGE_LABELS[code].length).toBeGreaterThan(0)
       }
+      expect(LANGUAGES.sl.piperVoice?.id).toBe('sl_SI-artur-medium')
+      expect(LANGUAGES.es.piperVoice?.id).toBe('es_ES-davefx-medium')
+      expect(LANGUAGES.zh.piperVoice?.id).toBe('zh_CN-huayan-medium')
+      expect(localVoicePackOf('en')?.kind).toBe('kokoro')
+      expect(localVoicePackOf('sl')?.kind).toBe('piper')
+      expect(localVoicePackOf('ja')).toBeUndefined()
     }),
   )
 })

@@ -5,30 +5,32 @@ import {
   LANGUAGE_LABELS,
   MAX_EXTRA_TARGET_LANGUAGES,
   MAX_IMAGES_PER_MESSAGE,
-  type ChatStreamEvent,
-  type LanguageCode,
 } from '@simple-ai-translate/protocol'
+import type { ChatStreamEvent, LanguageCode } from '@simple-ai-translate/protocol'
 import { Effect, Match, Schema, Stream } from 'effect'
-import * as styles from './App.styles.ts'
 import {
   AppCommandsLayer,
   CancelHoldVoice,
   CheckLocalAi,
   CheckVoiceSupport,
+  DownloadTripPack,
+  DownloadVoicePack,
+  DownloadWhisperPack,
   EnableLocalAi,
+  LoadModelInventory,
   PrimeLocalAi,
   ReleaseHoldVoice,
+  RemoveVoicePack,
+  RemoveWhisperPack,
   SpeakTranslation,
   StartHoldVoice,
   StopSpeaking,
   WarmupKokoro,
 } from './AppCommands.ts'
-import { AppMessage, AppModel, startSubmit, updateMessage } from './AppModel.ts'
-import { renderEmptyState, renderHeader, renderMessage, renderShowCardModal } from './AppViews.ts'
+import { AppMessage, AppModel, activeLanguagesOf, startSubmit, updateMessage } from './AppModel.ts'
+import { renderAppShell } from './AppShellView.ts'
 import { ChatTransport } from './chat/ChatClient.ts'
 import { prepareImageAttachment } from './chat/ImageAttachment.ts'
-import { renderComposer } from './ComposerView.ts'
-import { styled } from './Styled.ts'
 
 const PrepareImage = Command.make(
   'PrepareImage',
@@ -60,7 +62,7 @@ const ClearCopyBadge = Command.make('ClearCopyBadge', { args: {} }, () =>
 const speakCommand = (messageId: string, text: string, language: LanguageCode) =>
   SpeakTranslation.make({ messageId, text, language }).pipe(
     Command.match({
-      onSuccess: (engine) => AppMessage.CompletedSpeak({ messageId, engine }),
+      onSuccess: (engine) => AppMessage.CompletedSpeak({ messageId, language, engine }),
       onFailure: (error) => AppMessage.FailedSpeak({ reason: error.reason }),
     }),
   )
@@ -81,36 +83,6 @@ const mapStreamEvent = (assistantId: string) =>
     Match.exhaustive,
   )
 
-const renderThread = (h: Html.H<typeof AppMessage.Type>, model: AppModel) => {
-  const lastMessageId = model.messages.at(-1)?.id
-  return styled(h.main, styles.threadScroll()).children(
-    styled(h.div, styles.threadInner()).children(
-      model.errorBanner !== null &&
-        styled(h.div, styles.errorBanner()).attr('role', 'alert').children(model.errorBanner),
-      ...(model.messages.length === 0
-        ? [
-            renderEmptyState(h, {
-              nativeLanguage: model.nativeLanguage,
-              targetLanguage: model.targetLanguage,
-              extraTargetLanguages: model.extraTargetLanguages,
-              onPickStarter: (prompt) => AppMessage.SelectedStarterPrompt({ prompt }),
-            }),
-          ]
-        : model.messages.map((message) =>
-            renderMessage(h, message, message.id === lastMessageId, {
-              speakingMessageId: model.speakingMessageId,
-              copiedKey: model.copiedKey,
-              onSpeak: (messageId, text, language) => AppMessage.ClickedSpeak({ messageId, text, language }),
-              onStopSpeak: AppMessage.ClickedStopSpeak(),
-              onCopy: (key, text) => AppMessage.ClickedCopy({ key, text }),
-              onShowCard: (target) => AppMessage.OpenedShowCard({ target }),
-              onRefine: (prompt) => AppMessage.SelectedStarterPrompt({ prompt }),
-            }),
-          )),
-    ),
-  )
-}
-
 export const App = Html.component({
   name: 'App',
   model: AppModel,
@@ -127,6 +99,10 @@ export const App = Html.component({
         voiceSupported: false,
         voicePhase: 'idle',
         lastVoiceEngine: null,
+        cachedVoices: [],
+        whisperCached: false,
+        busyModelId: null,
+        modelsSheetOpen: false,
         autoSpeak: false,
         draft: '',
         pendingImages: [],
@@ -142,6 +118,7 @@ export const App = Html.component({
       }).run(
         CheckLocalAi.make({}).pipe(Command.map((status) => AppMessage.CompletedCheckLocalAi({ status }))),
         CheckVoiceSupport.make({}).pipe(Command.map((supported) => AppMessage.CompletedCheckVoice({ supported }))),
+        LoadModelInventory.make({}).pipe(Command.map((inv) => AppMessage.CompletedLoadModelInventory(inv))),
       ),
     update: {
       CompletedCheckLocalAi: ($, { status }) => {
@@ -164,6 +141,91 @@ export const App = Html.component({
           : next
       },
       CompletedCheckVoice: ($, { supported }) => $.evolve({ voiceSupported: supported }),
+      CompletedLoadModelInventory: ($, { cachedVoices, whisperCached }) =>
+        $.evolve({ cachedVoices: [...cachedVoices], whisperCached }),
+      OpenedModelsSheet: ($) => $.evolve({ modelsSheetOpen: true, errorBanner: null }),
+      ClosedModelsSheet: ($) => $.evolve({ modelsSheetOpen: false }),
+      ClickedDownloadVoice: ($, { language }) =>
+        $.evolve({ busyModelId: `voice:${language}`, errorBanner: null }).run(
+          DownloadVoicePack.make({ language }).pipe(
+            Command.match({
+              onSuccess: (code) => AppMessage.CompletedDownloadVoice({ language: code }),
+              onFailure: (error) => AppMessage.FailedModelAction({ reason: error.reason }),
+            }),
+          ),
+        ),
+      CompletedDownloadVoice: ($, { language }) => {
+        const nextCached = $.model.cachedVoices.includes(language)
+          ? $.model.cachedVoices
+          : [...$.model.cachedVoices, language]
+        return $.evolve({
+          busyModelId: null,
+          cachedVoices: nextCached,
+          announcement: `${LANGUAGE_LABELS[language]} voice downloaded`,
+        })
+      },
+      ClickedRemoveVoice: ($, { language }) =>
+        $.evolve({ busyModelId: `voice:${language}`, errorBanner: null }).run(
+          RemoveVoicePack.make({ language }).pipe(
+            Command.match({
+              onSuccess: (code) => AppMessage.CompletedRemoveVoice({ language: code }),
+              onFailure: (error) => AppMessage.FailedModelAction({ reason: error.reason }),
+            }),
+          ),
+        ),
+      CompletedRemoveVoice: ($, { language }) =>
+        $.evolve({
+          busyModelId: null,
+          cachedVoices: $.model.cachedVoices.filter((code) => code !== language),
+          announcement: `${LANGUAGE_LABELS[language]} voice removed`,
+        }),
+      ClickedDownloadWhisper: ($) =>
+        $.evolve({ busyModelId: 'stt:whisper', errorBanner: null }).run(
+          DownloadWhisperPack.make({}).pipe(
+            Command.match({
+              onSuccess: () => AppMessage.CompletedDownloadWhisper(),
+              onFailure: (error) => AppMessage.FailedModelAction({ reason: error.reason }),
+            }),
+          ),
+        ),
+      CompletedDownloadWhisper: ($) =>
+        $.evolve({
+          busyModelId: null,
+          whisperCached: true,
+          voiceSupported: true,
+          announcement: 'Whisper offline speech recognition downloaded',
+        }),
+      ClickedRemoveWhisper: ($) =>
+        $.evolve({ busyModelId: 'stt:whisper', errorBanner: null }).run(
+          RemoveWhisperPack.make({}).pipe(
+            Command.match({
+              onSuccess: () => AppMessage.CompletedRemoveWhisper(),
+              onFailure: (error) => AppMessage.FailedModelAction({ reason: error.reason }),
+            }),
+          ),
+        ),
+      CompletedRemoveWhisper: ($) =>
+        $.evolve({ busyModelId: null, whisperCached: false, announcement: 'Whisper removed' }),
+      ClickedDownloadTripPack: ($) => {
+        const missingLanguages = activeLanguagesOf($.model).filter((code) => !$.model.cachedVoices.includes(code))
+        return $.evolve({ busyModelId: 'pack:trip', errorBanner: null }).run(
+          DownloadTripPack.make({ languages: missingLanguages, includeWhisper: !$.model.whisperCached }).pipe(
+            Command.match({
+              onSuccess: (inv) => AppMessage.CompletedDownloadTripPack(inv),
+              onFailure: (error) => AppMessage.FailedModelAction({ reason: error.reason }),
+            }),
+          ),
+        )
+      },
+      CompletedDownloadTripPack: ($, { cachedVoices, whisperCached }) =>
+        $.evolve({
+          busyModelId: null,
+          cachedVoices: [...cachedVoices],
+          whisperCached,
+          voiceSupported: whisperCached ? true : $.model.voiceSupported,
+          announcement: 'Offline pack ready',
+        }),
+      FailedModelAction: ($, { reason }) => $.evolve({ busyModelId: null, errorBanner: reason }),
       ChangedNativeLanguage: ($, { language }) => {
         const extras = $.model.extraTargetLanguages.filter((code) => code !== language)
         const next = $.evolve({ nativeLanguage: language, extraTargetLanguages: extras })
@@ -228,7 +290,11 @@ export const App = Html.component({
         if ($.model.voicePhase !== 'idle') return $.model
         const nativeInfo = LANGUAGES[$.model.nativeLanguage]
         return $.evolve({ voicePhase: 'recording', errorBanner: null }).run(
-          StartHoldVoice.make({ bcp47: nativeInfo.bcp47, languageLabel: nativeInfo.label }).pipe(
+          StartHoldVoice.make({
+            bcp47: nativeInfo.bcp47,
+            languageLabel: nativeInfo.label,
+            whisperLanguage: nativeInfo.whisperLanguage,
+          }).pipe(
             Command.match({
               onSuccess: () => Component.noop,
               onFailure: (error) => AppMessage.FailedVoiceInput({ reason: error.reason }),
@@ -336,11 +402,17 @@ export const App = Html.component({
       ClickedSpeak: ($, { messageId, text, language }) =>
         $.evolve({ speakingMessageId: messageId, errorBanner: null }).run(speakCommand(messageId, text, language)),
       ClickedStopSpeak: ($) => $.evolve({ speakingMessageId: null }).run(StopSpeaking.make({})),
-      CompletedSpeak: ($, { messageId, engine }) =>
-        $.evolve({
+      CompletedSpeak: ($, { messageId, language, engine }) => {
+        const cachedVoices =
+          engine !== 'browser-speech' && !$.model.cachedVoices.includes(language)
+            ? [...$.model.cachedVoices, language]
+            : $.model.cachedVoices
+        return $.evolve({
           speakingMessageId: $.model.speakingMessageId === messageId ? null : $.model.speakingMessageId,
           lastEngine: engine,
-        }),
+          cachedVoices,
+        })
+      },
       FailedSpeak: ($, { reason }) => $.evolve({ speakingMessageId: null, errorBanner: reason }),
       ClickedCopy: ($, { key, text }) => $.run(CopyText.make({ key, text })),
       CompletedCopy: ($, { key }) => $.evolve({ copiedKey: key }).run(ClearCopyBadge.make({})),
@@ -374,57 +446,12 @@ export const App = Html.component({
           HtmlSubscription.onDocument('keydown', ({ key }) =>
             key === 'Escape' ? AppMessage.ClosedShowCard() : undefined,
           ),
+        model.modelsSheetOpen &&
+          HtmlSubscription.onDocument('keydown', ({ key }) =>
+            key === 'Escape' ? AppMessage.ClosedModelsSheet() : undefined,
+          ),
       ]
     },
-    view: (h, model) =>
-      styled(h.div, styles.shell()).children(
-        styled(h.div, styles.srOnly()).attr('role', 'status').attr('aria-live', 'polite').children(model.announcement),
-        renderHeader(h, {
-          nativeLanguage: model.nativeLanguage,
-          targetLanguage: model.targetLanguage,
-          extraTargetLanguages: model.extraTargetLanguages,
-          localStatus: model.localAiStatus,
-          lastEngine: model.lastEngine,
-          hasMessages: model.messages.length > 0,
-          handlers: {
-            onNativeChange: (language) => AppMessage.ChangedNativeLanguage({ language }),
-            onTargetChange: (language) => AppMessage.ChangedTargetLanguage({ language }),
-            onAddExtraLanguage: (language) => AppMessage.AddedExtraLanguage({ language }),
-            onRemoveExtraLanguage: (language) => AppMessage.RemovedExtraLanguage({ language }),
-            onSwap: AppMessage.ClickedSwapLanguages(),
-            onEnableLocalAi: AppMessage.ClickedEnableLocalAi(),
-            onClear: AppMessage.ClickedClearChat(),
-          },
-        }),
-        renderThread(h, model),
-        renderComposer(h, {
-          mode: model.mode,
-          autoSpeak: model.autoSpeak,
-          draft: model.draft,
-          pendingImages: model.pendingImages,
-          isStreaming: model.activeStream !== null,
-          voiceSupported: model.voiceSupported,
-          voicePhase: model.voicePhase,
-          handlers: {
-            onPickFiles: (files) => AppMessage.PickedFiles({ files }),
-            onRemoveImage: (id) => AppMessage.RemovedPendingImage({ id }),
-            onDraftChange: (value) => AppMessage.UpdatedDraft({ value }),
-            onSubmit: AppMessage.SubmittedMessage(),
-            onStop: AppMessage.ClickedStopStream(),
-            onModeChange: (mode) => AppMessage.ChangedMode({ mode }),
-            onAutoSpeakChange: (enabled) => AppMessage.ToggledAutoSpeak({ enabled }),
-            onPressHoldVoice: AppMessage.PressedHoldVoice(),
-            onReleaseHoldVoice: AppMessage.ReleasedHoldVoice(),
-            onCancelHoldVoice: AppMessage.CancelledHoldVoice(),
-          },
-        }),
-        model.showCard !== null &&
-          renderShowCardModal(h, model.showCard, {
-            isSpeaking: model.speakingMessageId === model.showCard.messageId,
-            onSpeak: (messageId, text, language) => AppMessage.ClickedSpeak({ messageId, text, language }),
-            onStopSpeak: AppMessage.ClickedStopSpeak(),
-            onClose: AppMessage.ClosedShowCard(),
-          }),
-      ),
+    view: renderAppShell,
   })
   .pipe(Component.provide(AppCommandsLayer))

@@ -1,21 +1,13 @@
 import { Button } from '@effect/ui-kit'
 import type { Html } from '@effect/ui/html'
-import {
-  LANGUAGE_LABELS,
-  LanguageCode,
-  MAX_EXTRA_TARGET_LANGUAGES,
-  SUPPORTED_LANGUAGES,
-  parseMultiTranslations,
-  type ImageAttachment,
-  type TranslationParts,
-  type TranslationSource,
-} from '@simple-ai-translate/protocol'
-import { Option, Schema } from 'effect'
+import { LANGUAGE_LABELS, parseMultiTranslations } from '@simple-ai-translate/protocol'
+import type { ImageAttachment, LanguageCode, TranslationParts, TranslationSource } from '@simple-ai-translate/protocol'
 import * as styles from './App.styles.ts'
 import type { ShowCardTarget } from './AppModel.ts'
 import type { LocalAiStatus } from './chat/ChatClient.ts'
 import * as modalStyles from './Composer.styles.ts'
-import { checkIcon, copyIcon, expandIcon, speakerIcon, stopIcon, swapIcon } from './Icons.ts'
+import { checkIcon, copyIcon, downloadIcon, expandIcon, speakerIcon, stopIcon } from './Icons.ts'
+import * as sheetStyles from './ModelsSheet.styles.ts'
 import { styled } from './Styled.ts'
 import type { TtsEngineKind } from './tts/TtsService.ts'
 
@@ -33,11 +25,7 @@ export interface ThreadMessageView {
 }
 
 export interface HeaderHandlers<Msg> {
-  readonly onNativeChange: (language: LanguageCode) => Msg
-  readonly onTargetChange: (language: LanguageCode) => Msg
-  readonly onAddExtraLanguage: (language: LanguageCode) => Msg
-  readonly onRemoveExtraLanguage: (language: LanguageCode) => Msg
-  readonly onSwap: Msg
+  readonly onOpenModels: Msg
   readonly onEnableLocalAi: Msg
   readonly onClear: Msg
 }
@@ -65,68 +53,28 @@ const REFINE_ACTIONS = [
   { label: 'Explain words', prompt: 'Explain the key words in the previous translation.' },
 ] as const
 
-const decodeLanguage = Schema.decodeUnknownOption(LanguageCode)
-
-const languageOptions = <Msg>(h: Html.H<Msg>) =>
-  SUPPORTED_LANGUAGES.map((code) => h.option.key(code).attr('value', code).children(LANGUAGE_LABELS[code]))
-
 const ttsEngineLabel = (engine: TtsEngineKind): string => {
   if (engine === 'kokoro-webgpu') return 'Kokoro WebGPU'
   if (engine === 'kokoro-wasm') return 'Kokoro WASM'
-  return 'Browser Speech'
+  if (engine === 'piper-wasm') return 'Piper Local'
+  return 'OS Speech'
 }
 
 const renderAiBadge = <Msg>(h: Html.H<Msg>, status: LocalAiStatus, onEnable: Msg) => {
   if (status === 'ready') return styled(h.span, styles.statusPillLive()).children('On-device AI')
   if (status === 'downloadable') {
-    return styled(Button(h, { onPress: onEnable }), styles.statusPillButton()).children('Enable local AI')
+    return styled(Button(h, { onPress: onEnable }), styles.statusPillButton())
+      .attr('aria-label', 'Enable local AI')
+      .children('Local AI')
   }
   if (status === 'downloading') return styled(h.span, styles.statusPillLive()).children('Downloading…')
-  return styled(h.span, styles.statusPillMuted()).children('Cloud')
-}
-
-const renderExtraLanguages = <Msg>(
-  h: Html.H<Msg>,
-  props: {
-    readonly nativeLanguage: LanguageCode
-    readonly targetLanguage: LanguageCode
-    readonly extraTargetLanguages: ReadonlyArray<LanguageCode>
-    readonly onAdd: (language: LanguageCode) => Msg
-    readonly onRemove: (language: LanguageCode) => Msg
-  },
-) => {
-  const available = SUPPORTED_LANGUAGES.filter(
-    (code) =>
-      code !== props.nativeLanguage && code !== props.targetLanguage && !props.extraTargetLanguages.includes(code),
-  )
-  return styled(h.div, styles.extraLangRow()).children(
-    ...props.extraTargetLanguages.map((code) =>
-      styled(Button(h, { onPress: props.onRemove(code) }), styles.extraLangChip())
-        .key(code)
-        .attr('aria-label', `Remove ${LANGUAGE_LABELS[code]}`)
-        .children(`${LANGUAGE_LABELS[code]} ×`),
-    ),
-    props.extraTargetLanguages.length < MAX_EXTRA_TARGET_LANGUAGES &&
-      styled(h.select, styles.addLangSelect())
-        .attr('aria-label', 'Add target language')
-        .value('')
-        .on('change', ({ value }) => {
-          const decoded = decodeLanguage(value)
-          return Option.isSome(decoded) ? props.onAdd(decoded.value) : undefined
-        })
-        .children(
-          h.option.attr('value', '').children('+ Language'),
-          ...available.map((code) => h.option.key(code).attr('value', code).children(LANGUAGE_LABELS[code])),
-        ),
-  )
+  return false
 }
 
 export const renderHeader = <Msg>(
   h: Html.H<Msg>,
   props: {
-    readonly nativeLanguage: LanguageCode
-    readonly targetLanguage: LanguageCode
-    readonly extraTargetLanguages: ReadonlyArray<LanguageCode>
+    readonly loadedCount: number
     readonly localStatus: LocalAiStatus
     readonly lastEngine: TtsEngineKind | null
     readonly hasMessages: boolean
@@ -135,42 +83,22 @@ export const renderHeader = <Msg>(
 ) =>
   styled(h.header, styles.topBar()).children(
     styled(h.div, styles.topBarInner()).children(
-      styled(h.div, styles.langPill()).children(
-        styled(h.select, styles.langSelect())
-          .attr('aria-label', 'Your language')
-          .value(props.nativeLanguage)
-          .on('change', ({ value }) => {
-            const decoded = decodeLanguage(value)
-            return Option.isSome(decoded) ? props.handlers.onNativeChange(decoded.value) : undefined
-          })
-          .children(...languageOptions(h)),
-        styled(Button(h, { onPress: props.handlers.onSwap }), styles.swapButton())
-          .attr('aria-label', 'Swap languages')
-          .children(swapIcon(h)),
-        styled(h.select, styles.langSelect())
-          .attr('aria-label', 'Destination language')
-          .value(props.targetLanguage)
-          .on('change', ({ value }) => {
-            const decoded = decodeLanguage(value)
-            return Option.isSome(decoded) ? props.handlers.onTargetChange(decoded.value) : undefined
-          })
-          .children(...languageOptions(h)),
-      ),
-      styled(h.div, styles.topSubRow()).children(
-        renderExtraLanguages(h, {
-          nativeLanguage: props.nativeLanguage,
-          targetLanguage: props.targetLanguage,
-          extraTargetLanguages: props.extraTargetLanguages,
-          onAdd: props.handlers.onAddExtraLanguage,
-          onRemove: props.handlers.onRemoveExtraLanguage,
-        }),
-        styled(h.div, styles.utilityRow()).children(
-          renderAiBadge(h, props.localStatus, props.handlers.onEnableLocalAi),
-          props.lastEngine !== null &&
-            styled(h.span, styles.statusPillMuted()).children(ttsEngineLabel(props.lastEngine)),
-          props.hasMessages &&
-            styled(Button(h, { onPress: props.handlers.onClear }), styles.ghostButton()).children('Clear'),
+      styled(Button(h, { onPress: props.handlers.onOpenModels }), styles.modelsTrigger())
+        .attr('aria-label', 'Offline models')
+        .children(
+          styled(h.span, props.loadedCount > 0 ? sheetStyles.dotReady() : sheetStyles.dotMuted()).attr(
+            'aria-hidden',
+            'true',
+          ),
+          downloadIcon(h),
+          props.loadedCount > 0 ? `Offline models · ${String(props.loadedCount)}` : 'Offline models',
         ),
+      styled(h.div, styles.utilityRow()).children(
+        renderAiBadge(h, props.localStatus, props.handlers.onEnableLocalAi),
+        props.lastEngine !== null &&
+          styled(h.span, styles.statusPillMuted()).children(ttsEngineLabel(props.lastEngine)),
+        props.hasMessages &&
+          styled(Button(h, { onPress: props.handlers.onClear }), styles.ghostButton()).children('Clear'),
       ),
     ),
   )
@@ -318,6 +246,53 @@ export const renderMessage = <Msg>(
           ),
         ),
     )
+}
+
+export const renderThread = <Msg>(
+  h: Html.H<Msg>,
+  props: {
+    readonly errorBanner: string | null
+    readonly nativeLanguage: LanguageCode
+    readonly targetLanguage: LanguageCode
+    readonly extraTargetLanguages: ReadonlyArray<LanguageCode>
+    readonly messages: ReadonlyArray<ThreadMessageView>
+    readonly speakingMessageId: string | null
+    readonly copiedKey: string | null
+    readonly onPickStarter: (prompt: string) => Msg
+    readonly onSpeak: (messageId: string, text: string, language: LanguageCode) => Msg
+    readonly onStopSpeak: Msg
+    readonly onCopy: (key: string, text: string) => Msg
+    readonly onShowCard: (target: ShowCardTarget) => Msg
+    readonly onRefine: (instruction: string) => Msg
+  },
+) => {
+  const lastMessageId = props.messages.at(-1)?.id
+  return styled(h.main, styles.threadScroll()).children(
+    styled(h.div, styles.threadInner()).children(
+      props.errorBanner !== null &&
+        styled(h.div, styles.errorBanner()).attr('role', 'alert').children(props.errorBanner),
+      ...(props.messages.length === 0
+        ? [
+            renderEmptyState(h, {
+              nativeLanguage: props.nativeLanguage,
+              targetLanguage: props.targetLanguage,
+              extraTargetLanguages: props.extraTargetLanguages,
+              onPickStarter: props.onPickStarter,
+            }),
+          ]
+        : props.messages.map((message) =>
+            renderMessage(h, message, message.id === lastMessageId, {
+              speakingMessageId: props.speakingMessageId,
+              copiedKey: props.copiedKey,
+              onSpeak: props.onSpeak,
+              onStopSpeak: props.onStopSpeak,
+              onCopy: props.onCopy,
+              onShowCard: props.onShowCard,
+              onRefine: props.onRefine,
+            }),
+          )),
+    ),
+  )
 }
 
 export const renderShowCardModal = <Msg>(

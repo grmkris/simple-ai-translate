@@ -22,7 +22,14 @@ export default {
       ],
     },
     'apps/web': {
-      entry: ['src/entry.server.ts!', 'src/GlobalStyles.ts!', 'src/tts/kokoro.worker.ts!', 'test/**/*.test.ts'],
+      entry: [
+        'src/entry.server.ts!',
+        'src/GlobalStyles.ts!',
+        'src/tts/kokoro.worker.ts!',
+        'src/tts/piper.worker.ts!',
+        'src/voice/whisper.worker.ts!',
+        'test/**/*.test.ts',
+      ],
       project: ['src/**/*.ts!', 'test/**/*.ts'],
       ignoreExportsUsedInFile: true,
     },

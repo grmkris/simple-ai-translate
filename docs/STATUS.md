@@ -1,21 +1,19 @@
 # Status (`simple-ai-translate`)
 
-## Current milestone: Task 0.4 (On-device Chrome Prompt API + Alibaba Backup + First-Principles Pocket Interpreter UI)
+## Current milestone: Task 0.5 (Offline Piper TTS + Whisper Multilingual STT + Bottom Language Dock + Offline Models Sheet)
 
 Complete and verified:
 
 - **Setup 0.1** (`c087eae`): Bun 1.4.4 + Effect 4.1.5 + Effect UI (`87a704b`) + `zyzz` + Vite 8 + Vitest 5 + `@effect/tsgo` (`tsrs`) + type-aware `oxlint` (`tsrs-lint`) + `repoagents` + parallel SHA-pinned GitHub Actions CI.
 - **Multimodal translation + Kokoro TTS** (`e6e98ad`) & **Native `@effect/ui-kit` migration** (`a1c1cb3`).
-- **Alchemy v2 + Cloudflare Workers deployment** (`64edaaa`): Single-origin Effect-native `TranslateWorker` with Static Assets, unified `EdgeSecurity` headers/CSP, `alchemy.run.ts`, `TranslateWorker` Rolldown budgets, and real `workerd` native acceptance test.
-- **Local-first browser LLM + Alibaba cloud backup**:
-  - Chrome built-in on-device `LanguageModel` Prompt API (`apps/web/src/chat/PromptApi.ts`) with language-pair session priming (`clone()` + `append()`), one-tap model download (`Enable on-device AI`), and multimodal image probing.
-  - Automatic fallback to Alibaba Token Plan (`qwen3.8-flash` / `qwen4-max` via Cloudflare `TranslateWorker`) whenever the local model is unavailable, downloading, or `Cloud deep` is chosen.
-- **First-principles Pocket Interpreter UI + Hold-to-Talk + Multi-Language**:
-  - Streamable multi-language translation protocol (`===<code>` blocks, `primary` hero phrase, `~~~` phonetic reading transcript, `---` concise note, `lang:<code>` auto-detected speech language).
-  - Warm tactile editorial palette (`zyzz.config.ts`), prominent `Your language ⇄ Destination language` pill + `+ Multi-lang` selector (up to 3 simultaneous target languages), honest AI engine badge, bilingual/multi-language transcript cards with per-language `Speak`, `Show big` full-screen flashcard modal, `Copy`, and one-tap refine chips (`More polite`, `Shorter`, `Word breakdown`).
-  - WeChat/DeepSeek-style **Hold to talk** (`apps/web/src/voice/SpeechInput.ts`): hold to record, release to transcribe into the composer using on-device Chrome Prompt API `audio` input (`MediaRecorder` -> Gemini Nano) first with Web Speech API fallback.
-- **Verification**: Full `heavy --wait bun run check` gate (static checks, build, browser + Worker bundle budgets, Story/Scene/Play/HybridTransport/protocol/server tests, and real `workerd` native acceptance test) green with zero suppression debt.
+- **Alchemy v2 + Cloudflare Workers deployment** (`64edaaa`, `1c10e43`): Single-origin Effect-native `TranslateWorker` with Static Assets, unified `EdgeSecurity` headers/CSP, isolated Cloudflare state (`simple-ai-translate-state`), `TranslateWorker` Rolldown budgets, and real `workerd` native acceptance test.
+- **Local-first browser LLM + Alibaba cloud backup + Multi-language + Hold-to-Talk** (`88dc7ed`, `6d5687e`, `113d132`): Chrome built-in `LanguageModel` with Alibaba Token Plan fallback, `===<code>` multi-language streaming, `oklch()` design tokens, unified `1.75px` SVG mask icons, and zero-overflow mobile layout.
+- **Real Offline Browser Speech Models + Bottom-Docked Language Bar**:
+  - **Piper ONNX TTS (`apps/web/src/tts/piper.worker.ts`)**: Slovenian `sl_SI-artur-medium` (CLARIN.SI, 63 MB), Spanish `es_ES-davefx-medium`, Chinese `zh_CN-huayan-medium`, plus 10 more Piper voices stored in browser OPFS via `@mintplex-labs/piper-tts-web`, alongside **Kokoro-82M** for English and transparent OS `speechSynthesis` fallback.
+  - **Whisper Small Multilingual STT (`apps/web/src/voice/whisper.worker.ts`)**: `onnx-community/whisper-small` (WebGPU/WASM via `@huggingface/transformers`, cached in Cache API) for offline Hold-to-Talk across all 18 languages, falling back to Chrome `LanguageModel` audio -> Web Speech API.
+  - **Bottom-Docked Language Bar & Offline Models Sheet (`ComposerView.ts`, `ModelsSheetView.ts`)**: language selectors moved to the bottom thumb zone above the composer with live per-language loaded dots, minimal top bar (`Offline models` status pill + `Clear`), and an accessible Offline Models drawer with per-model Download/Remove controls and one-tap `Download all`.
+- **Verification**: Full `heavy --wait bun run check` gate (static checks, build, client + Worker bundle budgets, Story/Scene/Play/HybridTransport/protocol/server tests, and real `workerd` native acceptance test) + Playwright mobile (`390×844`) and desktop (`1280×800`) screenshot verification + live Cloudflare Workers deploy (`dev` stage).
 
 ## Next
 
-- Optional: first live deploy (`bun run deploy:dev`), offline phrasebook persistence in IndexedDB, or live preview via `bun run dev:cf`.
+- Optional: offline phrasebook history in IndexedDB, live download progress % bar inside the Offline Models drawer, or production custom domain deploy (`bun run deploy:prod`).

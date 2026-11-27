@@ -52,6 +52,10 @@ export const AppModel = Schema.Struct({
   voiceSupported: Schema.Boolean,
   voicePhase: VoicePhase,
   lastVoiceEngine: Schema.NullOr(VoiceEngineKind),
+  cachedVoices: Schema.Array(LanguageCode),
+  whisperCached: Schema.Boolean,
+  busyModelId: Schema.NullOr(Schema.String),
+  modelsSheetOpen: Schema.Boolean,
   autoSpeak: Schema.Boolean,
   draft: Schema.String,
   pendingImages: Schema.Array(ImageAttachment),
@@ -72,6 +76,20 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedEnableLocalAi: {},
   CompletedEnableLocalAi: { status: LocalAiStatus },
   CompletedCheckVoice: { supported: Schema.Boolean },
+  CompletedLoadModelInventory: { cachedVoices: Schema.Array(LanguageCode), whisperCached: Schema.Boolean },
+  OpenedModelsSheet: {},
+  ClosedModelsSheet: {},
+  ClickedDownloadVoice: { language: LanguageCode },
+  CompletedDownloadVoice: { language: LanguageCode },
+  ClickedRemoveVoice: { language: LanguageCode },
+  CompletedRemoveVoice: { language: LanguageCode },
+  ClickedDownloadWhisper: {},
+  CompletedDownloadWhisper: {},
+  ClickedRemoveWhisper: {},
+  CompletedRemoveWhisper: {},
+  ClickedDownloadTripPack: {},
+  CompletedDownloadTripPack: { cachedVoices: Schema.Array(LanguageCode), whisperCached: Schema.Boolean },
+  FailedModelAction: { reason: Schema.String },
   ChangedNativeLanguage: { language: LanguageCode },
   ChangedTargetLanguage: { language: LanguageCode },
   AddedExtraLanguage: { language: LanguageCode },
@@ -105,7 +123,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   FailedStream: { assistantId: Schema.String, message: Schema.String },
   ClickedSpeak: { messageId: Schema.String, text: Schema.String, language: LanguageCode },
   ClickedStopSpeak: {},
-  CompletedSpeak: { messageId: Schema.String, engine: TtsEngineKind },
+  CompletedSpeak: { messageId: Schema.String, language: LanguageCode, engine: TtsEngineKind },
   FailedSpeak: { reason: Schema.String },
   ClickedCopy: { key: Schema.String, text: Schema.String },
   CompletedCopy: { key: Schema.String },
@@ -124,6 +142,20 @@ export const updateMessage = (
   id: string,
   updater: (message: ThreadMessage) => ThreadMessage,
 ) => messages.map((message) => (message.id === id ? updater(message) : message))
+
+export const activeLanguagesOf = (
+  model: Pick<AppModel, 'nativeLanguage' | 'targetLanguage' | 'extraTargetLanguages'>,
+): ReadonlyArray<LanguageCode> => {
+  const seen = new Set<LanguageCode>()
+  const result: LanguageCode[] = []
+  for (const code of [model.nativeLanguage, model.targetLanguage, ...model.extraTargetLanguages]) {
+    if (!seen.has(code)) {
+      seen.add(code)
+      result.push(code)
+    }
+  }
+  return result
+}
 
 export const startSubmit = (model: AppModel, overridePrompt?: string) => {
   const text = (overridePrompt ?? model.draft).trim()

@@ -26,5 +26,13 @@ export {
   toTranslationEventStream,
   type TranslationParts,
 } from './Chat.ts'
-export { LANGUAGE_LABELS, LANGUAGES, LanguageCode, SUPPORTED_LANGUAGES, type LanguageInfo } from './Language.ts'
+export {
+  LANGUAGE_LABELS,
+  LANGUAGES,
+  LanguageCode,
+  SUPPORTED_LANGUAGES,
+  localVoicePackOf,
+  type LanguageInfo,
+  type PiperVoiceSpec,
+} from './Language.ts'
 export { buildTranslatorSystemPrompt } from './Prompt.ts'

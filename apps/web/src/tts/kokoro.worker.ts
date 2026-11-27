@@ -1,7 +1,10 @@
-import { Match, Option, Schema } from 'effect'
+import { Match, Schema } from 'effect'
+import { bindWorkerHandler, deleteCacheEntries, hasWebGpu } from '../workers/webgpu.ts'
 
 const WorkerRequest = Schema.Union([
   Schema.TaggedStruct('Warmup', {}),
+  Schema.TaggedStruct('Download', { id: Schema.String }),
+  Schema.TaggedStruct('Remove', { id: Schema.String }),
   Schema.TaggedStruct('Synthesize', {
     id: Schema.String,
     text: Schema.String,
@@ -27,21 +30,6 @@ let loadedPromise: Promise<LoadedKokoro> | undefined
 
 const post = (message: unknown, transfer: Transferable[] = []) => {
   globalThis.postMessage(message, { transfer })
-}
-
-const hasRequestAdapter = (value: unknown): value is { readonly requestAdapter: () => Promise<unknown> } =>
-  typeof value === 'object' && value !== null && 'requestAdapter' in value && typeof value.requestAdapter === 'function'
-
-const hasWebGpu = async (): Promise<boolean> => {
-  if (typeof navigator === 'undefined' || !('gpu' in navigator)) return false
-  const candidate: unknown = navigator.gpu
-  if (!hasRequestAdapter(candidate)) return false
-  try {
-    const adapter = await candidate.requestAdapter()
-    return adapter !== null
-  } catch {
-    return false
-  }
 }
 
 const loadKokoro = async (): Promise<LoadedKokoro> => {
@@ -87,6 +75,22 @@ const handleWarmup = async (): Promise<void> => {
   }
 }
 
+const handleDownload = async (id: string): Promise<void> => {
+  try {
+    const { backend } = await ensureLoaded()
+    post({ _tag: 'Downloaded', id, backend })
+  } catch (error) {
+    post({ _tag: 'Error', id, message: error instanceof Error ? error.message : 'Kokoro download failed.' })
+  }
+}
+
+const handleRemove = async (id: string): Promise<void> => {
+  loadedPromise = undefined
+  await deleteCacheEntries('transformers-cache', (url) => url.includes('Kokoro-82M'))
+  await deleteCacheEntries('kokoro-voices', () => true)
+  post({ _tag: 'Removed', id })
+}
+
 const handleSynthesize = async (req: {
   readonly id: string
   readonly text: string
@@ -117,12 +121,10 @@ const handleSynthesize = async (req: {
 
 const dispatchRequest = Match.type<typeof WorkerRequest.Type>().pipe(
   Match.tag('Warmup', () => handleWarmup()),
+  Match.tag('Download', ({ id }) => handleDownload(id)),
+  Match.tag('Remove', ({ id }) => handleRemove(id)),
   Match.tag('Synthesize', (req) => handleSynthesize(req)),
   Match.exhaustive,
 )
 
-globalThis.addEventListener('message', (event: MessageEvent<unknown>) => {
-  const parsed = decodeWorkerRequest(event.data)
-  if (Option.isNone(parsed)) return
-  dispatchRequest(parsed.value).catch(() => undefined)
-})
+bindWorkerHandler(decodeWorkerRequest, dispatchRequest)

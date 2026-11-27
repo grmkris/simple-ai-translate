@@ -8,42 +8,49 @@ import { SpeechSynthesizer, type SpeakRequest } from '../src/tts/TtsService.ts'
 import { SpeechInput } from '../src/voice/SpeechInput.ts'
 
 describe('App play', () => {
-  it.effect('drives hold-to-talk transcription, native ui-kit Switch and RadioGroup, streams, and auto-speaks', () =>
-    Effect.gen(function* () {
-      const spoken: Array<SpeakRequest> = []
-      const testLayer = Layer.mergeAll(
-        TestHost.layer(),
-        ChatTransport.layerTest(
-          [
-            { _tag: 'Delta', text: 'Two espressos, please.\n~~~\ntoo eh-SPREH-sohz\n---\nDirect English phrasing.' },
-            {
-              _tag: 'Done',
-              model: 'qwen4-max',
-              source: 'cloud',
-              speakText: 'Two espressos, please.',
-              pronunciation: 'too eh-SPREH-sohz',
-              speakLanguage: 'en',
-            },
-          ],
-          'ready',
-        ),
-        SpeechSynthesizer.layerTest(spoken),
-        SpeechInput.layerTest('Dva espressa, prosim', true, 'local-audio'),
-      )
+  it.effect(
+    'loads model inventory, downloads a Piper voice, transcribes via Whisper hold-to-talk, streams, and auto-speaks',
+    () =>
+      Effect.gen(function* () {
+        const spoken: Array<SpeakRequest> = []
+        const testLayer = Layer.mergeAll(
+          TestHost.layer(),
+          ChatTransport.layerTest(
+            [
+              { _tag: 'Delta', text: 'Dos espressos, por favor.\n~~~\ndohs eh-SPREH-sohs\n---\nNatural café order.' },
+              {
+                _tag: 'Done',
+                model: 'qwen4-max',
+                source: 'cloud',
+                speakText: 'Dos espressos, por favor.',
+                pronunciation: 'dohs eh-SPREH-sohs',
+                speakLanguage: 'es',
+              },
+            ],
+            'ready',
+          ),
+          SpeechSynthesizer.layerTest(spoken, ['en']),
+          SpeechInput.layerTest('Two espressos, please', true, 'whisper-webgpu', true),
+        )
 
-      yield* Effect.gen(function* () {
-        const play = yield* HtmlPlay.make(App, {})
-        yield* play.expect(Locator.text('On-device AI')).toExist()
-        yield* play.click(HtmlLocator.role('radio', { name: 'Cloud deep' }))
-        yield* play.click(HtmlLocator.role('switch', { name: 'Auto-speak translations' }))
-        yield* play.click(HtmlLocator.role('button', { name: 'Hold to talk' }))
-        yield* play.click(HtmlLocator.role('button', { name: 'Translate' }))
-        yield* play.expect(Locator.text('Two espressos, please.')).toExist()
-        yield* play.expect(Locator.text('too eh-SPREH-sohz')).toExist()
-        yield* play.expect(Locator.text('Direct English phrasing.')).toExist()
-        yield* play.expect(Locator.text('Kokoro WebGPU')).toExist()
-        assert.deepStrictEqual(spoken, [{ text: 'Two espressos, please.', language: 'en' }])
-      }).pipe(Effect.provide(testLayer))
-    }),
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, {})
+          yield* play.expect(Locator.text('On-device AI')).toExist()
+          yield* play.expect(Locator.text('Spanish: Not loaded')).toExist()
+          yield* play.click(HtmlLocator.role('button', { name: 'Offline models' }))
+          yield* play.click(HtmlLocator.role('button', { name: 'Download Spanish voice' }))
+          yield* play.click(HtmlLocator.role('button', { name: 'Close' }))
+          yield* play.expect(Locator.text('Spanish: Loaded')).toExist()
+          yield* play.click(HtmlLocator.role('radio', { name: 'Cloud deep' }))
+          yield* play.click(HtmlLocator.role('switch', { name: 'Auto-speak translations' }))
+          yield* play.click(HtmlLocator.role('button', { name: 'Hold to talk' }))
+          yield* play.click(HtmlLocator.role('button', { name: 'Translate' }))
+          yield* play.expect(Locator.text('Dos espressos, por favor.')).toExist()
+          yield* play.expect(Locator.text('dohs eh-SPREH-sohs')).toExist()
+          yield* play.expect(Locator.text('Natural café order.')).toExist()
+          yield* play.expect(Locator.text('Piper Local')).toExist()
+          assert.deepStrictEqual(spoken, [{ text: 'Dos espressos, por favor.', language: 'es' }])
+        }).pipe(Effect.provide(testLayer))
+      }),
   )
 })

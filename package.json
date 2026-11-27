@@ -17,6 +17,8 @@
       "@alchemy.run/cloudflare": "2.0.0-beta.87",
       "@alchemy.run/test": "2.0.0-beta.87",
       "@cloudflare/workers-types": "5.20261121.1",
+      "@huggingface/transformers": "3.8.1",
+      "@mintplex-labs/piper-tts-web": "1.0.5",
       "kokoro-js": "1.2.1",
       "zyzz": "0.0.46",
       "vite": "8.3.8",

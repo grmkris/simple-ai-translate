@@ -6,9 +6,13 @@ import { App } from '../src/App.ts'
 import {
   CheckLocalAi,
   CheckVoiceSupport,
+  DownloadVoicePack,
+  DownloadWhisperPack,
   EnableLocalAi,
+  LoadModelInventory,
   PrimeLocalAi,
   ReleaseHoldVoice,
+  RemoveVoicePack,
   SpeakTranslation,
   StartHoldVoice,
   StopSpeaking,
@@ -17,51 +21,63 @@ import {
 import { AppMessage } from '../src/AppModel.ts'
 
 describe('App story', () => {
-  it.effect('checks local AI and voice on boot, adds multi-language target, and auto-speaks', () =>
-    Effect.gen(function* () {
-      const story = yield* Story.make(App, {})
-      story
-        .expectExact(CheckLocalAi, CheckVoiceSupport)
-        .resolve(CheckLocalAi, 'ready')
-        .resolve(CheckVoiceSupport, true)
-        .expectExact(PrimeLocalAi)
-        .resolve(PrimeLocalAi, Component.noop)
-        .send(AppMessage.AddedExtraLanguage({ language: 'ja' }))
-        .expectExact(PrimeLocalAi)
-        .resolve(PrimeLocalAi, Component.noop)
-        .send(AppMessage.ToggledAutoSpeak({ enabled: true }))
-        .expectExact(WarmupKokoro)
-        .resolve(WarmupKokoro, Component.noop)
-        .send(AppMessage.UpdatedDraft({ value: 'Two coffees, please' }))
-        .send(AppMessage.SubmittedMessage())
-        .send(AppMessage.ReceivedStreamDelta({ assistantId: 'a-1', text: 'Dos cafés, por favor.' }))
-        .send(
-          AppMessage.CompletedStream({
-            assistantId: 'a-1',
-            model: 'gemini-nano',
-            source: 'local',
-            speakText: 'Dos cafés, por favor.',
-            pronunciation: 'dohs kah-FEHS, pohr fah-VOHR',
-            speakLanguage: 'es',
-          }),
-        )
-        .expectExact(SpeakTranslation)
-        .resolve(SpeakTranslation, 'browser-speech')
-      assert.strictEqual(story.model.localAiStatus, 'ready')
-      assert.deepStrictEqual(story.model.extraTargetLanguages, ['ja'])
-      assert.strictEqual(story.model.messages.length, 2)
-      assert.strictEqual(story.model.lastEngine, 'browser-speech')
-      assert.strictEqual(story.model.speakingMessageId, null)
-    }),
+  it.effect(
+    'checks local AI, voice, and offline model inventory on boot, adds multi-language target, and auto-speaks',
+    () =>
+      Effect.gen(function* () {
+        const story = yield* Story.make(App, {})
+        story
+          .expectExact(CheckLocalAi, CheckVoiceSupport, LoadModelInventory)
+          .resolve(CheckLocalAi, 'ready')
+          .resolve(CheckVoiceSupport, true)
+          .resolve(LoadModelInventory, { cachedVoices: ['en'], whisperCached: false })
+          .expectExact(PrimeLocalAi)
+          .resolve(PrimeLocalAi, Component.noop)
+          .send(AppMessage.AddedExtraLanguage({ language: 'ja' }))
+          .expectExact(PrimeLocalAi)
+          .resolve(PrimeLocalAi, Component.noop)
+          .send(AppMessage.ToggledAutoSpeak({ enabled: true }))
+          .expectExact(WarmupKokoro)
+          .resolve(WarmupKokoro, Component.noop)
+          .send(AppMessage.UpdatedDraft({ value: 'Two coffees, please' }))
+          .send(AppMessage.SubmittedMessage())
+          .send(AppMessage.ReceivedStreamDelta({ assistantId: 'a-1', text: 'Dos cafés, por favor.' }))
+          .send(
+            AppMessage.CompletedStream({
+              assistantId: 'a-1',
+              model: 'gemini-nano',
+              source: 'local',
+              speakText: 'Dos cafés, por favor.',
+              pronunciation: 'dohs kah-FEHS, pohr fah-VOHR',
+              speakLanguage: 'es',
+            }),
+          )
+          .expectExact(SpeakTranslation)
+          .resolve(SpeakTranslation, 'piper-wasm')
+        assert.strictEqual(story.model.localAiStatus, 'ready')
+        assert.deepStrictEqual(story.model.extraTargetLanguages, ['ja'])
+        assert.deepStrictEqual(story.model.cachedVoices, ['en', 'es'])
+        assert.strictEqual(story.model.messages.length, 2)
+        assert.strictEqual(story.model.lastEngine, 'piper-wasm')
+        assert.strictEqual(story.model.speakingMessageId, null)
+      }),
   )
 
-  it.effect('supports hold-to-talk local audio transcription into composer draft', () =>
+  it.effect('downloads and removes Slovenian Piper voice and Whisper STT, and transcribes hold-to-talk', () =>
     Effect.gen(function* () {
       const story = yield* Story.make(App, {})
       story
-        .expectExact(CheckLocalAi, CheckVoiceSupport)
+        .expectExact(CheckLocalAi, CheckVoiceSupport, LoadModelInventory)
         .resolve(CheckLocalAi, 'downloadable')
         .resolve(CheckVoiceSupport, true)
+        .resolve(LoadModelInventory, { cachedVoices: [], whisperCached: false })
+        .send(AppMessage.ChangedTargetLanguage({ language: 'sl' }))
+        .send(AppMessage.ClickedDownloadVoice({ language: 'sl' }))
+        .expectExact(DownloadVoicePack)
+        .resolve(DownloadVoicePack, 'sl')
+        .send(AppMessage.ClickedDownloadWhisper())
+        .expectExact(DownloadWhisperPack)
+        .resolve(DownloadWhisperPack, Component.noop)
         .send(AppMessage.ClickedEnableLocalAi())
         .expectExact(EnableLocalAi)
         .resolve(EnableLocalAi, 'ready')
@@ -72,13 +88,18 @@ describe('App story', () => {
         .resolve(StartHoldVoice, Component.noop)
         .send(AppMessage.ReleasedHoldVoice())
         .expectExact(ReleaseHoldVoice)
-        .resolve(ReleaseHoldVoice, { transcript: 'Where is the train?', engine: 'local-audio' })
+        .resolve(ReleaseHoldVoice, { transcript: 'Kje je železniška postaja?', engine: 'whisper-webgpu' })
+        .send(AppMessage.ClickedRemoveVoice({ language: 'sl' }))
+        .expectExact(RemoveVoicePack)
+        .resolve(RemoveVoicePack, 'sl')
         .send(AppMessage.ToggledAutoSpeak({ enabled: false }))
         .expectExact(StopSpeaking)
         .resolve(StopSpeaking, Component.noop)
       assert.strictEqual(story.model.voicePhase, 'idle')
-      assert.strictEqual(story.model.lastVoiceEngine, 'local-audio')
-      assert.strictEqual(story.model.draft, 'Where is the train?')
+      assert.strictEqual(story.model.whisperCached, true)
+      assert.deepStrictEqual(story.model.cachedVoices, [])
+      assert.strictEqual(story.model.lastVoiceEngine, 'whisper-webgpu')
+      assert.strictEqual(story.model.draft, 'Kje je železniška postaja?')
     }),
   )
 })

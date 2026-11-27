@@ -1,14 +1,28 @@
 import { Button, RadioGroup, Switch } from '@effect/ui-kit'
 import type { Html } from '@effect/ui/html'
+import {
+  LANGUAGE_LABELS,
+  LanguageCode,
+  MAX_EXTRA_TARGET_LANGUAGES,
+  SUPPORTED_LANGUAGES,
+  localVoicePackOf,
+} from '@simple-ai-translate/protocol'
 import type { ChatMode, ImageAttachment } from '@simple-ai-translate/protocol'
 import { Option, Schema } from 'effect'
 import * as styles from './App.styles.ts'
 import type { VoicePhase } from './AppModel.ts'
 import * as composerStyles from './Composer.styles.ts'
-import { cameraIcon, micIcon, sendIcon, stopIcon } from './Icons.ts'
+import { cameraIcon, micIcon, sendIcon, stopIcon, swapIcon } from './Icons.ts'
+import * as sheetStyles from './ModelsSheet.styles.ts'
 import { styled } from './Styled.ts'
 
 export interface ComposerHandlers<Msg> {
+  readonly onNativeChange: (language: LanguageCode) => Msg
+  readonly onTargetChange: (language: LanguageCode) => Msg
+  readonly onAddExtraLanguage: (language: LanguageCode) => Msg
+  readonly onRemoveExtraLanguage: (language: LanguageCode) => Msg
+  readonly onSwap: Msg
+  readonly onOpenModels: Msg
   readonly onPickFiles: (files: ReadonlyArray<File>) => Msg
   readonly onRemoveImage: (id: string) => Msg
   readonly onDraftChange: (value: string) => Msg
@@ -23,6 +37,115 @@ export interface ComposerHandlers<Msg> {
 
 const MODE_ITEMS = [{ value: 'instant' }, { value: 'deep' }] as const
 const decodeMode = Schema.decodeUnknownOption(Schema.Literals(['instant', 'deep']))
+const decodeLanguage = Schema.decodeUnknownOption(LanguageCode)
+
+const languageOptions = <Msg>(h: Html.H<Msg>) =>
+  SUPPORTED_LANGUAGES.map((code) => h.option.key(code).attr('value', code).children(LANGUAGE_LABELS[code]))
+
+const voiceReadyTitle = (code: LanguageCode, cachedVoices: ReadonlyArray<LanguageCode>): string => {
+  const pack = localVoicePackOf(code)
+  if (pack === undefined) return `${LANGUAGE_LABELS[code]} uses device OS voice`
+  return cachedVoices.includes(code)
+    ? `${pack.label} loaded offline`
+    : `${pack.label} not downloaded (${String(pack.sizeMb)} MB)`
+}
+
+interface LangBarProps<Msg> {
+  readonly nativeLanguage: LanguageCode
+  readonly targetLanguage: LanguageCode
+  readonly extraTargetLanguages: ReadonlyArray<LanguageCode>
+  readonly cachedVoices: ReadonlyArray<LanguageCode>
+  readonly handlers: ComposerHandlers<Msg>
+}
+
+const renderLangMetaRow = <Msg>(h: Html.H<Msg>, props: LangBarProps<Msg>) => {
+  const available = SUPPORTED_LANGUAGES.filter(
+    (code) =>
+      code !== props.nativeLanguage && code !== props.targetLanguage && !props.extraTargetLanguages.includes(code),
+  )
+  const targetPack = localVoicePackOf(props.targetLanguage)
+  const targetLoaded = props.cachedVoices.includes(props.targetLanguage)
+  const hintText =
+    targetPack === undefined
+      ? `${LANGUAGE_LABELS[props.targetLanguage]}: OS voice`
+      : targetLoaded
+        ? `${LANGUAGE_LABELS[props.targetLanguage]}: Loaded`
+        : `${LANGUAGE_LABELS[props.targetLanguage]}: Not loaded`
+
+  return styled(h.div, composerStyles.langMetaRow()).children(
+    styled(h.div, composerStyles.extraLangRow()).children(
+      ...props.extraTargetLanguages.map((code) =>
+        styled(Button(h, { onPress: props.handlers.onRemoveExtraLanguage(code) }), composerStyles.extraLangChip())
+          .key(code)
+          .attr('aria-label', `Remove ${LANGUAGE_LABELS[code]}`)
+          .children(
+            styled(h.span, props.cachedVoices.includes(code) ? sheetStyles.dotReady() : sheetStyles.dotMuted()).attr(
+              'aria-hidden',
+              'true',
+            ),
+            `${LANGUAGE_LABELS[code]} ×`,
+          ),
+      ),
+      props.extraTargetLanguages.length < MAX_EXTRA_TARGET_LANGUAGES &&
+        styled(h.select, composerStyles.addLangSelect())
+          .attr('aria-label', 'Add target language')
+          .value('')
+          .on('change', ({ value }) => {
+            const decoded = decodeLanguage(value)
+            return Option.isSome(decoded) ? props.handlers.onAddExtraLanguage(decoded.value) : undefined
+          })
+          .children(
+            h.option.attr('value', '').children('+ Language'),
+            ...available.map((code) => h.option.key(code).attr('value', code).children(LANGUAGE_LABELS[code])),
+          ),
+    ),
+    styled(Button(h, { onPress: props.handlers.onOpenModels }), composerStyles.voicePackHint()).children(
+      styled(h.span, targetLoaded ? sheetStyles.dotReady() : sheetStyles.dotMuted()).attr('aria-hidden', 'true'),
+      hintText,
+    ),
+  )
+}
+
+const renderBottomLanguageBar = <Msg>(h: Html.H<Msg>, props: LangBarProps<Msg>) => {
+  const targetLoaded = props.cachedVoices.includes(props.targetLanguage)
+  return styled(h.div, composerStyles.langDock()).children(
+    styled(h.div, composerStyles.langPill()).children(
+      styled(h.div, composerStyles.langField()).children(
+        styled(
+          h.span,
+          props.cachedVoices.includes(props.nativeLanguage) ? sheetStyles.dotReady() : sheetStyles.dotMuted(),
+        )
+          .attr('aria-hidden', 'true')
+          .attr('title', voiceReadyTitle(props.nativeLanguage, props.cachedVoices)),
+        styled(h.select, composerStyles.langSelect())
+          .attr('aria-label', 'Your language')
+          .value(props.nativeLanguage)
+          .on('change', ({ value }) => {
+            const decoded = decodeLanguage(value)
+            return Option.isSome(decoded) ? props.handlers.onNativeChange(decoded.value) : undefined
+          })
+          .children(...languageOptions(h)),
+      ),
+      styled(Button(h, { onPress: props.handlers.onSwap }), composerStyles.swapButton())
+        .attr('aria-label', 'Swap languages')
+        .children(swapIcon(h)),
+      styled(h.div, composerStyles.langField()).children(
+        styled(h.span, targetLoaded ? sheetStyles.dotReady() : sheetStyles.dotMuted())
+          .attr('aria-hidden', 'true')
+          .attr('title', voiceReadyTitle(props.targetLanguage, props.cachedVoices)),
+        styled(h.select, composerStyles.langSelect())
+          .attr('aria-label', 'Destination language')
+          .value(props.targetLanguage)
+          .on('change', ({ value }) => {
+            const decoded = decodeLanguage(value)
+            return Option.isSome(decoded) ? props.handlers.onTargetChange(decoded.value) : undefined
+          })
+          .children(...languageOptions(h)),
+      ),
+    ),
+    renderLangMetaRow(h, props),
+  )
+}
 
 const renderPendingThumbs = <Msg>(
   h: Html.H<Msg>,
@@ -122,6 +245,10 @@ const renderDockFooter = <Msg>(
 export const renderComposer = <Msg>(
   h: Html.H<Msg>,
   props: {
+    readonly nativeLanguage: LanguageCode
+    readonly targetLanguage: LanguageCode
+    readonly extraTargetLanguages: ReadonlyArray<LanguageCode>
+    readonly cachedVoices: ReadonlyArray<LanguageCode>
     readonly mode: ChatMode
     readonly autoSpeak: boolean
     readonly draft: string
@@ -134,6 +261,13 @@ export const renderComposer = <Msg>(
 ) => {
   const canSend = !props.isStreaming && (props.draft.trim().length > 0 || props.pendingImages.length > 0)
   return styled(h.footer, composerStyles.composerDock()).children(
+    renderBottomLanguageBar(h, {
+      nativeLanguage: props.nativeLanguage,
+      targetLanguage: props.targetLanguage,
+      extraTargetLanguages: props.extraTargetLanguages,
+      cachedVoices: props.cachedVoices,
+      handlers: props.handlers,
+    }),
     styled(h.form, composerStyles.composerBox())
       .on('submit', props.handlers.onSubmit)
       .children(

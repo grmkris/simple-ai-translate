@@ -10,65 +10,40 @@ export const shell = style({
 })
 
 export const topBar = style({
-  borderBlockEndWidth: '1px',
-  borderBlockEndStyle: 'solid',
-  borderBlockEndColor: 'border',
-  backgroundColor: 'surface',
-  paddingBlock: '10px',
+  paddingBlockStart: '10px',
+  paddingBlockEnd: '6px',
   paddingInline: '14px',
+  backgroundColor: 'canvas',
 })
 
 export const topBarInner = style({
   inlineSize: '100%',
   maxInlineSize: '680px',
   marginInline: 'auto',
-  display: 'grid',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
   gap: 'snug',
   minInlineSize: '0',
 })
 
-export const langPill = style({
-  display: 'grid',
-  gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)',
+export const modelsTrigger = style({
+  display: 'inline-flex',
   alignItems: 'center',
-  gap: 'hairline',
-  inlineSize: '100%',
-  padding: '4px',
-  backgroundColor: 'surfaceMuted',
+  gap: 'tight',
+  minBlockSize: '34px',
+  paddingInline: '12px',
   borderRadius: 'pill',
   borderWidth: '1px',
   borderStyle: 'solid',
   borderColor: 'border',
-})
-
-export const langSelect = style({
-  inlineSize: '100%',
-  minInlineSize: '0',
-  minBlockSize: '38px',
-  paddingInline: '12px',
-  fontSize: 'control',
-  fontWeight: 600,
-  backgroundColor: 'transparent !custom',
-  borderWidth: '0',
-  borderRadius: 'pill',
-  cursor: 'pointer',
-  overflow: 'clip',
-  textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap',
-})
-
-export const swapButton = style({
-  display: 'inline-flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  inlineSize: '36px',
-  blockSize: '36px',
-  borderWidth: '0',
-  borderRadius: 'pill',
   backgroundColor: 'surface',
   color: 'ink',
-  cursor: 'pointer',
+  fontSize: 'small',
+  fontWeight: 600,
+  whiteSpace: 'nowrap',
   flexShrink: 0,
+  cursor: 'pointer',
   boxShadow: 'card',
   transitionProperty: 'background-color, transform',
   transitionDuration: 'press',
@@ -76,63 +51,12 @@ export const swapButton = style({
   '&:active': { transform: 'scale(0.96)' },
 })
 
-export const topSubRow = style({
-  display: 'flex',
-  flexWrap: 'wrap',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 'snug',
-  minInlineSize: '0',
-})
-
-export const extraLangRow = style({
-  display: 'flex',
-  flexWrap: 'wrap',
-  alignItems: 'center',
-  gap: 'tight',
-  minInlineSize: '0',
-})
-
-export const extraLangChip = style({
-  display: 'inline-flex',
-  alignItems: 'center',
-  minBlockSize: '32px',
-  paddingInline: '10px',
-  borderRadius: 'pill',
-  borderWidth: '1px',
-  borderStyle: 'solid',
-  borderColor: 'border',
-  backgroundColor: 'surfaceMuted',
-  color: 'ink',
-  fontSize: 'small',
-  fontWeight: 500,
-  cursor: 'pointer',
-  transitionProperty: 'background-color, transform',
-  transitionDuration: 'press',
-  transitionTimingFunction: 'standard',
-  '&:active': { transform: 'scale(0.96)' },
-})
-
-export const addLangSelect = style({
-  minBlockSize: '32px',
-  paddingInlineStart: '12px',
-  paddingInlineEnd: '8px',
-  borderRadius: 'pill',
-  borderWidth: '1px',
-  borderStyle: 'dashed',
-  borderColor: 'border',
-  backgroundColor: 'transparent !custom',
-  color: 'inkMuted',
-  fontSize: 'small',
-  fontWeight: 500,
-  cursor: 'pointer',
-})
-
 export const utilityRow = style({
   display: 'flex',
-  flexWrap: 'wrap',
+  flexWrap: 'nowrap',
   alignItems: 'center',
   gap: 'tight',
+  flexShrink: 0,
 })
 
 export const statusPillLive = style({
@@ -168,10 +92,11 @@ export const statusPillButton = style({
   alignItems: 'center',
   gap: 'tight',
   minBlockSize: '32px',
-  paddingInline: '12px',
+  paddingInline: '10px',
   borderRadius: 'pill',
   fontSize: 'small',
   fontWeight: 600,
+  whiteSpace: 'nowrap',
   backgroundColor: 'liveBg',
   color: 'live',
   borderWidth: '1px',
@@ -192,6 +117,7 @@ export const ghostButton = style({
   paddingInline: '12px',
   fontSize: 'small',
   fontWeight: 600,
+  whiteSpace: 'nowrap',
   color: 'ink',
   backgroundColor: 'surfaceMuted',
   borderWidth: '0',
@@ -216,7 +142,7 @@ export const threadScroll = style({
   overflowY: 'auto',
   overflowX: 'clip',
   overscrollBehaviorY: 'contain',
-  paddingBlock: '20px',
+  paddingBlock: '14px',
   paddingInline: '14px',
 })
 
@@ -230,7 +156,7 @@ export const threadInner = style({
 })
 
 export const emptyState = style({
-  paddingBlockStart: 'clamp(16px, 5vh, 52px)',
+  paddingBlockStart: 'clamp(12px, 5vh, 48px)',
   display: 'grid',
   gap: 'grid',
   justifyItems: 'start',

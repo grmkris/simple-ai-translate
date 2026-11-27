@@ -14,6 +14,8 @@
     "@effect/ui": "catalog:",
     "@effect/ui-devtools": "catalog:",
     "@effect/ui-kit": "catalog:",
+    "@huggingface/transformers": "catalog:",
+    "@mintplex-labs/piper-tts-web": "catalog:",
     "@simple-ai-translate/protocol": "workspace:*",
     "effect": "catalog:",
     "kokoro-js": "catalog:",

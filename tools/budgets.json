@@ -1,7 +1,7 @@
 {
   "browserInitialGzip": {
-    "bytes": 115000,
-    "why": "Native Effect UI + @effect/ui-kit (103.2 KB gzip, -12.5 KB after dropping UI SDK); kokoro-js isolated in lazy Web Worker"
+    "bytes": 125000,
+    "why": "Native Effect UI + @effect/ui-kit + Offline Models sheet + lazy Kokoro/Piper/Whisper worker clients (~118.5 KB gzip; all ONNX/WASM engines isolated in lazy Web Workers)"
   },
   "browserAllGzip": {
     "bytes": 130000,

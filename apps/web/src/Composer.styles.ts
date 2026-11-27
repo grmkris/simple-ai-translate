@@ -1,5 +1,145 @@
 import { style } from './zyzz.config.ts'
 
+export const langDock = style({
+  inlineSize: '100%',
+  maxInlineSize: '680px',
+  marginInline: 'auto',
+  display: 'grid',
+  gap: 'tight',
+  minInlineSize: '0',
+})
+
+export const langPill = style({
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)',
+  alignItems: 'center',
+  gap: 'hairline',
+  inlineSize: '100%',
+  padding: '4px',
+  backgroundColor: 'surface',
+  borderRadius: 'pill',
+  borderWidth: '1px',
+  borderStyle: 'solid',
+  borderColor: 'border',
+  boxShadow: 'card',
+})
+
+export const langField = style({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 'tight',
+  minInlineSize: '0',
+  paddingInlineStart: '12px',
+})
+
+export const langSelect = style({
+  flex: '1 1 0',
+  inlineSize: '100%',
+  minInlineSize: '0',
+  minBlockSize: '36px',
+  paddingInlineEnd: '6px',
+  fontSize: 'control',
+  fontWeight: 600,
+  backgroundColor: 'transparent !custom',
+  borderWidth: '0',
+  borderRadius: 'pill',
+  cursor: 'pointer',
+  overflow: 'clip',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+})
+
+export const swapButton = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  inlineSize: '34px',
+  blockSize: '34px',
+  borderWidth: '0',
+  borderRadius: 'pill',
+  backgroundColor: 'surfaceMuted',
+  color: 'ink',
+  cursor: 'pointer',
+  flexShrink: 0,
+  transitionProperty: 'background-color, transform',
+  transitionDuration: 'press',
+  transitionTimingFunction: 'standard',
+  '&:active': { transform: 'scale(0.96)' },
+})
+
+export const langMetaRow = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 'tight',
+  paddingInline: '2px',
+  minInlineSize: '0',
+})
+
+export const extraLangRow = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: 'tight',
+  minInlineSize: '0',
+})
+
+export const extraLangChip = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 'tight',
+  minBlockSize: '30px',
+  paddingInline: '10px',
+  borderRadius: 'pill',
+  borderWidth: '1px',
+  borderStyle: 'solid',
+  borderColor: 'border',
+  backgroundColor: 'surface',
+  color: 'ink',
+  fontSize: 'small',
+  fontWeight: 500,
+  cursor: 'pointer',
+  transitionProperty: 'background-color, transform',
+  transitionDuration: 'press',
+  transitionTimingFunction: 'standard',
+  '&:active': { transform: 'scale(0.96)' },
+})
+
+export const addLangSelect = style({
+  minBlockSize: '30px',
+  paddingInlineStart: '10px',
+  paddingInlineEnd: '8px',
+  borderRadius: 'pill',
+  borderWidth: '1px',
+  borderStyle: 'dashed',
+  borderColor: 'border',
+  backgroundColor: 'transparent !custom',
+  color: 'inkMuted',
+  fontSize: 'small',
+  fontWeight: 500,
+  cursor: 'pointer',
+})
+
+export const voicePackHint = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 'tight',
+  minBlockSize: '30px',
+  paddingInline: '10px',
+  borderRadius: 'pill',
+  borderWidth: '0',
+  backgroundColor: 'surfaceMuted',
+  color: 'inkMuted',
+  fontSize: 'small',
+  fontWeight: 500,
+  cursor: 'pointer',
+  transitionProperty: 'transform',
+  transitionDuration: 'press',
+  transitionTimingFunction: 'standard',
+  '&:active': { transform: 'scale(0.96)' },
+})
+
 export const switchField = style({
   display: 'inline-flex',
   alignItems: 'center',
@@ -76,7 +216,7 @@ export const modeOption = style({
 export const composerDock = style({
   inlineSize: '100%',
   paddingBlockStart: '8px',
-  paddingBlockEnd: '14px',
+  paddingBlockEnd: '12px',
   paddingInline: '14px',
   backgroundColor: 'canvas',
   display: 'grid',
