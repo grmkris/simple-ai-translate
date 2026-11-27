@@ -4,9 +4,18 @@ import { LANGUAGE_LABELS, parseMultiTranslations } from '@simple-ai-translate/pr
 import type { ImageAttachment, LanguageCode, TranslationParts, TranslationSource } from '@simple-ai-translate/protocol'
 import type { ShowCardTarget } from './AppModel.ts'
 import type { LocalAiStatus } from './chat/ChatClient.ts'
-import { checkIcon, chevronRightIcon, copyIcon, expandIcon, slidersIcon, speakerIcon, stopIcon } from './Icons.ts'
+import {
+  checkIcon,
+  chevronRightIcon,
+  copyIcon,
+  expandIcon,
+  morphIcons,
+  slidersIcon,
+  speakerIcon,
+  stopIcon,
+} from './Icons.ts'
 import type { TtsEngineKind } from './tts/TtsService.ts'
-import { ui } from './ui.ts'
+import { renderDrawerSheet, ui } from './ui.ts'
 
 export interface ThreadMessageView {
   readonly id: string
@@ -212,7 +221,10 @@ const renderTranslationSection = <Msg>(
             })
               .class(ui.speakAction)
               .attr('aria-label', isSpeaking ? 'Stop audio' : `Speak ${LANGUAGE_LABELS[speakLanguage]}`)
-              .children(isSpeaking ? stopIcon(h) : speakerIcon(h), isSpeaking ? 'Stop' : 'Speak'),
+              .children(
+                morphIcons(h, { active: isSpeaking, inactiveIcon: speakerIcon(h), activeIcon: stopIcon(h) }),
+                isSpeaking ? 'Stop' : 'Speak',
+              ),
           primary.length > 0 &&
             Button(h, {
               onPress: options.onShowCard({
@@ -228,7 +240,10 @@ const renderTranslationSection = <Msg>(
           primary.length > 0 &&
             Button(h, { onPress: options.onCopy(sectionKey, primary) })
               .class(ui.secondaryAction)
-              .children(isCopied ? checkIcon(h) : copyIcon(h), isCopied ? 'Copied' : 'Copy'),
+              .children(
+                morphIcons(h, { active: isCopied, inactiveIcon: copyIcon(h), activeIcon: checkIcon(h) }),
+                isCopied ? 'Copied' : 'Copy',
+              ),
         ),
       ),
     )
@@ -325,7 +340,7 @@ export const renderThread = <Msg>(
 
 export const renderShowCardModal = <Msg>(
   h: Html.H<Msg>,
-  target: ShowCardTarget,
+  target: ShowCardTarget | null,
   options: {
     readonly isSpeaking: boolean
     readonly onSpeak: (messageId: string, text: string, language: LanguageCode) => Msg
@@ -333,27 +348,32 @@ export const renderShowCardModal = <Msg>(
     readonly onClose: Msg
   },
 ) =>
-  h.div
-    .class(ui.sheetOverlay)
-    .attr('role', 'dialog')
-    .attr('aria-modal', 'true')
-    .attr('aria-label', 'Enlarged translation card')
-    .children(
-      h.div.class('w-full max-w-[680px] p-7 rounded-composer bg-surface shadow-composer grid gap-6').children(
-        h.span.class(ui.sourceMeta).children(LANGUAGE_LABELS[target.language]),
-        h.p
-          .class('text-[clamp(34px,7vw,56px)] font-bold tracking-[-0.03em] leading-[1.12] wrap-anywhere')
-          .children(target.text),
-        target.pronunciation.length > 0 && h.p.class(ui.pronunciationStrip).children(target.pronunciation),
-        h.div.class(ui.actionGroup).children(
-          Button(h, {
-            onPress: options.isSpeaking
-              ? options.onStopSpeak
-              : options.onSpeak(target.messageId, target.text, target.language),
-          })
-            .class(ui.speakAction)
-            .children(options.isSpeaking ? stopIcon(h) : speakerIcon(h), options.isSpeaking ? 'Stop audio' : 'Speak'),
-          Button(h, { onPress: options.onClose }).class(ui.touchControl, ui.ghostButton).children('Close'),
-        ),
-      ),
-    )
+  renderDrawerSheet(h, {
+    key: 'show-card-drawer',
+    open: target !== null,
+    title: target !== null ? LANGUAGE_LABELS[target.language] : 'Translation card',
+    closeLabel: 'Close',
+    wide: true,
+    onClose: options.onClose,
+    body: () =>
+      target === null
+        ? h.div
+        : h.div.class('grid gap-5 pt-2').children(
+            h.p
+              .class('text-[clamp(34px,7vw,56px)] font-bold tracking-[-0.03em] leading-[1.12] wrap-anywhere')
+              .children(target.text),
+            target.pronunciation.length > 0 && h.p.class(ui.pronunciationStrip).children(target.pronunciation),
+            h.div.class(ui.actionGroup).children(
+              Button(h, {
+                onPress: options.isSpeaking
+                  ? options.onStopSpeak
+                  : options.onSpeak(target.messageId, target.text, target.language),
+              })
+                .class(ui.speakAction)
+                .children(
+                  morphIcons(h, { active: options.isSpeaking, inactiveIcon: speakerIcon(h), activeIcon: stopIcon(h) }),
+                  options.isSpeaking ? 'Stop audio' : 'Speak',
+                ),
+            ),
+          ),
+  })

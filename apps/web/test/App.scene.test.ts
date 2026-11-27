@@ -1,3 +1,4 @@
+import { Drawer, DrawerEvents } from '@effect/ui-kit'
 import { HtmlLocator, HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { describe, it } from '@effect/vitest'
@@ -21,8 +22,12 @@ describe('App scene', () => {
             voiceSupported: true,
             voicePhase: 'idle',
             voiceAutoSend: true,
+            voiceHandsFree: false,
+            voicePointerType: '',
+            voicePressAt: 0,
             voicePressOrigin: null,
             voiceReleaseMode: 'send',
+            swapFlipped: false,
             liveTranscript: '',
             lastVoiceEngine: null,
             cachedVoices: ['en'],
@@ -78,33 +83,33 @@ describe('App scene', () => {
           .expect(HtmlLocator.role('button', { name: 'Remove Chinese' }))
           .toExist()
           .click(HtmlLocator.role('button', { name: 'Destination language: Slovenian' }))
-          .expect(HtmlLocator.role('dialog', { name: 'Destination language' }))
+          .expect(HtmlLocator.role('dialog', { name: 'Destination language', hidden: true }))
           .toExist()
-          .expect(HtmlLocator.role('searchbox', { name: 'Search languages' }))
+          .expect(HtmlLocator.role('searchbox', { name: 'Search languages', hidden: true }))
           .toExist()
-          .click(HtmlLocator.role('button', { name: 'Close' }))
+          .childEmit(Drawer, 'language-picker-drawer', DrawerEvents.RequestedClose({ reason: 'close-press' }))
           .click(HtmlLocator.role('button', { name: 'Settings and offline models' }))
-          .expect(HtmlLocator.role('dialog', { name: 'Settings' }))
+          .expect(HtmlLocator.role('dialog', { name: 'Settings', hidden: true }))
           .toExist()
-          .expect(HtmlLocator.role('switch', { name: 'Auto-send voice translations' }))
+          .expect(HtmlLocator.role('switch', { name: 'Auto-send voice translations', hidden: true }))
           .toExist()
-          .click(HtmlLocator.role('tab', { name: 'Offline models (1)' }))
+          .click(HtmlLocator.role('tab', { name: 'Offline models (1)', hidden: true }))
           .expect(Locator.text('Piper Artur (CLARIN.SI), 63 MB'))
           .toExist()
           .expect(Locator.text('Piper Huayan, 63 MB'))
           .toExist()
           .expect(Locator.text('Whisper Small (Multilingual)'))
           .toExist()
-          .click(HtmlLocator.role('button', { name: 'Download Slovenian voice' }))
+          .click(HtmlLocator.role('button', { name: 'Download Slovenian voice', hidden: true }))
           .expectExact(DownloadVoicePack)
           .resolve(DownloadVoicePack, 'sl')
-          .click(HtmlLocator.role('button', { name: 'Done' }))
+          .childEmit(Drawer, 'settings-drawer', DrawerEvents.RequestedClose({ reason: 'close-press' }))
           .expect(Locator.text('Settings · 2'))
           .toExist()
           .click(HtmlLocator.role('button', { name: 'Show Slovenian big' }))
-          .expect(HtmlLocator.role('dialog', { name: 'Enlarged translation card' }))
+          .expect(HtmlLocator.role('dialog', { name: 'Slovenian', hidden: true }))
           .toExist()
-          .click(HtmlLocator.role('button', { name: 'Close' }))
+          .childEmit(Drawer, 'show-card-drawer', DrawerEvents.RequestedClose({ reason: 'close-press' }))
           .click(HtmlLocator.role('button', { name: 'Speak Slovenian' }))
           .expectExact(SpeakTranslation)
           .expect(HtmlLocator.role('button', { name: 'Stop audio' }))

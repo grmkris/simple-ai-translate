@@ -1,11 +1,11 @@
 {
   "browserInitialGzip": {
-    "bytes": 125000,
-    "why": "Native Effect UI + @effect/ui-kit + Offline Models sheet + lazy Kokoro/Piper/Whisper worker clients (~118.5 KB gzip; all ONNX/WASM engines isolated in lazy Web Workers)"
+    "bytes": 155000,
+    "why": "Native Effect UI + @effect/ui-kit (Drawer/DrawerProvider/Dialog/Switch/RadioGroup) + Tailwind CSS v4 + lazy Kokoro/Piper/Whisper worker clients (~145 KB gzip; all ONNX/WASM engines isolated in lazy Web Workers)"
   },
   "browserAllGzip": {
-    "bytes": 130000,
-    "why": "Native Effect UI + @effect/ui-kit: all main client chunks + CSS gzipped"
+    "bytes": 160000,
+    "why": "Native Effect UI + @effect/ui-kit Drawer + Tailwind CSS v4: all main client chunks + CSS gzipped"
   },
   "workerEntry": {
     "bytes": 650000,

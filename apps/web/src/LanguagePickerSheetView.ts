@@ -4,7 +4,7 @@ import { LANGUAGES, SUPPORTED_LANGUAGES, localVoicePackOf } from '@simple-ai-tra
 import type { LanguageCode } from '@simple-ai-translate/protocol'
 import type { LanguagePickerSlot } from './AppModel.ts'
 import { checkIcon, searchIcon } from './Icons.ts'
-import { renderSheetHeader, ui } from './ui.ts'
+import { renderDrawerSheet, ui } from './ui.ts'
 
 export interface LanguagePickerHandlers<Msg> {
   readonly onClose: Msg
@@ -13,7 +13,7 @@ export interface LanguagePickerHandlers<Msg> {
 }
 
 export interface LanguagePickerProps<Msg> {
-  readonly slot: LanguagePickerSlot
+  readonly slot: LanguagePickerSlot | null
   readonly nativeLanguage: LanguageCode
   readonly targetLanguage: LanguageCode
   readonly extraTargetLanguages: ReadonlyArray<LanguageCode>
@@ -55,7 +55,7 @@ const renderLanguageOption = <Msg>(
   return Button(h, { onPress: props.onSelect })
     .key(props.code)
     .class(
-      'w-full min-w-0 min-h-[48px] px-3 py-2 flex items-center justify-between gap-3 rounded-inner border-0 text-start cursor-pointer transition-[background-color,transform] duration-120 ease-standard active:scale-[0.99]',
+      'w-full min-w-0 min-h-[48px] px-3 py-2 flex items-center justify-between gap-3 rounded-inner border-0 text-start cursor-pointer transition-[background-color,transform] duration-120 ease-standard active:scale-[0.98]',
       props.isSelected ? 'bg-cobalt-bg text-cobalt' : 'bg-transparent text-ink hover:bg-surface-muted',
     )
     .attr('aria-pressed', props.isSelected ? 'true' : 'false')
@@ -79,29 +79,25 @@ const renderLanguageOption = <Msg>(
 }
 
 export const renderLanguagePickerSheet = <Msg>(h: Html.H<Msg>, props: LanguagePickerProps<Msg>) => {
+  const activeSlot: LanguagePickerSlot = props.slot ?? 'target'
   const normalized = props.query.trim().toLowerCase()
   const selectedCode =
-    props.slot === 'native' ? props.nativeLanguage : props.slot === 'target' ? props.targetLanguage : null
+    activeSlot === 'native' ? props.nativeLanguage : activeSlot === 'target' ? props.targetLanguage : null
   const excluded =
-    props.slot === 'extra'
+    activeSlot === 'extra'
       ? new Set<LanguageCode>([props.nativeLanguage, props.targetLanguage, ...props.extraTargetLanguages])
       : new Set<LanguageCode>()
   const languages = SUPPORTED_LANGUAGES.filter((code) => !excluded.has(code) && matchesLanguage(code, normalized))
-  const title = titleForSlot(props.slot)
 
-  return h.div
-    .class(ui.sheetOverlay)
-    .attr('role', 'dialog')
-    .attr('aria-modal', 'true')
-    .attr('aria-label', title)
-    .children(
-      h.div.class(ui.sheetCard).children(
-        renderSheetHeader(h, {
-          title,
-          subtitle: `${String(SUPPORTED_LANGUAGES.length)} languages — green dot means local voice is downloaded.`,
-          closeLabel: 'Close',
-          onClose: props.handlers.onClose,
-        }),
+  return renderDrawerSheet(h, {
+    key: 'language-picker-drawer',
+    open: props.slot !== null,
+    title: titleForSlot(activeSlot),
+    subtitle: `${String(SUPPORTED_LANGUAGES.length)} languages — green dot means local voice is downloaded.`,
+    closeLabel: 'Close',
+    onClose: props.handlers.onClose,
+    body: () =>
+      h.div.class('grid gap-3').children(
         h.div.class('flex items-center gap-2 px-3 min-h-[42px] rounded-inner bg-surface-muted').children(
           h.span.class('text-ink-muted inline-flex shrink-0').children(searchIcon(h)),
           h.input
@@ -112,7 +108,7 @@ export const renderLanguagePickerSheet = <Msg>(h: Html.H<Msg>, props: LanguagePi
             .value(props.query)
             .on('input', ({ value }) => props.handlers.onQueryChange(value)),
         ),
-        h.div.class('grid gap-1 max-h-[52dvh] overflow-y-auto -mx-1 px-1').children(
+        h.div.class('grid gap-1 max-h-[50dvh] overflow-y-auto -mx-1 px-1').children(
           ...(languages.length > 0
             ? languages.map((code) =>
                 renderLanguageOption(h, {
@@ -129,5 +125,5 @@ export const renderLanguagePickerSheet = <Msg>(h: Html.H<Msg>, props: LanguagePi
               ]),
         ),
       ),
-    )
+  })
 }

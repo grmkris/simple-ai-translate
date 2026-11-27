@@ -37,6 +37,7 @@ import {
   appendDraftText,
   applyPickedLanguage,
   completeVoiceModel,
+  idleVoicePatch,
   selectAttachableFiles,
   startSubmit,
   updateMessage,
@@ -44,7 +45,7 @@ import {
 import { renderAppShell } from './AppShellView.ts'
 import { appSubscriptions } from './AppSubscriptions.ts'
 import { prepareFileAttachment } from './chat/ImageAttachment.ts'
-import { defaultVoiceReleaseMode, resolveVoiceReleaseMode } from './voice/voiceGesture.ts'
+import { defaultVoiceReleaseMode, isQuickMouseTap, resolveVoiceReleaseMode } from './voice/voiceGesture.ts'
 
 const PrepareAttachment = Command.make(
   'PrepareAttachment',
@@ -76,6 +77,49 @@ const primeIfReady = (
   targetLanguage: LanguageCode,
   extraTargetLanguages: ReadonlyArray<LanguageCode>,
 ) => PrimeLocalAi.make({ nativeLanguage, targetLanguage, extraTargetLanguages: [...extraTargetLanguages] })
+
+const startVoiceCommand = (language: LanguageCode) => {
+  const nativeInfo = LANGUAGES[language]
+  return StartHoldVoice.make({
+    bcp47: nativeInfo.bcp47,
+    languageLabel: nativeInfo.label,
+    whisperLanguage: nativeInfo.whisperLanguage,
+  }).pipe(
+    Command.match({
+      onSuccess: () => Component.noop,
+      onFailure: (error) => AppMessage.FailedVoiceInput({ reason: error.reason }),
+    }),
+  )
+}
+
+const recordingVoicePatch = (
+  model: Pick<AppModel, 'voiceAutoSend'>,
+  extra: Pick<AppModel, 'voiceHandsFree' | 'voicePointerType' | 'voicePressOrigin'> & {
+    readonly voicePressAt?: number
+    readonly announcement?: string
+  },
+) => ({
+  voicePhase: 'recording' as const,
+  voiceReleaseMode: defaultVoiceReleaseMode(model.voiceAutoSend),
+  liveTranscript: '',
+  errorBanner: null,
+  ...extra,
+})
+
+const transcribingVoicePatch = (voiceReleaseMode: AppModel['voiceReleaseMode']) => ({
+  voicePhase: 'transcribing' as const,
+  voiceHandsFree: false,
+  voicePressOrigin: null,
+  voiceReleaseMode,
+})
+
+const releaseVoiceCommand = () =>
+  ReleaseHoldVoice.make({}).pipe(
+    Command.match({
+      onSuccess: ({ transcript, engine }) => AppMessage.CompletedVoiceTranscription({ transcript, engine }),
+      onFailure: (error) => AppMessage.FailedVoiceInput({ reason: error.reason }),
+    }),
+  )
 
 export const App = Html.component({
   name: 'App',
@@ -248,7 +292,12 @@ export const App = Html.component({
         const nextNative = $.model.targetLanguage
         const nextTarget = $.model.nativeLanguage
         const extras = $.model.extraTargetLanguages.filter((code) => code !== nextNative && code !== nextTarget)
-        const next = $.evolve({ nativeLanguage: nextNative, targetLanguage: nextTarget, extraTargetLanguages: extras })
+        const next = $.evolve({
+          nativeLanguage: nextNative,
+          targetLanguage: nextTarget,
+          extraTargetLanguages: extras,
+          swapFlipped: !$.model.swapFlipped,
+        })
         return $.model.localAiStatus === 'ready' ? next.run(primeIfReady(nextNative, nextTarget, extras)) : next
       },
       ChangedMode: ($, { mode }) => $.evolve({ mode }),
@@ -271,82 +320,75 @@ export const App = Html.component({
         const submitted = startSubmit($.model, prompt)
         return submitted === null ? $.model : $.evolve(submitted)
       },
-      PressedHoldVoice: ($, { x, y }) => {
-        if ($.model.voicePhase !== 'idle') return $.model
-        const nativeInfo = LANGUAGES[$.model.nativeLanguage]
-        return $.evolve({
-          voicePhase: 'recording',
-          voicePressOrigin: { x, y },
-          voiceReleaseMode: defaultVoiceReleaseMode($.model.voiceAutoSend),
-          liveTranscript: '',
-          errorBanner: null,
-        }).run(
-          StartHoldVoice.make({
-            bcp47: nativeInfo.bcp47,
-            languageLabel: nativeInfo.label,
-            whisperLanguage: nativeInfo.whisperLanguage,
-          }).pipe(
-            Command.match({
-              onSuccess: () => Component.noop,
-              onFailure: (error) => AppMessage.FailedVoiceInput({ reason: error.reason }),
-            }),
-          ),
-        )
+      PressedHoldVoice: ($, { x, y, pointerType, at }) => {
+        if ($.model.voicePhase === 'recording' && $.model.voiceHandsFree) {
+          return $.evolve(transcribingVoicePatch(defaultVoiceReleaseMode($.model.voiceAutoSend))).run(
+            releaseVoiceCommand(),
+          )
+        }
+        return $.model.voicePhase !== 'idle'
+          ? $.model
+          : $.evolve(
+              recordingVoicePatch($.model, {
+                voiceHandsFree: false,
+                voicePointerType: pointerType ?? '',
+                voicePressAt: at ?? 0,
+                voicePressOrigin: { x, y },
+              }),
+            ).run(startVoiceCommand($.model.nativeLanguage))
       },
       MovedHoldVoice: ($, { x, y }) => {
-        if ($.model.voicePhase !== 'recording') return $.model
+        if ($.model.voicePhase !== 'recording' || $.model.voiceHandsFree) return $.model
         const mode = resolveVoiceReleaseMode($.model.voicePressOrigin, { x, y }, $.model.voiceAutoSend)
         return mode === $.model.voiceReleaseMode ? $.model : $.evolve({ voiceReleaseMode: mode })
       },
-      ReleasedHoldVoice: ($, { x, y }) => {
-        if ($.model.voicePhase !== 'recording') return $.model
-        const finalMode =
-          x !== undefined && y !== undefined
-            ? resolveVoiceReleaseMode($.model.voicePressOrigin, { x, y }, $.model.voiceAutoSend)
-            : $.model.voiceReleaseMode
-        if (finalMode === 'cancel') {
+      ReleasedHoldVoice: ($, { x, y, at }) => {
+        if ($.model.voicePhase !== 'recording' || $.model.voiceHandsFree) return $.model
+        const point = x !== undefined && y !== undefined ? { x, y } : undefined
+        if (isQuickMouseTap($.model.voicePointerType, $.model.voicePressOrigin, point, $.model.voicePressAt, at)) {
           return $.evolve({
-            voicePhase: 'idle',
+            voiceHandsFree: true,
             voicePressOrigin: null,
             voiceReleaseMode: defaultVoiceReleaseMode($.model.voiceAutoSend),
-            liveTranscript: '',
-            announcement: 'Voice recording cancelled',
-          }).run(CancelHoldVoice.make({}))
+            announcement: 'Hands-free listening active',
+          })
         }
-        return $.evolve({
-          voicePhase: 'transcribing',
-          voicePressOrigin: null,
-          voiceReleaseMode: finalMode,
-        }).run(
-          ReleaseHoldVoice.make({}).pipe(
-            Command.match({
-              onSuccess: ({ transcript, engine }) => AppMessage.CompletedVoiceTranscription({ transcript, engine }),
-              onFailure: (error) => AppMessage.FailedVoiceInput({ reason: error.reason }),
-            }),
-          ),
-        )
+        const finalMode =
+          point !== undefined
+            ? resolveVoiceReleaseMode($.model.voicePressOrigin, point, $.model.voiceAutoSend)
+            : $.model.voiceReleaseMode
+        if (finalMode === 'cancel') {
+          return $.evolve({ ...idleVoicePatch($.model), announcement: 'Voice recording cancelled' }).run(
+            CancelHoldVoice.make({}),
+          )
+        }
+        return $.evolve(transcribingVoicePatch(finalMode)).run(releaseVoiceCommand())
       },
-      CancelledHoldVoice: ($) =>
-        $.model.voicePhase === 'idle'
+      ToggledHandsFreeVoice: ($) => {
+        if (!$.model.voiceSupported || $.model.voicePhase === 'transcribing') return $.model
+        if ($.model.voicePhase === 'idle') {
+          const patch = recordingVoicePatch($.model, {
+            voiceHandsFree: true,
+            voicePointerType: 'keyboard',
+            voicePressOrigin: null,
+            announcement: 'Hands-free listening active',
+          })
+          return $.evolve(patch).run(startVoiceCommand($.model.nativeLanguage))
+        }
+        const releaseMode = defaultVoiceReleaseMode($.model.voiceAutoSend)
+        return $.evolve(transcribingVoicePatch(releaseMode)).run(releaseVoiceCommand())
+      },
+      FinishedVoiceAsEdit: ($) =>
+        $.model.voicePhase !== 'recording'
           ? $.model
-          : $.evolve({
-              voicePhase: 'idle',
-              voicePressOrigin: null,
-              voiceReleaseMode: defaultVoiceReleaseMode($.model.voiceAutoSend),
-              liveTranscript: '',
-            }).run(CancelHoldVoice.make({})),
+          : $.evolve(transcribingVoicePatch('edit')).run(releaseVoiceCommand()),
+      CancelledHoldVoice: ($) =>
+        $.model.voicePhase === 'idle' ? $.model : $.evolve(idleVoicePatch($.model)).run(CancelHoldVoice.make({})),
       ReceivedLiveTranscript: ($, { text }) =>
         $.model.voicePhase === 'recording' ? $.evolve({ liveTranscript: text }) : $.model,
       CompletedVoiceTranscription: ($, { transcript, engine }) =>
         $.set(completeVoiceModel($.model, transcript, engine)),
-      FailedVoiceInput: ($, { reason }) =>
-        $.evolve({
-          voicePhase: 'idle',
-          voicePressOrigin: null,
-          voiceReleaseMode: defaultVoiceReleaseMode($.model.voiceAutoSend),
-          liveTranscript: '',
-          errorBanner: reason,
-        }),
+      FailedVoiceInput: ($, { reason }) => $.evolve({ ...idleVoicePatch($.model), errorBanner: reason }),
       PickedFiles: ($, { files }) => {
         const selected = selectAttachableFiles(files, $.model.pendingImages.length)
         if (selected.length === 0) return $.model

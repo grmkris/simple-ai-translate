@@ -6,7 +6,12 @@ import { AppMessage } from './AppModel.ts'
 import type { AppModel } from './AppModel.ts'
 import { ChatTransport } from './chat/ChatClient.ts'
 import { SpeechInput } from './voice/SpeechInput.ts'
-import { windowPasteFilesStream, windowPointerMoveStream } from './voice/voiceGesture.ts'
+import {
+  type DesktopShortcut,
+  windowPasteFilesStream,
+  windowPointerMoveStream,
+  windowShortcutStream,
+} from './voice/voiceGesture.ts'
 
 const mapStreamEvent = (assistantId: string) =>
   Match.type<ChatStreamEvent>().pipe(
@@ -18,8 +23,20 @@ const mapStreamEvent = (assistantId: string) =>
     Match.exhaustive,
   )
 
+const mapDesktopShortcut = Match.type<DesktopShortcut>().pipe(
+  Match.tag('OpenLanguagePicker', () => AppMessage.OpenedLanguagePicker({ slot: 'target' })),
+  Match.tag('OpenSettings', () => AppMessage.OpenedSettingsSheet({ tab: 'general' })),
+  Match.tag('SwapLanguages', () => AppMessage.ClickedSwapLanguages()),
+  Match.tag('ToggleVoice', () => AppMessage.ToggledHandsFreeVoice()),
+  Match.tag('CancelVoice', () => AppMessage.CancelledHoldVoice()),
+  Match.tag('FinishVoice', () => AppMessage.ToggledHandsFreeVoice()),
+  Match.exhaustive,
+)
+
 export const appSubscriptions = ({ model }: { readonly model: AppModel }) => {
   const active = model.activeStream
+  const isHoldGesture = model.voicePhase === 'recording' && !model.voiceHandsFree
+  const anySheetOpen = model.settingsTab !== null || model.languagePickerSlot !== null || model.showCard !== null
   return [
     active !== null &&
       Subscription.make(
@@ -46,29 +63,22 @@ export const appSubscriptions = ({ model }: { readonly model: AppModel }) => {
           }),
         ),
       ),
-    model.voicePhase === 'recording' &&
+    isHoldGesture &&
       Subscription.make(
         'voice-pointer-gesture',
         windowPointerMoveStream().pipe(Stream.map(({ x, y }) => AppMessage.MovedHoldVoice({ x, y }))),
       ),
-    model.voicePhase === 'recording' &&
-      HtmlSubscription.onDocument('pointerup', ({ x, y }) => AppMessage.ReleasedHoldVoice({ x, y })),
-    model.voicePhase === 'recording' &&
-      HtmlSubscription.onDocument('pointercancel', () => AppMessage.CancelledHoldVoice()),
+    isHoldGesture &&
+      HtmlSubscription.onDocument('pointerup', ({ x, y }) => AppMessage.ReleasedHoldVoice({ x, y, at: Date.now() })),
+    isHoldGesture && HtmlSubscription.onDocument('pointercancel', () => AppMessage.CancelledHoldVoice()),
     Subscription.make(
       'window-paste-files',
       windowPasteFilesStream().pipe(Stream.map((files) => AppMessage.PickedFiles({ files }))),
     ),
-    model.showCard !== null &&
-      HtmlSubscription.onDocument('keydown', ({ key }) => (key === 'Escape' ? AppMessage.ClosedShowCard() : undefined)),
-    model.languagePickerSlot !== null &&
-      HtmlSubscription.onDocument('keydown', ({ key }) =>
-        key === 'Escape' ? AppMessage.ClosedLanguagePicker() : undefined,
-      ),
-    model.settingsTab !== null &&
-      model.languagePickerSlot === null &&
-      HtmlSubscription.onDocument('keydown', ({ key }) =>
-        key === 'Escape' ? AppMessage.ClosedSettingsSheet() : undefined,
+    !anySheetOpen &&
+      Subscription.make(
+        `desktop-shortcuts-${model.voicePhase === 'recording' ? 'rec' : 'idle'}`,
+        windowShortcutStream(model.voicePhase === 'recording').pipe(Stream.map(mapDesktopShortcut)),
       ),
   ]
 }

@@ -70,8 +70,12 @@ export const AppModel = Schema.Struct({
   voiceSupported: Schema.Boolean,
   voicePhase: VoicePhase,
   voiceAutoSend: Schema.Boolean,
+  voiceHandsFree: Schema.Boolean,
+  voicePointerType: Schema.String,
+  voicePressAt: Schema.Number,
   voicePressOrigin: Schema.NullOr(PointerPoint),
   voiceReleaseMode: VoiceReleaseMode,
+  swapFlipped: Schema.Boolean,
   liveTranscript: Schema.String,
   lastVoiceEngine: Schema.NullOr(VoiceEngineKind),
   cachedVoices: Schema.Array(LanguageCode),
@@ -128,9 +132,20 @@ export const AppMessage = UiSchema.TaggedEnum({
   ToggledVoiceAutoSend: { enabled: Schema.Boolean },
   UpdatedDraft: { value: Schema.String },
   SelectedStarterPrompt: { prompt: Schema.String },
-  PressedHoldVoice: { x: Schema.Number, y: Schema.Number },
+  PressedHoldVoice: {
+    x: Schema.Number,
+    y: Schema.Number,
+    pointerType: Schema.optionalKey(Schema.String),
+    at: Schema.optionalKey(Schema.Number),
+  },
   MovedHoldVoice: { x: Schema.Number, y: Schema.Number },
-  ReleasedHoldVoice: { x: Schema.optionalKey(Schema.Number), y: Schema.optionalKey(Schema.Number) },
+  ReleasedHoldVoice: {
+    x: Schema.optionalKey(Schema.Number),
+    y: Schema.optionalKey(Schema.Number),
+    at: Schema.optionalKey(Schema.Number),
+  },
+  ToggledHandsFreeVoice: {},
+  FinishedVoiceAsEdit: {},
   CancelledHoldVoice: {},
   ReceivedLiveTranscript: { text: Schema.String },
   CompletedVoiceTranscription: { transcript: Schema.String, engine: VoiceEngineKind },
@@ -173,8 +188,12 @@ export const INITIAL_APP_MODEL: AppModel = {
   voiceSupported: false,
   voicePhase: 'idle',
   voiceAutoSend: true,
+  voiceHandsFree: false,
+  voicePointerType: '',
+  voicePressAt: 0,
   voicePressOrigin: null,
   voiceReleaseMode: 'send',
+  swapFlipped: false,
   liveTranscript: '',
   lastVoiceEngine: null,
   cachedVoices: [],
@@ -273,6 +292,17 @@ export const applyPickedLanguage = (
   }
 }
 
+export const idleVoicePatch = (model: Pick<AppModel, 'voiceAutoSend'>) => {
+  const voiceReleaseMode: VoiceReleaseMode = model.voiceAutoSend ? 'send' : 'edit'
+  return {
+    voicePhase: 'idle' as const,
+    voiceHandsFree: false,
+    voicePressOrigin: null,
+    voiceReleaseMode,
+    liveTranscript: '',
+  }
+}
+
 export const completeVoiceModel = (model: AppModel, transcript: string, engine: VoiceEngineKind): AppModel => {
   const clean = transcript.trim()
   const resetMode: VoiceReleaseMode = model.voiceAutoSend ? 'send' : 'edit'
@@ -280,6 +310,7 @@ export const completeVoiceModel = (model: AppModel, transcript: string, engine: 
     return {
       ...model,
       voicePhase: 'idle',
+      voiceHandsFree: false,
       voicePressOrigin: null,
       voiceReleaseMode: resetMode,
       liveTranscript: '',
@@ -289,6 +320,7 @@ export const completeVoiceModel = (model: AppModel, transcript: string, engine: 
   const baseModel: AppModel = {
     ...model,
     voicePhase: 'idle',
+    voiceHandsFree: false,
     voicePressOrigin: null,
     voiceReleaseMode: resetMode,
     liveTranscript: '',

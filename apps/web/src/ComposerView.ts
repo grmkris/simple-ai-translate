@@ -3,7 +3,16 @@ import type { Html } from '@effect/ui/html'
 import { LANGUAGE_LABELS, localVoicePackOf } from '@simple-ai-translate/protocol'
 import type { ChatMode, ImageAttachment, LanguageCode } from '@simple-ai-translate/protocol'
 import type { VoicePhase, VoiceReleaseMode } from './AppModel.ts'
-import { chevronDownIcon, micIcon, paperclipIcon, sendIcon, stopIcon, swapIcon } from './Icons.ts'
+import {
+  chevronDownIcon,
+  micIcon,
+  morphIcons,
+  paperclipIcon,
+  sendIcon,
+  stopIcon,
+  swapIcon,
+  voiceWaveGlyph,
+} from './Icons.ts'
 import { ui } from './ui.ts'
 
 export interface ComposerHandlers<Msg> {
@@ -19,8 +28,9 @@ export interface ComposerHandlers<Msg> {
   readonly onResetMode: Msg
   readonly onDisableAutoSpeak: Msg
   readonly onEnableVoiceAutoSend: Msg
-  readonly onPressHoldVoice: (x: number, y: number) => Msg
+  readonly onPressHoldVoice: (x: number, y: number, pointerType: string) => Msg
   readonly onReleaseHoldVoice: (x?: number, y?: number) => Msg
+  readonly onFinishVoiceAsEdit: Msg
   readonly onCancelHoldVoice: Msg
 }
 
@@ -129,12 +139,13 @@ const renderBottomLanguageBar = <Msg>(
     readonly nativeLanguage: LanguageCode
     readonly targetLanguage: LanguageCode
     readonly cachedVoices: ReadonlyArray<LanguageCode>
+    readonly swapFlipped: boolean
     readonly handlers: Pick<ComposerHandlers<Msg>, 'onOpenNativePicker' | 'onOpenTargetPicker' | 'onSwap'>
   },
 ) =>
   h.div
     .class(
-      'grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 w-full p-[3px] bg-surface-muted rounded-full shadow-control',
+      'glass-pill grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 w-full p-[3px] rounded-full shadow-control',
     )
     .children(
       renderLanguageTrigger(h, {
@@ -146,7 +157,8 @@ const renderBottomLanguageBar = <Msg>(
       Button(h, { onPress: props.handlers.onSwap })
         .class(ui.touchControl, 'inline-flex items-center justify-center size-8 bg-surface shadow-control')
         .attr('aria-label', 'Swap languages')
-        .children(swapIcon(h)),
+        .attr('title', 'Swap languages (S)')
+        .children(swapIcon(h, props.swapFlipped)),
       renderLanguageTrigger(h, {
         code: props.targetLanguage,
         cachedVoices: props.cachedVoices,
@@ -184,10 +196,11 @@ const renderPendingThumbs = <Msg>(
 const renderVoiceGestureHint = <Msg>(
   h: Html.H<Msg>,
   voicePhase: VoicePhase,
+  voiceHandsFree: boolean,
   voiceAutoSend: boolean,
   voiceReleaseMode: VoiceReleaseMode,
 ) => {
-  if (voicePhase !== 'recording') return false
+  if (voicePhase !== 'recording' || voiceHandsFree) return false
   const leftMode = voiceAutoSend ? 'edit' : 'send'
   const leftActive = voiceReleaseMode === leftMode
   const cancelActive = voiceReleaseMode === 'cancel'
@@ -207,36 +220,40 @@ const renderVoiceGestureHint = <Msg>(
     )
 }
 
-const recordingLabelFor = (mode: VoiceReleaseMode): string =>
-  mode === 'cancel' ? 'Release to cancel' : mode === 'edit' ? 'Release to put in box' : 'Release to translate'
+const recordingLabelFor = (mode: VoiceReleaseMode, handsFree: boolean): string => {
+  if (handsFree) return mode === 'edit' ? 'Tap to put in box' : 'Tap to translate'
+  if (mode === 'cancel') return 'Release to cancel'
+  if (mode === 'edit') return 'Release to put in box'
+  return 'Release to translate'
+}
 
 const renderHoldVoiceControl = <Msg>(
   h: Html.H<Msg>,
-  nativeLanguage: LanguageCode,
-  voicePhase: VoicePhase,
-  voiceReleaseMode: VoiceReleaseMode,
-  handlers: Pick<ComposerHandlers<Msg>, 'onPressHoldVoice' | 'onReleaseHoldVoice' | 'onCancelHoldVoice'>,
+  props: {
+    readonly nativeLanguage: LanguageCode
+    readonly voicePhase: VoicePhase
+    readonly voiceHandsFree: boolean
+    readonly voiceReleaseMode: VoiceReleaseMode
+    readonly handlers: Pick<
+      ComposerHandlers<Msg>,
+      'onPressHoldVoice' | 'onReleaseHoldVoice' | 'onFinishVoiceAsEdit' | 'onCancelHoldVoice'
+    >
+  },
 ) => {
+  const { nativeLanguage, voicePhase, voiceHandsFree, voiceReleaseMode, handlers } = props
   const langName = LANGUAGE_LABELS[nativeLanguage]
+  const recordingText = recordingLabelFor(voiceReleaseMode, voiceHandsFree)
   const ariaLabel =
-    voicePhase === 'recording'
-      ? recordingLabelFor(voiceReleaseMode)
-      : voicePhase === 'transcribing'
-        ? 'Transcribing…'
-        : 'Hold to talk'
+    voicePhase === 'recording' ? recordingText : voicePhase === 'transcribing' ? 'Transcribing…' : 'Hold to talk'
   const visibleLabel =
-    voicePhase === 'recording'
-      ? recordingLabelFor(voiceReleaseMode)
-      : voicePhase === 'transcribing'
-        ? 'Transcribing…'
-        : `Hold to speak ${langName}`
+    voicePhase === 'recording' ? recordingText : voicePhase === 'transcribing' ? 'Transcribing…' : `Speak ${langName}`
   const recordingTone =
-    voiceReleaseMode === 'edit'
-      ? 'bg-cobalt-bg text-cobalt font-bold scale-[0.98]'
-      : 'bg-danger-bg text-danger font-bold scale-[0.98]'
+    voiceReleaseMode === 'cancel'
+      ? 'bg-danger-bg text-danger font-bold scale-[0.98]'
+      : 'bg-cobalt-bg text-cobalt font-bold scale-[0.98]'
   const buttonClass =
     voicePhase === 'recording'
-      ? `flex-1 min-w-0 inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 border-0 rounded-inner text-[14px] cursor-pointer select-none touch-none whitespace-nowrap overflow-clip ${recordingTone}`
+      ? `flex-1 min-w-0 inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 border-0 rounded-inner text-[14px] cursor-pointer select-none touch-none whitespace-nowrap overflow-clip transition-[background-color,color,transform] duration-140 ease-standard ${recordingTone}`
       : 'flex-1 min-w-0 inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 border-0 rounded-inner bg-surface-muted text-ink text-[14px] font-semibold cursor-pointer select-none touch-none whitespace-nowrap overflow-clip transition-[background-color,color,transform] duration-120 ease-standard active:scale-[0.96] hover:bg-surface-hover'
 
   return h.div.class('flex-1 min-w-0 flex items-center gap-1.5').children(
@@ -247,13 +264,26 @@ const renderHoldVoiceControl = <Msg>(
       .attr('aria-label', ariaLabel)
       .attr('aria-pressed', voicePhase === 'recording' ? 'true' : 'false')
       .attr('disabled', voicePhase === 'transcribing' ? '' : undefined)
-      .on('pointerdown', ({ x, y }) => handlers.onPressHoldVoice(x, y))
+      .on('pointerdown', ({ x, y, pointerType }) => handlers.onPressHoldVoice(x, y, pointerType))
       .on('mouseup', ({ x, y }) => handlers.onReleaseHoldVoice(x, y))
       .on('keydown', ({ key, repeat }) =>
-        !repeat && (key === ' ' || key === 'Enter') ? handlers.onPressHoldVoice(0, 0) : undefined,
+        !repeat && (key === ' ' || key === 'Enter') ? handlers.onPressHoldVoice(0, 0, 'keyboard') : undefined,
       )
       .on('keyup', ({ key }) => (key === ' ' || key === 'Enter' ? handlers.onReleaseHoldVoice() : undefined))
-      .children(micIcon(h), visibleLabel),
+      .children(
+        voicePhase === 'recording' ? voiceWaveGlyph(h) : micIcon(h),
+        h.span.class('truncate').children(visibleLabel),
+        voicePhase === 'idle' &&
+          h.kbd
+            .class('hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-md bg-surface text-[11px] text-ink-muted')
+            .children('M'),
+      ),
+    voicePhase === 'recording' &&
+      voiceHandsFree &&
+      Button(h, { onPress: handlers.onFinishVoiceAsEdit })
+        .class(ui.touchControl, ui.ghostButton)
+        .attr('aria-label', 'Put transcript in message box')
+        .children('Box'),
     voicePhase === 'recording' &&
       Button(h, { onPress: handlers.onCancelHoldVoice })
         .class(ui.touchControl, ui.ghostButton)
@@ -273,6 +303,7 @@ const renderComposerActions = <Msg>(
     readonly isStreaming: boolean
     readonly voiceSupported: boolean
     readonly voicePhase: VoicePhase
+    readonly voiceHandsFree: boolean
     readonly voiceReleaseMode: VoiceReleaseMode
     readonly handlers: ComposerHandlers<Msg>
   },
@@ -298,22 +329,29 @@ const renderComposerActions = <Msg>(
               files !== undefined && files.length > 0 ? props.handlers.onPickFiles([...files]) : undefined,
             ),
         ),
-      props.voiceSupported
-        ? renderHoldVoiceControl(h, props.nativeLanguage, props.voicePhase, props.voiceReleaseMode, props.handlers)
-        : h.span.class('flex-1'),
-      props.isStreaming
-        ? Button(h, { onPress: props.handlers.onStop })
-            .class(sendBtnClass)
-            .attr('aria-label', 'Stop')
-            .children(stopIcon(h))
-        : Button(h, {
-            props: { disabled: !props.canSend, focusableWhenDisabled: true },
-            onPress: props.handlers.onSubmit,
-          })
-            .class(sendBtnClass)
-            .attr('aria-label', 'Translate')
-            .children(sendIcon(h)),
+      props.voiceSupported ? renderHoldVoiceControl(h, props) : h.span.class('flex-1'),
+      Button(h, {
+        props: { disabled: !props.isStreaming && !props.canSend, focusableWhenDisabled: true },
+        onPress: props.isStreaming ? props.handlers.onStop : props.handlers.onSubmit,
+      })
+        .class(sendBtnClass)
+        .attr('aria-label', props.isStreaming ? 'Stop' : 'Translate')
+        .children(morphIcons(h, { active: props.isStreaming, inactiveIcon: sendIcon(h), activeIcon: stopIcon(h) })),
     )
+
+const glowStateFor = (
+  voicePhase: VoicePhase,
+  voiceReleaseMode: VoiceReleaseMode,
+  isStreaming: boolean,
+): 'idle' | 'active' | 'edit' | 'cancel' | 'stream' => {
+  if (voicePhase === 'recording') {
+    if (voiceReleaseMode === 'cancel') return 'cancel'
+    if (voiceReleaseMode === 'edit') return 'edit'
+    return 'active'
+  }
+  if (voicePhase === 'transcribing') return 'active'
+  return isStreaming ? 'stream' : 'idle'
+}
 
 export interface ComposerProps<Msg> {
   readonly nativeLanguage: LanguageCode
@@ -323,7 +361,9 @@ export interface ComposerProps<Msg> {
   readonly mode: ChatMode
   readonly autoSpeak: boolean
   readonly voiceAutoSend: boolean
+  readonly voiceHandsFree: boolean
   readonly voiceReleaseMode: VoiceReleaseMode
+  readonly swapFlipped: boolean
   readonly draft: string
   readonly pendingImages: ReadonlyArray<ImageAttachment>
   readonly isStreaming: boolean
@@ -346,36 +386,49 @@ export const renderComposer = <Msg>(h: Html.H<Msg>, props: ComposerProps<Msg>) =
     props.voicePhase === 'recording'
       ? `Listening in ${LANGUAGE_LABELS[props.nativeLanguage]}…`
       : 'Type, paste, or drop a photo or file…'
+  const glow = glowStateFor(props.voicePhase, props.voiceReleaseMode, props.isStreaming)
 
   return h.footer.class('w-full pt-1 pb-3.5 px-3.5 bg-canvas grid gap-2').children(
     h.div
       .class('w-full max-w-[680px] mx-auto grid gap-1.5 min-w-0')
       .children(renderActiveChips(h, props), renderBottomLanguageBar(h, props)),
-    h.form
-      .class('w-full max-w-[680px] mx-auto p-2.5 rounded-composer bg-surface shadow-composer grid gap-2 min-w-0')
-      .dropTarget({ accepts: ['Files'] })
-      .on('drop', ({ files }) => (files.length > 0 ? props.handlers.onPickFiles([...files]) : undefined))
-      .on('submit', props.handlers.onSubmit)
+    h.div
+      .class('composer-shell w-full max-w-[680px] mx-auto min-w-0')
+      .attr('data-glow', glow)
       .children(
-        renderVoiceGestureHint(h, props.voicePhase, props.voiceAutoSend, props.voiceReleaseMode),
-        renderPendingThumbs(h, props.pendingImages, props.handlers.onRemoveImage),
-        h.textarea
-          .key('composer-textarea')
-          .class(
-            'w-full min-w-0 field-sizing-content min-h-[40px] max-h-[140px] p-1.5 border-0 rounded-chip bg-transparent resize-none text-[16px] leading-[1.4]',
-          )
-          .attr('aria-label', 'Message to translate')
-          .attr('rows', '1')
-          .attr('placeholder', placeholder)
-          .value(displayDraft)
-          .on('input', ({ value }) => props.handlers.onDraftChange(value))
-          .on(
-            'keydown',
-            ({ key, shift, composing }) =>
-              key === 'Enter' && !shift && !composing ? props.handlers.onSubmit : undefined,
-            { preventDefault: true },
+        h.div.class('composer-glow').attr('aria-hidden', 'true'),
+        h.form
+          .class('glass-composer w-full p-2.5 rounded-composer shadow-composer grid gap-2 min-w-0')
+          .dropTarget({ accepts: ['Files'] })
+          .on('drop', ({ files }) => (files.length > 0 ? props.handlers.onPickFiles([...files]) : undefined))
+          .on('submit', props.handlers.onSubmit)
+          .children(
+            renderVoiceGestureHint(
+              h,
+              props.voicePhase,
+              props.voiceHandsFree,
+              props.voiceAutoSend,
+              props.voiceReleaseMode,
+            ),
+            renderPendingThumbs(h, props.pendingImages, props.handlers.onRemoveImage),
+            h.textarea
+              .key('composer-textarea')
+              .class(
+                'w-full min-w-0 field-sizing-content min-h-[40px] max-h-[140px] p-1.5 border-0 rounded-chip bg-transparent resize-none text-[16px] leading-[1.4]',
+              )
+              .attr('aria-label', 'Message to translate')
+              .attr('rows', '1')
+              .attr('placeholder', placeholder)
+              .value(displayDraft)
+              .on('input', ({ value }) => props.handlers.onDraftChange(value))
+              .on(
+                'keydown',
+                ({ key, shift, composing }) =>
+                  key === 'Enter' && !shift && !composing ? props.handlers.onSubmit : undefined,
+                { preventDefault: true },
+              ),
+            renderComposerActions(h, { ...props, canSend }),
           ),
-        renderComposerActions(h, { ...props, canSend }),
       ),
   )
 }

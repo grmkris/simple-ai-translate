@@ -26,11 +26,40 @@ const iconGlyph = <Msg>(h: Html.H<Msg>, { size = 18, paths }: IconOptions) =>
     maskSize: 'contain',
   })
 
-export const swapIcon = <Msg>(h: Html.H<Msg>) =>
-  iconGlyph(h, {
-    size: 16,
-    paths: ['M7 16V4m0 0L3 8m4-4l4 4', 'M17 8v12m0 0l4-4m-4 4l-4-4'],
-  })
+export const morphIcons = <Msg>(
+  h: Html.H<Msg>,
+  props: {
+    readonly active: boolean
+    readonly inactiveIcon: ReturnType<typeof iconGlyph<Msg>>
+    readonly activeIcon: ReturnType<typeof iconGlyph<Msg>>
+  },
+) =>
+  h.span
+    .class('icon-morph')
+    .attr('aria-hidden', 'true')
+    .children(
+      h.span
+        .class('icon-morph-layer', props.active ? 'icon-morph-hidden' : 'icon-morph-shown')
+        .children(props.inactiveIcon),
+      h.span
+        .class('icon-morph-layer icon-morph-overlay', props.active ? 'icon-morph-shown' : 'icon-morph-hidden')
+        .children(props.activeIcon),
+    )
+
+export const voiceWaveGlyph = <Msg>(h: Html.H<Msg>) =>
+  h.span.class('voice-wave').attr('aria-hidden', 'true').children(h.span, h.span, h.span, h.span)
+
+export const swapIcon = <Msg>(h: Html.H<Msg>, flipped = false) =>
+  h.span
+    .class('swap-spin')
+    .attr('data-flipped', flipped ? 'true' : 'false')
+    .attr('aria-hidden', 'true')
+    .children(
+      iconGlyph(h, {
+        size: 16,
+        paths: ['M7 16V4m0 0L3 8m4-4l4 4', 'M17 8v12m0 0l4-4m-4 4l-4-4'],
+      }),
+    )
 
 export const micIcon = <Msg>(h: Html.H<Msg>) =>
   iconGlyph(h, {

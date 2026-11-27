@@ -7,7 +7,7 @@ import type { AppModel, SettingsTab } from './AppModel.ts'
 import type { LocalAiStatus } from './chat/ChatClient.ts'
 import { renderExtraLangChip } from './ComposerView.ts'
 import { renderModelsContent, type ModelsPanelHandlers } from './ModelsSheetView.ts'
-import { renderSheetHeader, ui } from './ui.ts'
+import { renderDrawerSheet, ui } from './ui.ts'
 
 export interface SettingsSheetHandlers<Msg> extends ModelsPanelHandlers<Msg> {
   readonly onClose: Msg
@@ -159,6 +159,29 @@ const renderTabBar = <Msg>(
         ),
     )
 
+const renderShortcutsHint = <Msg>(h: Html.H<Msg>) =>
+  h.div
+    .class('hidden sm:grid gap-2')
+    .children(
+      h.span.class(ui.sheetSectionLabel).children('Desktop shortcuts'),
+      h.div
+        .class('grid grid-cols-2 gap-2 text-[12px] text-ink-muted')
+        .children(
+          h.div
+            .class('flex items-center justify-between py-2 px-3 rounded-inner bg-surface-muted')
+            .children(h.span.children('Voice toggle'), h.kbd.class('font-semibold text-ink').children('M')),
+          h.div
+            .class('flex items-center justify-between py-2 px-3 rounded-inner bg-surface-muted')
+            .children(h.span.children('Swap pair'), h.kbd.class('font-semibold text-ink').children('S')),
+          h.div
+            .class('flex items-center justify-between py-2 px-3 rounded-inner bg-surface-muted')
+            .children(h.span.children('Languages'), h.kbd.class('font-semibold text-ink').children('⌘K')),
+          h.div
+            .class('flex items-center justify-between py-2 px-3 rounded-inner bg-surface-muted')
+            .children(h.span.children('Settings'), h.kbd.class('font-semibold text-ink').children('⌘,')),
+        ),
+    )
+
 type SettingsSheetModel = Pick<
   AppModel,
   'extraTargetLanguages' | 'cachedVoices' | 'whisperCached' | 'busyModelId' | 'mode' | 'autoSpeak' | 'voiceAutoSend'
@@ -167,28 +190,25 @@ type SettingsSheetModel = Pick<
 export const renderSettingsSheet = <Msg>(
   h: Html.H<Msg>,
   props: SettingsSheetModel & {
-    readonly tab: SettingsTab
+    readonly tab: SettingsTab | null
     readonly activeLanguages: ReadonlyArray<LanguageCode>
     readonly loadedCount: number
     readonly localStatus: LocalAiStatus
     readonly handlers: SettingsSheetHandlers<Msg>
   },
-) =>
-  h.div
-    .class(ui.sheetOverlay)
-    .attr('role', 'dialog')
-    .attr('aria-modal', 'true')
-    .attr('aria-label', 'Settings')
-    .children(
-      h.div.class(ui.sheetCard).children(
-        renderSheetHeader(h, {
-          title: 'Settings',
-          subtitle: 'Translation preferences, voice gestures, and offline models.',
-          closeLabel: 'Done',
-          onClose: props.handlers.onClose,
-        }),
-        renderTabBar(h, props.tab, props.loadedCount, props.handlers.onSelectTab),
-        props.tab === 'general'
+) => {
+  const activeTab: SettingsTab = props.tab ?? 'general'
+  return renderDrawerSheet(h, {
+    key: 'settings-drawer',
+    open: props.tab !== null,
+    title: 'Settings',
+    subtitle: 'Translation preferences, voice gestures, and offline models.',
+    closeLabel: 'Done',
+    onClose: props.handlers.onClose,
+    body: () =>
+      h.div.class('grid gap-4').children(
+        renderTabBar(h, activeTab, props.loadedCount, props.handlers.onSelectTab),
+        activeTab === 'general'
           ? h.div.class('grid gap-4').children(
               renderMultiLangSection(h, {
                 extraTargetLanguages: props.extraTargetLanguages,
@@ -201,7 +221,7 @@ export const renderSettingsSheet = <Msg>(
                 h.span.class(ui.sheetSectionLabel).children('Voice & speech'),
                 renderSwitchRow(h, {
                   title: 'Auto-send voice',
-                  subtitle: 'Translate right on release — slide left while holding to put in box',
+                  subtitle: 'Translate right on release — slide left on touch or click on desktop',
                   name: 'voice-auto-send',
                   ariaLabel: 'Auto-send voice translations',
                   checked: props.voiceAutoSend,
@@ -216,6 +236,7 @@ export const renderSettingsSheet = <Msg>(
                   onChange: props.handlers.onAutoSpeakChange,
                 }),
               ),
+              renderShortcutsHint(h),
             )
           : renderModelsContent(h, {
               activeLanguages: props.activeLanguages,
@@ -226,4 +247,5 @@ export const renderSettingsSheet = <Msg>(
               handlers: props.handlers,
             }),
       ),
-    )
+  })
+}

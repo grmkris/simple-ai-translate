@@ -1,11 +1,14 @@
-import { Button } from '@effect/ui-kit'
+import type { Component, View } from '@effect/ui'
+import { Drawer } from '@effect/ui-kit'
 import type { Html } from '@effect/ui/html'
+
+export type DrawerParts = Component.Headless.Parts<typeof Drawer>
 
 export const ui = {
   touchControl:
     'touch-hit border-0 rounded-full text-ink cursor-pointer shrink-0 transition-[background-color,transform] duration-120 ease-standard active:scale-[0.96] hover:bg-surface-hover',
   modelsTrigger:
-    'inline-flex items-center gap-1.5 min-h-[34px] px-3 bg-surface text-[13px] font-semibold tabular-nums whitespace-nowrap shadow-control',
+    'glass-pill inline-flex items-center gap-1.5 min-h-[34px] px-3 text-[13px] font-semibold tabular-nums whitespace-nowrap shadow-control',
   ghostButton:
     'inline-flex items-center justify-center min-h-[34px] px-3 text-[13px] font-semibold whitespace-nowrap bg-surface-muted',
   statusPillLive:
@@ -20,13 +23,9 @@ export const ui = {
     'inline-flex items-center gap-1.5 min-h-[40px] px-3 text-[14px] font-medium bg-surface-muted text-ink border-0 rounded-full cursor-pointer transition-[background-color,transform] duration-120 ease-standard active:scale-[0.96] hover:bg-surface-hover',
   extraLangChip:
     'inline-flex items-center gap-1.5 min-h-[28px] px-2.5 rounded-full border-0 bg-surface shadow-control text-ink text-[13px] font-medium cursor-pointer transition-[background-color,transform] duration-120 ease-standard active:scale-[0.96] hover:bg-surface-hover',
-  sheetOverlay:
-    'fixed inset-0 bg-backdrop backdrop-blur-sm grid place-items-center max-[520px]:content-end p-4 max-[520px]:p-2.5 z-50',
-  sheetCard:
-    'w-full max-w-[540px] max-h-[86dvh] overflow-y-auto p-5 rounded-composer bg-surface shadow-composer grid gap-4',
   sheetHeader: 'flex items-start justify-between gap-3',
   sheetTitleGroup: 'grid gap-1',
-  sheetTitle: 'text-[16px] font-bold tracking-[-0.02em]',
+  sheetTitle: 'text-[17px] font-bold tracking-[-0.02em]',
   sheetSubtitle: 'text-[13px] text-ink-muted leading-[1.4]',
   sheetSection: 'grid gap-2',
   sheetSectionLabel: 'text-[13px] font-semibold text-ink-muted',
@@ -49,23 +48,72 @@ export const ui = {
   actionGroup: 'flex flex-wrap items-center gap-2',
 } as const
 
-export const renderSheetHeader = <Msg>(
+export const renderDrawerHeader = <Msg>(
   h: Html.H<Msg>,
+  drawer: DrawerParts,
   props: {
     readonly title: string
-    readonly subtitle: string
+    readonly subtitle?: string
     readonly closeLabel: string
-    readonly onClose: Msg
   },
 ) =>
   h.div
-    .class(ui.sheetHeader)
+    .class('grid gap-2')
     .children(
+      h.div.class('drawer-grabber').attr('aria-hidden', 'true'),
       h.div
-        .class(ui.sheetTitleGroup)
+        .class(ui.sheetHeader)
         .children(
-          h.h2.class(ui.sheetTitle).children(props.title),
-          h.p.class(ui.sheetSubtitle).children(props.subtitle),
+          h.div
+            .class(ui.sheetTitleGroup)
+            .children(
+              drawer.title(h.h2.class(ui.sheetTitle)).children(props.title),
+              props.subtitle !== undefined && drawer.description(h.p.class(ui.sheetSubtitle)).children(props.subtitle),
+            ),
+          drawer.close(h.button.class(ui.touchControl, ui.ghostButton)).children(props.closeLabel),
         ),
-      Button(h, { onPress: props.onClose }).class(ui.touchControl, ui.ghostButton).children(props.closeLabel),
     )
+
+export const renderDrawerSheet = <Msg>(
+  h: Html.H<Msg>,
+  props: {
+    readonly key: string
+    readonly open: boolean
+    readonly title: string
+    readonly subtitle?: string
+    readonly closeLabel: string
+    readonly wide?: boolean
+    readonly onClose: Msg
+    readonly body: (drawer: DrawerParts) => View.Content<Msg>
+  },
+) =>
+  Drawer(h, {
+    key: props.key,
+    props: { open: props.open, swipeDirection: 'down', virtualKeyboard: true },
+    onEmit: {
+      RequestedClose: () => props.onClose,
+      RequestedOpen: () => undefined,
+      Settled: () => undefined,
+      Snapped: () => undefined,
+    },
+    view: (drawer) =>
+      h.div
+        .class('contents')
+        .children(
+          drawer
+            .portal(h.dialog.class('drawer-portal'))
+            ?.children(
+              drawer.backdrop(h.div.class('drawer-backdrop')),
+              drawer
+                .viewport(h.div.class('drawer-viewport'))
+                .children(
+                  drawer
+                    .popup(h.div.class('drawer-popup', props.wide === true && 'drawer-popup-wide'))
+                    .children(
+                      renderDrawerHeader(h, drawer, props),
+                      drawer.content(h.div.class('drawer-scroll')).children(props.body(drawer)),
+                    ),
+                ),
+            ),
+        ),
+  })

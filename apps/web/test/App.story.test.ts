@@ -115,16 +115,33 @@ describe('App story', () => {
 
       story
         .send(AppMessage.UpdatedDraft({ value: '' }))
-        .send(AppMessage.PressedHoldVoice({ x: 200, y: 700 }))
+        .send(AppMessage.PressedHoldVoice({ x: 200, y: 700, pointerType: 'touch', at: 1000 }))
         .expectExact(StartHoldVoice)
         .resolve(StartHoldVoice, Component.noop)
-        .send(AppMessage.ReleasedHoldVoice({ x: 200, y: 700 }))
+        .send(AppMessage.ReleasedHoldVoice({ x: 200, y: 700, at: 1100 }))
         .expectExact(ReleaseHoldVoice)
         .resolve(ReleaseHoldVoice, { transcript: 'Dober dan', engine: 'whisper-webgpu' })
       assert.strictEqual(story.model.draft, '')
       assert.strictEqual(story.model.messages.length, 2)
       assert.strictEqual(story.model.messages[0]?.text, 'Dober dan')
       assert.notStrictEqual(story.model.activeStream, null)
+
+      story
+        .send(AppMessage.ClickedStopStream())
+        .send(AppMessage.PressedHoldVoice({ x: 200, y: 700, pointerType: 'mouse', at: 2000 }))
+        .expectExact(StartHoldVoice)
+        .resolve(StartHoldVoice, Component.noop)
+        .send(AppMessage.ReleasedHoldVoice({ x: 200, y: 700, at: 2080 }))
+      assert.strictEqual(story.model.voicePhase, 'recording')
+      assert.strictEqual(story.model.voiceHandsFree, true)
+
+      story
+        .send(AppMessage.FinishedVoiceAsEdit())
+        .expectExact(ReleaseHoldVoice)
+        .resolve(ReleaseHoldVoice, { transcript: 'Hvala lepa', engine: 'whisper-webgpu' })
+      assert.strictEqual(story.model.voicePhase, 'idle')
+      assert.strictEqual(story.model.voiceHandsFree, false)
+      assert.strictEqual(story.model.draft, 'Hvala lepa')
     }),
   )
 })
