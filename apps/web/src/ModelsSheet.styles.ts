@@ -2,11 +2,11 @@ import { style } from './zyzz.config.ts'
 
 export const sheetCard = style({
   inlineSize: '100%',
-  maxInlineSize: '560px',
+  maxInlineSize: '540px',
   maxBlockSize: '86dvh',
   overflowY: 'auto',
-  padding: '22px',
-  borderRadius: 'card',
+  padding: '20px',
+  borderRadius: 'composer',
   backgroundColor: 'surface',
   boxShadow: 'composer',
   display: 'grid',
@@ -46,7 +46,7 @@ export const tripPackBanner = style({
   paddingBlock: '12px',
   paddingInline: '14px',
   borderRadius: 'inner',
-  backgroundColor: 'liveBg',
+  backgroundColor: 'cobaltBg',
 })
 
 export const tripPackText = style({
@@ -58,7 +58,7 @@ export const tripPackText = style({
 export const tripPackTitle = style({
   fontSize: 'control',
   fontWeight: 600,
-  color: 'live',
+  color: 'cobalt',
 })
 
 export const tripPackMeta = style({
@@ -89,7 +89,7 @@ export const modelRow = style({
   alignItems: 'center',
   justifyContent: 'space-between',
   gap: 'snug',
-  paddingBlock: '10px',
+  paddingBlock: '11px',
   paddingInline: '12px',
   borderRadius: 'inner',
   backgroundColor: 'surfaceMuted',
@@ -105,13 +105,22 @@ export const modelInfo = style({
 export const modelNameRow = style({
   display: 'flex',
   alignItems: 'center',
+  flexWrap: 'nowrap',
   gap: 'tight',
+  minInlineSize: '0',
 })
 
 export const modelName = style({
   fontSize: 'control',
   fontWeight: 600,
   color: 'ink',
+  minInlineSize: '0',
+})
+
+export const modelNative = style({
+  fontSize: 'small',
+  color: 'inkMuted',
+  fontWeight: 500,
 })
 
 export const modelMeta = style({
@@ -140,11 +149,14 @@ export const primaryPill = style({
   fontSize: 'small',
   fontWeight: 600,
   cursor: 'pointer',
-  transitionProperty: 'opacity, transform',
+  transitionProperty: 'background-color, opacity, transform',
   transitionDuration: 'press',
   transitionTimingFunction: 'standard',
   '&:active': { transform: 'scale(0.96)' },
   '&:disabled': { opacity: 0.45, cursor: 'not-allowed' },
+  '@media (hover: hover) and (pointer: fine)': {
+    '&:hover:not(:disabled)': { backgroundColor: 'accentHover' },
+  },
 })
 
 export const removePill = style({
@@ -154,19 +166,21 @@ export const removePill = style({
   minBlockSize: '32px',
   paddingInline: '10px',
   borderRadius: 'pill',
-  borderWidth: '1px',
-  borderStyle: 'solid',
-  borderColor: 'border',
+  borderWidth: '0',
   backgroundColor: 'surface',
+  boxShadow: 'control',
   color: 'inkMuted',
   fontSize: 'small',
   fontWeight: 500,
   cursor: 'pointer',
-  transitionProperty: 'transform',
+  transitionProperty: 'background-color, color, transform',
   transitionDuration: 'press',
   transitionTimingFunction: 'standard',
   '&:active': { transform: 'scale(0.96)' },
   '&:disabled': { opacity: 0.45, cursor: 'not-allowed' },
+  '@media (hover: hover) and (pointer: fine)': {
+    '&:hover:not(:disabled)': { backgroundColor: 'surfaceHover', color: 'ink' },
+  },
 })
 
 export const dotReady = style({
@@ -183,6 +197,10 @@ export const dotMuted = style({
   inlineSize: '7px',
   blockSize: '7px',
   borderRadius: 'pill',
-  backgroundColor: 'border',
+  backgroundColor: 'transparent !custom',
+  borderWidth: '1.5px',
+  borderStyle: 'solid',
+  borderColor: 'inkMuted',
+  opacity: 0.55,
   flexShrink: 0,
 })

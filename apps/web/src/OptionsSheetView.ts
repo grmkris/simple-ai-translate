@@ -8,6 +8,7 @@ import {
 } from '@simple-ai-translate/protocol'
 import type { ChatMode } from '@simple-ai-translate/protocol'
 import { Option, Schema } from 'effect'
+import { cx } from 'zyzz'
 import * as styles from './App.styles.ts'
 import * as composerStyles from './Composer.styles.ts'
 import { renderExtraLangChip } from './ComposerView.ts'
@@ -123,7 +124,10 @@ export const renderOptionsSheet = <Msg>(
               'Multi-language translation, AI engine, and automatic voice playback.',
             ),
           ),
-          styled(Button(h, { onPress: props.handlers.onClose }), styles.ghostButton()).children('Done'),
+          styled(
+            Button(h, { onPress: props.handlers.onClose }),
+            cx(styles.touchControl(), styles.ghostButton()),
+          ).children('Done'),
         ),
         renderMultiLangSection(h, {
           nativeLanguage: props.nativeLanguage,
@@ -151,9 +155,9 @@ export const renderOptionsSheet = <Msg>(
             }),
           ),
         ),
-        styled(Button(h, { onPress: props.handlers.onOpenModels }), styles.modelsTrigger()).children(
-          downloadIcon(h),
-          'Manage offline voices & Whisper',
-        ),
+        styled(
+          Button(h, { onPress: props.handlers.onOpenModels }),
+          cx(styles.touchControl(), styles.modelsTrigger()),
+        ).children(downloadIcon(h), 'Manage offline voices & Whisper'),
       ),
     )

@@ -3,6 +3,7 @@ import type { Html } from '@effect/ui/html'
 import { LANGUAGE_LABELS, LanguageCode, SUPPORTED_LANGUAGES, localVoicePackOf } from '@simple-ai-translate/protocol'
 import type { ChatMode, ImageAttachment } from '@simple-ai-translate/protocol'
 import { Option, Schema } from 'effect'
+import { cx } from 'zyzz'
 import * as styles from './App.styles.ts'
 import type { VoicePhase } from './AppModel.ts'
 import * as composerStyles from './Composer.styles.ts'
@@ -108,7 +109,7 @@ const renderBottomLanguageBar = <Msg>(
         })
         .children(...languageOptions(h)),
     ),
-    styled(Button(h, { onPress: props.handlers.onSwap }), composerStyles.swapButton())
+    styled(Button(h, { onPress: props.handlers.onSwap }), cx(styles.touchControl(), composerStyles.swapButton()))
       .attr('aria-label', 'Swap languages')
       .children(swapIcon(h)),
     styled(h.div, composerStyles.langField()).children(
@@ -163,10 +164,10 @@ const renderHoldVoiceControl = <Msg>(
         : 'Hold to talk'
   const visibleLabel =
     voicePhase === 'recording'
-      ? `Listening · ${langName}`
+      ? `Listening in ${langName}…`
       : voicePhase === 'transcribing'
         ? 'Transcribing…'
-        : `Hold · ${langName}`
+        : `Hold to speak ${langName}`
   const buttonStyle = voicePhase === 'recording' ? composerStyles.micButtonListening() : composerStyles.micButton()
 
   return styled(h.div, composerStyles.voiceControlGroup()).children(
@@ -183,7 +184,7 @@ const renderHoldVoiceControl = <Msg>(
       .on('keyup', ({ key }) => (key === ' ' || key === 'Enter' ? handlers.onReleaseHoldVoice : undefined))
       .children(micIcon(h), visibleLabel),
     voicePhase === 'recording' &&
-      styled(Button(h, { onPress: handlers.onCancelHoldVoice }), styles.ghostButton())
+      styled(Button(h, { onPress: handlers.onCancelHoldVoice }), cx(styles.touchControl(), styles.ghostButton()))
         .attr('aria-label', 'Cancel recording')
         .children('Cancel'),
   )

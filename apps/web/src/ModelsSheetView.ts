@@ -2,6 +2,7 @@ import { Button } from '@effect/ui-kit'
 import type { Html } from '@effect/ui/html'
 import { LANGUAGES, localVoicePackOf } from '@simple-ai-translate/protocol'
 import type { LanguageCode } from '@simple-ai-translate/protocol'
+import { cx } from 'zyzz'
 import * as styles from './App.styles.ts'
 import type { LocalAiStatus } from './chat/ChatClient.ts'
 import * as modalStyles from './Composer.styles.ts'
@@ -42,12 +43,11 @@ const renderVoiceRow = <Msg>(
       styled(h.div, sheetStyles.modelInfo()).children(
         styled(h.div, sheetStyles.modelNameRow()).children(
           styled(h.span, props.isCached ? sheetStyles.dotReady() : sheetStyles.dotMuted()).attr('aria-hidden', 'true'),
-          styled(h.span, sheetStyles.modelName()).children(
-            info.nativeName !== info.label ? `${info.label} · ${info.nativeName}` : info.label,
-          ),
+          styled(h.span, sheetStyles.modelName()).children(info.label),
+          info.nativeName !== info.label && styled(h.span, sheetStyles.modelNative()).children(info.nativeName),
         ),
         styled(h.span, sheetStyles.modelMeta()).children(
-          pack !== undefined ? `${pack.label} · ${String(pack.sizeMb)} MB` : 'Device OS voice · 0 MB',
+          pack !== undefined ? `${pack.label}, ${String(pack.sizeMb)} MB` : 'Device OS voice, 0 MB',
         ),
       ),
       styled(h.div, sheetStyles.modelActions()).children(
@@ -88,7 +88,7 @@ const renderWhisperRow = <Msg>(
         styled(h.span, sheetStyles.modelName()).children('Whisper Small (Multilingual)'),
       ),
       styled(h.span, sheetStyles.modelMeta()).children(
-        `~${String(WHISPER_SIZE_MB)} MB · Offline hold-to-talk for all 18 languages`,
+        `~${String(WHISPER_SIZE_MB)} MB, offline hold-to-talk for all 18 languages`,
       ),
     ),
     styled(h.div, sheetStyles.modelActions()).children(
@@ -141,6 +141,29 @@ const renderLlmRows = <Msg>(h: Html.H<Msg>, localStatus: LocalAiStatus, onEnable
     ),
   )
 
+const renderTripPackBanner = <Msg>(
+  h: Html.H<Msg>,
+  props: {
+    readonly missingCount: number
+    readonly missingMb: number
+    readonly busyModelId: string | null
+    readonly onDownloadTripPack: Msg
+  },
+) =>
+  props.missingCount > 0 &&
+  styled(h.div, sheetStyles.tripPackBanner()).children(
+    styled(h.div, sheetStyles.tripPackText()).children(
+      styled(h.span, sheetStyles.tripPackTitle()).children('Pre-download active pack'),
+      styled(h.span, sheetStyles.tripPackMeta()).children(
+        `${String(props.missingCount)} model${props.missingCount === 1 ? '' : 's'}, ~${String(props.missingMb)} MB total`,
+      ),
+    ),
+    styled(
+      Button(h, { props: { disabled: props.busyModelId !== null }, onPress: props.onDownloadTripPack }),
+      sheetStyles.primaryPill(),
+    ).children(downloadIcon(h), props.busyModelId === 'pack:trip' ? 'Downloading…' : 'Download all'),
+  )
+
 export const renderModelsSheet = <Msg>(
   h: Html.H<Msg>,
   props: {
@@ -173,24 +196,17 @@ export const renderModelsSheet = <Msg>(
               'Stored locally in your browser so voices and hold-to-talk work on-device.',
             ),
           ),
-          styled(Button(h, { onPress: props.handlers.onClose }), styles.ghostButton()).children('Close'),
+          styled(
+            Button(h, { onPress: props.handlers.onClose }),
+            cx(styles.touchControl(), styles.ghostButton()),
+          ).children('Close'),
         ),
-        missingCount > 0 &&
-          styled(h.div, sheetStyles.tripPackBanner()).children(
-            styled(h.div, sheetStyles.tripPackText()).children(
-              styled(h.span, sheetStyles.tripPackTitle()).children('Pre-download active pack'),
-              styled(h.span, sheetStyles.tripPackMeta()).children(
-                `${String(missingCount)} model${missingCount === 1 ? '' : 's'} · ~${String(missingMb)} MB total`,
-              ),
-            ),
-            styled(
-              Button(h, {
-                props: { disabled: props.busyModelId !== null },
-                onPress: props.handlers.onDownloadTripPack,
-              }),
-              sheetStyles.primaryPill(),
-            ).children(downloadIcon(h), props.busyModelId === 'pack:trip' ? 'Downloading…' : 'Download all'),
-          ),
+        renderTripPackBanner(h, {
+          missingCount,
+          missingMb,
+          busyModelId: props.busyModelId,
+          onDownloadTripPack: props.handlers.onDownloadTripPack,
+        }),
         styled(h.div, sheetStyles.section()).children(
           styled(h.span, sheetStyles.sectionLabel()).children('Voice output (Text-to-Speech)'),
           styled(h.div, sheetStyles.modelList()).children(

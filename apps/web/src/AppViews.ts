@@ -2,11 +2,21 @@ import { Button } from '@effect/ui-kit'
 import type { Html } from '@effect/ui/html'
 import { LANGUAGE_LABELS, parseMultiTranslations } from '@simple-ai-translate/protocol'
 import type { ImageAttachment, LanguageCode, TranslationParts, TranslationSource } from '@simple-ai-translate/protocol'
+import { cx } from 'zyzz'
 import * as styles from './App.styles.ts'
 import type { ShowCardTarget } from './AppModel.ts'
 import type { LocalAiStatus } from './chat/ChatClient.ts'
 import * as modalStyles from './Composer.styles.ts'
-import { checkIcon, copyIcon, downloadIcon, expandIcon, slidersIcon, speakerIcon, stopIcon } from './Icons.ts'
+import {
+  checkIcon,
+  chevronRightIcon,
+  copyIcon,
+  downloadIcon,
+  expandIcon,
+  slidersIcon,
+  speakerIcon,
+  stopIcon,
+} from './Icons.ts'
 import * as sheetStyles from './ModelsSheet.styles.ts'
 import { styled } from './Styled.ts'
 import type { TtsEngineKind } from './tts/TtsService.ts'
@@ -85,7 +95,7 @@ export const renderHeader = <Msg>(
 ) =>
   styled(h.header, styles.topBar()).children(
     styled(h.div, styles.topBarInner()).children(
-      styled(Button(h, { onPress: props.handlers.onOpenModels }), styles.modelsTrigger())
+      styled(Button(h, { onPress: props.handlers.onOpenModels }), cx(styles.touchControl(), styles.modelsTrigger()))
         .attr('aria-label', 'Offline models')
         .children(
           styled(h.span, props.loadedCount > 0 ? sheetStyles.dotReady() : sheetStyles.dotMuted()).attr(
@@ -93,20 +103,23 @@ export const renderHeader = <Msg>(
             'true',
           ),
           downloadIcon(h),
-          props.loadedCount > 0 ? `Models · ${String(props.loadedCount)}` : 'Models',
+          props.loadedCount > 0 ? `Offline (${String(props.loadedCount)})` : 'Offline',
         ),
       styled(h.div, styles.utilityRow()).children(
         renderAiBadge(h, props.localStatus, props.handlers.onEnableLocalAi),
         props.lastEngine !== null &&
           styled(h.span, styles.statusPillMuted()).children(ttsEngineLabel(props.lastEngine)),
-        styled(Button(h, { onPress: props.handlers.onOpenOptions }), styles.iconPillButton())
+        styled(Button(h, { onPress: props.handlers.onOpenOptions }), cx(styles.touchControl(), styles.iconPillButton()))
           .attr('aria-label', 'Options')
           .children(
             slidersIcon(h),
             props.hasActiveOptions && styled(h.span, styles.iconPillDot()).attr('aria-hidden', 'true'),
           ),
         props.hasMessages &&
-          styled(Button(h, { onPress: props.handlers.onClear }), styles.ghostButton()).children('Clear'),
+          styled(
+            Button(h, { onPress: props.handlers.onClear }),
+            cx(styles.touchControl(), styles.ghostButton()),
+          ).children('Clear'),
       ),
     ),
   )
@@ -124,11 +137,11 @@ export const renderEmptyState = <Msg>(
   return styled(h.section, styles.emptyState()).children(
     styled(h.h1, styles.emptyHeading()).children(`${LANGUAGE_LABELS[props.nativeLanguage]} to ${targets}`),
     styled(h.p, styles.emptyBody()).children('Hold the mic to speak, type a phrase, or snap a menu or sign.'),
-    styled(h.div, styles.starterGrid()).children(
+    styled(h.div, styles.starterList()).children(
       ...STARTER_PROMPTS.map((prompt) =>
-        styled(Button(h, { onPress: props.onPickStarter(prompt) }), styles.starterChip())
+        styled(Button(h, { onPress: props.onPickStarter(prompt) }), styles.starterRow())
           .key(prompt)
-          .children(prompt),
+          .children(prompt, styled(h.span, styles.starterChevron()).children(chevronRightIcon(h))),
       ),
     ),
   )
@@ -331,7 +344,9 @@ export const renderShowCardModal = <Msg>(
             }),
             styles.speakAction(),
           ).children(options.isSpeaking ? stopIcon(h) : speakerIcon(h), options.isSpeaking ? 'Stop audio' : 'Speak'),
-          styled(Button(h, { onPress: options.onClose }), styles.ghostButton()).children('Close'),
+          styled(Button(h, { onPress: options.onClose }), cx(styles.touchControl(), styles.ghostButton())).children(
+            'Close',
+          ),
         ),
       ),
     )

@@ -18,15 +18,13 @@ export const langPill = style({
   padding: '3px',
   backgroundColor: 'surfaceMuted',
   borderRadius: 'pill',
-  borderWidth: '1px',
-  borderStyle: 'solid',
-  borderColor: 'border',
+  boxShadow: 'control',
 })
 
 export const langField = style({
   display: 'flex',
   alignItems: 'center',
-  gap: 'tight',
+  gap: 'snug',
   minInlineSize: '0',
   paddingInlineStart: '12px',
 })
@@ -54,17 +52,8 @@ export const swapButton = style({
   justifyContent: 'center',
   inlineSize: '32px',
   blockSize: '32px',
-  borderWidth: '0',
-  borderRadius: 'pill',
   backgroundColor: 'surface',
-  color: 'ink',
-  cursor: 'pointer',
-  flexShrink: 0,
-  boxShadow: 'card',
-  transitionProperty: 'background-color, transform',
-  transitionDuration: 'press',
-  transitionTimingFunction: 'standard',
-  '&:active': { transform: 'scale(0.96)' },
+  boxShadow: 'control',
 })
 
 export const activeChipsRow = style({
@@ -91,10 +80,9 @@ export const extraLangChip = style({
   minBlockSize: '28px',
   paddingInline: '10px',
   borderRadius: 'pill',
-  borderWidth: '1px',
-  borderStyle: 'solid',
-  borderColor: 'border',
+  borderWidth: '0',
   backgroundColor: 'surface',
+  boxShadow: 'control',
   color: 'ink',
   fontSize: 'small',
   fontWeight: 500,
@@ -103,6 +91,9 @@ export const extraLangChip = style({
   transitionDuration: 'press',
   transitionTimingFunction: 'standard',
   '&:active': { transform: 'scale(0.96)' },
+  '@media (hover: hover) and (pointer: fine)': {
+    '&:hover': { backgroundColor: 'surfaceHover' },
+  },
 })
 
 export const activeChipLive = style({
@@ -113,15 +104,18 @@ export const activeChipLive = style({
   paddingInline: '10px',
   borderRadius: 'pill',
   borderWidth: '0',
-  backgroundColor: 'liveBg',
-  color: 'live',
+  backgroundColor: 'cobaltBg',
+  color: 'cobalt',
   fontSize: 'small',
   fontWeight: 600,
   cursor: 'pointer',
-  transitionProperty: 'transform',
+  transitionProperty: 'background-color, transform',
   transitionDuration: 'press',
   transitionTimingFunction: 'standard',
   '&:active': { transform: 'scale(0.96)' },
+  '@media (hover: hover) and (pointer: fine)': {
+    '&:hover': { backgroundColor: 'cobaltHover' },
+  },
 })
 
 export const addLangSelect = style({
@@ -153,7 +147,7 @@ export const switchTrack = style({
   transitionProperty: 'background-color',
   transitionDuration: 'fast',
   transitionTimingFunction: 'standard',
-  '&[data-checked]': { backgroundColor: 'live' },
+  '&[data-checked]': { backgroundColor: 'cobalt' },
 })
 
 export const switchThumb = style({
@@ -175,9 +169,7 @@ export const modeGroup = style({
   padding: '2px',
   borderRadius: 'pill',
   backgroundColor: 'surface',
-  borderWidth: '1px',
-  borderStyle: 'solid',
-  borderColor: 'border',
+  boxShadow: 'control',
   flexShrink: 0,
 })
 
@@ -206,12 +198,12 @@ export const modeOption = style({
 
 export const composerDock = style({
   inlineSize: '100%',
-  paddingBlockStart: '6px',
-  paddingBlockEnd: '12px',
+  paddingBlockStart: '4px',
+  paddingBlockEnd: '14px',
   paddingInline: '14px',
   backgroundColor: 'canvas',
   display: 'grid',
-  gap: 'tight',
+  gap: 'snug',
 })
 
 export const composerBox = style({
@@ -222,9 +214,6 @@ export const composerBox = style({
   borderRadius: 'composer',
   backgroundColor: 'surface',
   boxShadow: 'composer',
-  borderWidth: '1px',
-  borderStyle: 'solid',
-  borderColor: 'border',
   display: 'grid',
   gap: 'snug',
   minInlineSize: '0',
@@ -233,6 +222,7 @@ export const composerBox = style({
 export const composerTextarea = style({
   inlineSize: '100%',
   minInlineSize: '0',
+  fieldSizing: 'content',
   minBlockSize: '40px',
   maxBlockSize: '140px',
   paddingBlock: '6px',
@@ -267,6 +257,9 @@ export const attachLabel = style({
   transitionDuration: 'press',
   transitionTimingFunction: 'standard',
   '&:active': { transform: 'scale(0.96)' },
+  '@media (hover: hover) and (pointer: fine)': {
+    '&:hover': { backgroundColor: 'surfaceHover' },
+  },
 })
 
 export const voiceControlGroup = style({
@@ -300,7 +293,10 @@ export const micButton = style({
   transitionProperty: 'background-color, color, transform',
   transitionDuration: 'press',
   transitionTimingFunction: 'standard',
-  '&:active': { transform: 'scale(0.97)' },
+  '&:active': { transform: 'scale(0.96)' },
+  '@media (hover: hover) and (pointer: fine)': {
+    '&:hover': { backgroundColor: 'surfaceHover' },
+  },
 })
 
 export const micButtonListening = style({
@@ -355,23 +351,31 @@ export const sendButton = style({
   transitionTimingFunction: 'standard',
   '&:active': { transform: 'scale(0.96)' },
   '&:disabled': { opacity: 0.35, cursor: 'not-allowed' },
+  '@media (hover: hover) and (pointer: fine)': {
+    '&:hover:not(:disabled)': { backgroundColor: 'accentHover' },
+  },
 })
 
 export const showOverlay = style({
   position: 'fixed',
   inset: '0',
   backgroundColor: 'backdrop',
+  backdropFilter: 'blur(8px)',
   display: 'grid',
   placeItems: 'center',
   padding: '16px',
   zIndex: 50,
+  '@media (max-width: 520px)': {
+    alignContent: 'end',
+    padding: '10px',
+  },
 })
 
 export const showCard = style({
   inlineSize: '100%',
   maxInlineSize: '680px',
   padding: '28px',
-  borderRadius: 'card',
+  borderRadius: 'composer',
   backgroundColor: 'surface',
   boxShadow: 'composer',
   display: 'grid',

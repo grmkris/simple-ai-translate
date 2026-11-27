@@ -10,7 +10,7 @@ export const shell = style({
 })
 
 export const topBar = style({
-  paddingBlockStart: '10px',
+  paddingBlockStart: '12px',
   paddingBlockEnd: '6px',
   paddingInline: '14px',
   backgroundColor: 'canvas',
@@ -27,50 +27,45 @@ export const topBarInner = style({
   minInlineSize: '0',
 })
 
+export const touchControl = style({
+  position: 'relative',
+  borderWidth: '0',
+  borderRadius: 'pill',
+  color: 'ink',
+  cursor: 'pointer',
+  flexShrink: 0,
+  transitionProperty: 'background-color, transform',
+  transitionDuration: 'press',
+  transitionTimingFunction: 'standard',
+  '&::after': { content: '""', position: 'absolute', inset: 'min(0px, (100% - 44px) / 2)' },
+  '&:active': { transform: 'scale(0.96)' },
+  '@media (hover: hover) and (pointer: fine)': {
+    '&:hover': { backgroundColor: 'surfaceHover' },
+  },
+})
+
 export const modelsTrigger = style({
   display: 'inline-flex',
   alignItems: 'center',
   gap: 'tight',
   minBlockSize: '34px',
   paddingInline: '12px',
-  borderRadius: 'pill',
-  borderWidth: '1px',
-  borderStyle: 'solid',
-  borderColor: 'border',
   backgroundColor: 'surface',
-  color: 'ink',
   fontSize: 'small',
   fontWeight: 600,
+  fontVariantNumeric: 'tabular-nums',
   whiteSpace: 'nowrap',
-  flexShrink: 0,
-  cursor: 'pointer',
-  boxShadow: 'card',
-  transitionProperty: 'background-color, transform',
-  transitionDuration: 'press',
-  transitionTimingFunction: 'standard',
-  '&:active': { transform: 'scale(0.96)' },
+  boxShadow: 'control',
 })
 
 export const iconPillButton = style({
-  position: 'relative',
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
   inlineSize: '34px',
   blockSize: '34px',
-  borderRadius: 'pill',
-  borderWidth: '1px',
-  borderStyle: 'solid',
-  borderColor: 'border',
   backgroundColor: 'surface',
-  color: 'ink',
-  cursor: 'pointer',
-  flexShrink: 0,
-  boxShadow: 'card',
-  transitionProperty: 'background-color, transform',
-  transitionDuration: 'press',
-  transitionTimingFunction: 'standard',
-  '&:active': { transform: 'scale(0.96)' },
+  boxShadow: 'control',
 })
 
 export const iconPillDot = style({
@@ -80,7 +75,7 @@ export const iconPillDot = style({
   inlineSize: '6px',
   blockSize: '6px',
   borderRadius: 'pill',
-  backgroundColor: 'live',
+  backgroundColor: 'cobalt',
 })
 
 export const utilityRow = style({
@@ -103,6 +98,7 @@ export const statusPillLive = style({
   backgroundColor: 'liveBg',
   color: 'live',
   borderWidth: '0',
+  whiteSpace: 'nowrap',
 })
 
 export const statusPillMuted = style({
@@ -117,48 +113,44 @@ export const statusPillMuted = style({
   backgroundColor: 'surfaceMuted',
   color: 'inkMuted',
   borderWidth: '0',
+  whiteSpace: 'nowrap',
 })
 
 export const statusPillButton = style({
+  position: 'relative',
   display: 'inline-flex',
   alignItems: 'center',
   gap: 'tight',
-  minBlockSize: '32px',
-  paddingInline: '10px',
+  minBlockSize: '34px',
+  paddingInline: '12px',
   borderRadius: 'pill',
   fontSize: 'small',
   fontWeight: 600,
   whiteSpace: 'nowrap',
-  backgroundColor: 'liveBg',
-  color: 'live',
-  borderWidth: '1px',
-  borderStyle: 'solid',
-  borderColor: 'live',
+  backgroundColor: 'cobaltBg',
+  color: 'cobalt',
+  borderWidth: '0',
   cursor: 'pointer',
   transitionProperty: 'background-color, transform',
   transitionDuration: 'press',
   transitionTimingFunction: 'standard',
+  '&::after': { content: '""', position: 'absolute', inset: 'min(0px, (100% - 44px) / 2)' },
   '&:active': { transform: 'scale(0.96)' },
+  '@media (hover: hover) and (pointer: fine)': {
+    '&:hover': { backgroundColor: 'cobaltHover' },
+  },
 })
 
 export const ghostButton = style({
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
-  minBlockSize: '32px',
+  minBlockSize: '34px',
   paddingInline: '12px',
   fontSize: 'small',
   fontWeight: 600,
   whiteSpace: 'nowrap',
-  color: 'ink',
   backgroundColor: 'surfaceMuted',
-  borderWidth: '0',
-  borderRadius: 'pill',
-  cursor: 'pointer',
-  transitionProperty: 'background-color, transform',
-  transitionDuration: 'press',
-  transitionTimingFunction: 'standard',
-  '&:active': { transform: 'scale(0.96)' },
 })
 
 export const srOnly = style({
@@ -174,24 +166,31 @@ export const threadScroll = style({
   overflowY: 'auto',
   overflowX: 'clip',
   overscrollBehaviorY: 'contain',
-  paddingBlock: '14px',
+  paddingBlockStart: '12px',
+  paddingBlockEnd: '28px',
   paddingInline: '14px',
+  maskImage: 'linear-gradient(to bottom, black calc(100% - 26px), transparent 100%)',
 })
 
 export const threadInner = style({
   inlineSize: '100%',
+  minBlockSize: '100%',
   maxInlineSize: '680px',
   marginInline: 'auto',
-  display: 'grid',
+  display: 'flex',
+  flexDirection: 'column',
   gap: 'section',
   minInlineSize: '0',
 })
 
 export const emptyState = style({
-  paddingBlockStart: 'clamp(12px, 5vh, 48px)',
+  marginBlockStart: 'auto',
+  paddingBlockStart: '16px',
+  paddingBlockEnd: '8px',
   display: 'grid',
   gap: 'grid',
   justifyItems: 'start',
+  inlineSize: '100%',
   minInlineSize: '0',
 })
 
@@ -199,44 +198,58 @@ export const emptyHeading = style({
   fontSize: 'heading',
   fontWeight: 700,
   letterSpacing: '-0.03em',
-  lineHeight: 1.15,
+  lineHeight: 1.12,
 })
 
 export const emptyBody = style({
   color: 'inkMuted',
-  maxInlineSize: '44ch',
+  maxInlineSize: '42ch',
   fontSize: 'body',
+  lineHeight: 1.45,
 })
 
-export const starterGrid = style({
+export const starterList = style({
   display: 'grid',
   inlineSize: '100%',
-  gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
-  gap: 'related',
-  paddingBlockStart: '4px',
+  backgroundColor: 'surface',
+  borderRadius: 'card',
+  boxShadow: 'card',
+  overflow: 'clip',
 })
 
-export const starterChip = style({
+export const starterRow = style({
   inlineSize: '100%',
   minInlineSize: '0',
-  minBlockSize: '48px',
+  minBlockSize: '50px',
   paddingInline: '16px',
-  paddingBlock: '12px',
+  paddingBlock: '13px',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 'related',
   fontSize: 'control',
   fontWeight: 500,
   lineHeight: 1.35,
-  backgroundColor: 'surface',
-  borderWidth: '1px',
-  borderStyle: 'solid',
-  borderColor: 'border',
-  borderRadius: 'inner',
-  boxShadow: 'card',
+  backgroundColor: 'transparent !custom',
+  borderWidth: '0',
+  borderBlockEndWidth: '1px',
+  borderBlockEndStyle: 'solid',
+  borderBlockEndColor: 'border',
   cursor: 'pointer',
   textAlign: 'start',
   transitionProperty: 'background-color, transform',
   transitionDuration: 'press',
   transitionTimingFunction: 'standard',
-  '&:active': { transform: 'scale(0.97)' },
+  '&:last-child': { borderBlockEndWidth: '0' },
+  '&:active': { backgroundColor: 'surfaceMuted', transform: 'scale(0.99)' },
+  '@media (hover: hover) and (pointer: fine)': {
+    '&:hover': { backgroundColor: 'surfaceMuted' },
+  },
+})
+
+export const starterChevron = style({
+  color: 'inkMuted',
+  flexShrink: 0,
 })
 
 export const exchangeGroup = style({
@@ -340,8 +353,8 @@ export const speakAction = style({
   paddingInline: '14px',
   fontSize: 'control',
   fontWeight: 600,
-  backgroundColor: 'liveBg',
-  color: 'live',
+  backgroundColor: 'cobaltBg',
+  color: 'cobalt',
   borderWidth: '0',
   borderRadius: 'pill',
   cursor: 'pointer',
@@ -349,6 +362,9 @@ export const speakAction = style({
   transitionDuration: 'press',
   transitionTimingFunction: 'standard',
   '&:active': { transform: 'scale(0.96)' },
+  '@media (hover: hover) and (pointer: fine)': {
+    '&:hover': { backgroundColor: 'cobaltHover' },
+  },
 })
 
 export const secondaryAction = style({
@@ -368,6 +384,9 @@ export const secondaryAction = style({
   transitionDuration: 'press',
   transitionTimingFunction: 'standard',
   '&:active': { transform: 'scale(0.96)' },
+  '@media (hover: hover) and (pointer: fine)': {
+    '&:hover': { backgroundColor: 'surfaceHover' },
+  },
 })
 
 export const refineRow = style({
@@ -383,15 +402,17 @@ export const refineChip = style({
   fontWeight: 500,
   backgroundColor: 'surface',
   color: 'inkMuted',
-  borderWidth: '1px',
-  borderStyle: 'solid',
-  borderColor: 'border',
+  borderWidth: '0',
   borderRadius: 'pill',
+  boxShadow: 'control',
   cursor: 'pointer',
   transitionProperty: 'background-color, color, transform',
   transitionDuration: 'press',
   transitionTimingFunction: 'standard',
   '&:active': { transform: 'scale(0.96)' },
+  '@media (hover: hover) and (pointer: fine)': {
+    '&:hover': { backgroundColor: 'surfaceMuted', color: 'ink' },
+  },
 })
 
 export const metaText = style({
