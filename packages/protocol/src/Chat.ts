@@ -1,4 +1,4 @@
-import { Schema } from 'effect'
+import { Option, Schema, Stream } from 'effect'
 import { LanguageCode } from './Language.ts'
 
 export const MAX_MESSAGE_CHARS = 8_000
@@ -7,6 +7,9 @@ export const MAX_IMAGE_DATA_URL_CHARS = 6_000_000
 
 export const ChatMode = Schema.Literals(['instant', 'deep'])
 export type ChatMode = typeof ChatMode.Type
+
+export const TranslationSource = Schema.Literals(['local', 'cloud'])
+export type TranslationSource = typeof TranslationSource.Type
 
 export const MODEL_FOR_MODE: Readonly<Record<ChatMode, string>> = {
   instant: 'qwen3.8-flash',
@@ -51,7 +54,9 @@ export const ChatStreamDelta = Schema.TaggedStruct('Delta', {
 
 export const ChatStreamDone = Schema.TaggedStruct('Done', {
   model: Schema.String,
+  source: TranslationSource,
   speakText: Schema.String,
+  pronunciation: Schema.String,
   speakLanguage: LanguageCode,
 })
 
@@ -62,15 +67,80 @@ export const ChatStreamError = Schema.TaggedStruct('Error', {
 export const ChatStreamEvent = Schema.Union([ChatStreamDelta, ChatStreamDone, ChatStreamError])
 export type ChatStreamEvent = typeof ChatStreamEvent.Type
 
-export const splitTranslationParts = (raw: string): { readonly primary: string; readonly note: string } => {
-  const separator = /\r?\n---+\r?\n/u
-  const match = separator.exec(raw)
-  if (match === null) return { primary: raw.trim(), note: '' }
-  return {
-    primary: raw.slice(0, match.index).trim(),
-    note: raw.slice(match.index + match[0].length).trim(),
-  }
+export interface TranslationParts {
+  readonly primary: string
+  readonly pronunciation: string
+  readonly note: string
+  readonly speakLanguage: LanguageCode
 }
+
+const decodeLanguageCode = Schema.decodeUnknownOption(LanguageCode)
+const LANG_LINE_PATTERN = /(?:^|\r?\n)lang:\s*([a-z]{2})\s*$/iu
+const PRONUNCIATION_SEP = /\r?\n~~~+\r?\n/u
+const NOTE_SEP = /\r?\n---+\r?\n/u
+
+export const parseTranslationParts = (raw: string, fallbackLanguage: LanguageCode): TranslationParts => {
+  let body = raw
+  let speakLanguage: LanguageCode = fallbackLanguage
+  const langMatch = LANG_LINE_PATTERN.exec(body)
+  if (langMatch !== null) {
+    const parsedLang = decodeLanguageCode((langMatch[1] ?? '').toLowerCase())
+    if (Option.isSome(parsedLang)) {
+      speakLanguage = parsedLang.value
+    }
+    body = body.slice(0, langMatch.index)
+  }
+
+  let head = body
+  let note = ''
+  const noteMatch = NOTE_SEP.exec(body)
+  if (noteMatch !== null) {
+    head = body.slice(0, noteMatch.index)
+    note = body.slice(noteMatch.index + noteMatch[0].length).trim()
+  }
+
+  let primary = head.trim()
+  let pronunciation = ''
+  const pronMatch = PRONUNCIATION_SEP.exec(head)
+  if (pronMatch !== null) {
+    primary = head.slice(0, pronMatch.index).trim()
+    pronunciation = head.slice(pronMatch.index + pronMatch[0].length).trim()
+  }
+
+  return { primary, pronunciation, note, speakLanguage }
+}
+
+export const toTranslationEventStream = <E, R>(
+  deltas: Stream.Stream<string, E, R>,
+  meta: {
+    readonly model: string
+    readonly source: TranslationSource
+    readonly fallbackLanguage: LanguageCode
+  },
+): Stream.Stream<ChatStreamEvent, E, R> =>
+  Stream.suspend(() => {
+    const buffer: string[] = []
+    return deltas.pipe(
+      Stream.filter((delta) => delta.length > 0),
+      Stream.map((delta): ChatStreamEvent => {
+        buffer.push(delta)
+        return { _tag: 'Delta', text: delta }
+      }),
+      Stream.concat(
+        Stream.suspend(() => {
+          const parts = parseTranslationParts(buffer.join(''), meta.fallbackLanguage)
+          return Stream.succeed<ChatStreamEvent>({
+            _tag: 'Done',
+            model: meta.model,
+            source: meta.source,
+            speakText: parts.primary,
+            pronunciation: parts.pronunciation,
+            speakLanguage: parts.speakLanguage,
+          })
+        }),
+      ),
+    )
+  })
 
 export class ProviderUnavailable extends Schema.TaggedError<ProviderUnavailable>()('ProviderUnavailable', {
   reason: Schema.String,

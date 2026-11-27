@@ -2,13 +2,29 @@ import { Component } from '@effect/ui'
 import { Story } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { App, AppMessage, SpeakTranslation, StopSpeaking, WarmupKokoro } from '../src/App.ts'
+import { App } from '../src/App.ts'
+import {
+  CheckLocalAi,
+  CheckVoiceSupport,
+  EnableLocalAi,
+  ListenVoice,
+  PrimeLocalAi,
+  SpeakTranslation,
+  StopSpeaking,
+  WarmupKokoro,
+} from '../src/AppCommands.ts'
+import { AppMessage } from '../src/AppModel.ts'
 
 describe('App story', () => {
-  it.effect('warms up Kokoro when auto-speak is enabled and speaks automatically on completion', () =>
+  it.effect('checks local AI and voice on boot, primes ready model, and auto-speaks completed replies', () =>
     Effect.gen(function* () {
       const story = yield* Story.make(App, {})
       story
+        .expectExact(CheckLocalAi, CheckVoiceSupport)
+        .resolve(CheckLocalAi, 'ready')
+        .resolve(CheckVoiceSupport, true)
+        .expectExact(PrimeLocalAi)
+        .resolve(PrimeLocalAi, Component.noop)
         .send(AppMessage.ToggledAutoSpeak({ enabled: true }))
         .expectExact(WarmupKokoro)
         .resolve(WarmupKokoro, Component.noop)
@@ -18,42 +34,44 @@ describe('App story', () => {
         .send(
           AppMessage.CompletedStream({
             assistantId: 'a-1',
-            model: 'qwen3.8-flash',
+            model: 'gemini-nano',
+            source: 'local',
             speakText: 'Dos cafés, por favor.',
+            pronunciation: 'dohs kah-FEHS, pohr fah-VOHR',
             speakLanguage: 'es',
           }),
         )
         .expectExact(SpeakTranslation)
         .resolve(SpeakTranslation, 'browser-speech')
+      assert.strictEqual(story.model.localAiStatus, 'ready')
+      assert.strictEqual(story.model.voiceSupported, true)
       assert.strictEqual(story.model.messages.length, 2)
       assert.strictEqual(story.model.lastEngine, 'browser-speech')
       assert.strictEqual(story.model.speakingMessageId, null)
     }),
   )
 
-  it.effect('attaches images, switches mode, swaps languages, and stops audio when disabling auto-speak', () =>
+  it.effect('enables downloadable local AI, dictates via voice, and stops audio when disabling auto-speak', () =>
     Effect.gen(function* () {
       const story = yield* Story.make(App, {})
       story
-        .send(AppMessage.ChangedMode({ mode: 'deep' }))
-        .send(AppMessage.ClickedSwapLanguages())
-        .send(
-          AppMessage.AttachedImage({
-            image: {
-              id: 'img-1',
-              name: 'menu.jpg',
-              mimeType: 'image/jpeg',
-              dataUrl: 'data:image/jpeg;base64,AAAA',
-            },
-          }),
-        )
+        .expectExact(CheckLocalAi, CheckVoiceSupport)
+        .resolve(CheckLocalAi, 'downloadable')
+        .resolve(CheckVoiceSupport, true)
+        .send(AppMessage.ClickedEnableLocalAi())
+        .expectExact(EnableLocalAi)
+        .resolve(EnableLocalAi, 'ready')
+        .expectExact(PrimeLocalAi)
+        .resolve(PrimeLocalAi, Component.noop)
+        .send(AppMessage.ClickedStartVoice())
+        .expectExact(ListenVoice)
+        .resolve(ListenVoice, 'Where is the train?')
         .send(AppMessage.ToggledAutoSpeak({ enabled: false }))
         .expectExact(StopSpeaking)
         .resolve(StopSpeaking, Component.noop)
-      assert.strictEqual(story.model.mode, 'deep')
-      assert.strictEqual(story.model.nativeLanguage, 'es')
-      assert.strictEqual(story.model.targetLanguage, 'en')
-      assert.strictEqual(story.model.pendingImages.length, 1)
+      assert.strictEqual(story.model.localAiStatus, 'ready')
+      assert.strictEqual(story.model.messages.length, 2)
+      assert.strictEqual(story.model.messages[0]?.text, 'Where is the train?')
     }),
   )
 })

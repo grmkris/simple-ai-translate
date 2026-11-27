@@ -37,7 +37,7 @@ export default {
       return new Response(
         sseBytes([
           'Kavo z mlekom, prosim.',
-          `\n---\nModel: ${model}; thinking=${String(parsed.value.enable_thinking)}`,
+          `\n~~~\nKAH-voh z MLEH-kom\n---\nModel: ${model}; thinking=${String(parsed.value.enable_thinking)}\nlang:sl`,
         ]),
         {
           status: 200,

@@ -7,7 +7,7 @@ import {
   LANGUAGE_LABELS,
   MODEL_FOR_MODE,
   SUPPORTED_LANGUAGES,
-  splitTranslationParts,
+  parseTranslationParts,
 } from '../src/index.ts'
 
 describe('protocol chat and language contracts', () => {
@@ -61,30 +61,43 @@ describe('protocol chat and language contracts', () => {
     }),
   )
 
-  it.effect('round-trips stream events and splits translation from cultural note', () =>
+  it.effect('round-trips stream events and parses translation, pronunciation, note, and language', () =>
     Effect.gen(function* () {
       const codec = Schema.fromJsonString(ChatStreamEvent)
       const encoded = yield* Schema.encodeEffect(codec)({
         _tag: 'Done',
-        model: 'qwen3.8-flash',
+        model: 'gemini-nano',
+        source: 'local',
         speakText: 'Kavo z mlekom, prosim.',
+        pronunciation: 'KAH-voh z MLEH-kom, PROH-seem',
         speakLanguage: 'sl',
       })
       const decoded = yield* Schema.decodeEffect(codec)(encoded)
       expect(decoded).toEqual({
         _tag: 'Done',
-        model: 'qwen3.8-flash',
+        model: 'gemini-nano',
+        source: 'local',
         speakText: 'Kavo z mlekom, prosim.',
+        pronunciation: 'KAH-voh z MLEH-kom, PROH-seem',
         speakLanguage: 'sl',
       })
 
-      expect(splitTranslationParts('Kavo z mlekom, prosim.\n---\nPolite way to order coffee.')).toEqual({
+      expect(
+        parseTranslationParts(
+          'Kavo z mlekom, prosim.\n~~~\nKAH-voh z MLEH-kom\n---\nPolite way to order coffee.\nlang:sl',
+          'en',
+        ),
+      ).toEqual({
         primary: 'Kavo z mlekom, prosim.',
+        pronunciation: 'KAH-voh z MLEH-kom',
         note: 'Polite way to order coffee.',
+        speakLanguage: 'sl',
       })
-      expect(splitTranslationParts('Dober dan.')).toEqual({
+      expect(parseTranslationParts('Dober dan.', 'sl')).toEqual({
         primary: 'Dober dan.',
+        pronunciation: '',
         note: '',
+        speakLanguage: 'sl',
       })
       for (const code of SUPPORTED_LANGUAGES) {
         expect(LANGUAGES[code].bcp47.length).toBeGreaterThan(2)

@@ -18,6 +18,10 @@ export {
   ProviderRateLimited,
   ProviderRefused,
   ProviderUnavailable,
-  splitTranslationParts,
+  TranslationSource,
+  parseTranslationParts,
+  toTranslationEventStream,
+  type TranslationParts,
 } from './Chat.ts'
 export { LANGUAGE_LABELS, LANGUAGES, LanguageCode, SUPPORTED_LANGUAGES, type LanguageInfo } from './Language.ts'
+export { buildTranslatorSystemPrompt } from './Prompt.ts'

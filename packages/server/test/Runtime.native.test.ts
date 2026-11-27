@@ -93,6 +93,8 @@ native.test(
     const sseText = yield* streamResponse.text
     expect(sseText).toContain('Kavo z mlekom, prosim.')
     expect(sseText).toContain('"model":"qwen3.8-flash"')
+    expect(sseText).toContain('"source":"cloud"')
+    expect(sseText).toContain('"pronunciation":"KAH-voh z MLEH-kom"')
     expect(sseText).toContain('"speakText":"Kavo z mlekom, prosim."')
     expect(sseText).toContain('"speakLanguage":"sl"')
 

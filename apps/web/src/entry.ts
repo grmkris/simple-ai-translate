@@ -4,6 +4,7 @@ import { Effect, Layer, Option, Schema } from 'effect'
 import { App } from './App.ts'
 import { ChatTransport } from './chat/ChatClient.ts'
 import { SpeechSynthesizer } from './tts/TtsService.ts'
+import { SpeechInput } from './voice/SpeechInput.ts'
 
 const HydratedState = Schema.StructWithRest(
   Schema.Struct({
@@ -25,7 +26,12 @@ const devToolsLayer = import.meta.env.DEV
   ? DevTools.layer({ position: 'BottomRight', webMcp: { dispatch: true } })
   : Layer.empty
 
-const Services = Layer.mergeAll(ChatTransport.layerLive, SpeechSynthesizer.layerBrowser, devToolsLayer)
+const Services = Layer.mergeAll(
+  ChatTransport.layerLive,
+  SpeechSynthesizer.layerBrowser,
+  SpeechInput.layerBrowser,
+  devToolsLayer,
+)
 
 const Main = (
   Option.isSome(hydratedState)

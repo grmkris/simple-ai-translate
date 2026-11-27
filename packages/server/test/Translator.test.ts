@@ -40,7 +40,7 @@ describe('AlibabaClient and TranslatorAgent', () => {
           return new Response(
             sseStreamOf([
               'data: {"choices":[{"delta":{"content":"Kavo z mlekom, prosim."}}]}\n\n',
-              'data: {"choices":[{"delta":{"content":"\\n---\\nPolite phrase."}}]}\n\n',
+              'data: {"choices":[{"delta":{"content":"\\n~~~\\nKAH-voh z MLEH-kom, PROH-seem\\n---\\nPolite phrase.\\nlang:sl"}}]}\n\n',
               'data: [DONE]\n\n',
             ]),
             { status: 200, headers: { 'content-type': 'text/event-stream' } },
@@ -80,8 +80,15 @@ describe('AlibabaClient and TranslatorAgent', () => {
 
       expect(events).toEqual([
         { _tag: 'Delta', text: 'Kavo z mlekom, prosim.' },
-        { _tag: 'Delta', text: '\n---\nPolite phrase.' },
-        { _tag: 'Done', model: 'qwen3.8-flash', speakText: 'Kavo z mlekom, prosim.', speakLanguage: 'sl' },
+        { _tag: 'Delta', text: '\n~~~\nKAH-voh z MLEH-kom, PROH-seem\n---\nPolite phrase.\nlang:sl' },
+        {
+          _tag: 'Done',
+          model: 'qwen3.8-flash',
+          source: 'cloud',
+          speakText: 'Kavo z mlekom, prosim.',
+          pronunciation: 'KAH-voh z MLEH-kom, PROH-seem',
+          speakLanguage: 'sl',
+        },
       ])
     }),
   )
