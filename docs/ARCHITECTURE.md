@@ -13,7 +13,7 @@ alchemy.run.ts                                ──► packages/server/worker (
 - `apps/web/src/entry.ts` and its entire transitive closure must remain browser-safe (zero `node:*`, `bun:*`, `cloudflare:*`, `@alchemy.run/cloudflare`, `@effect/platform-node`, `@effect/platform-bun`, `@effect/sql-*`, `drizzle-orm`, or `packages/server` imports).
 - Workspace cross-imports must go through declared `package.json` `exports` and `workspace:*` dependencies.
 
-## Frontend: Pocket Interpreter (Native Effect UI + `@effect/ui-kit` + `zyzz`)
+## Frontend: Pocket Interpreter (Native Effect UI + `@effect/ui-kit` + Tailwind CSS v4)
 
 - **Local-First AI + Cloud Backup (`apps/web/src/chat/PromptApi.ts`, `ChatClient.ts`)**:
   - Uses Chrome's built-in on-device Prompt API (`LanguageModel` / Gemini Nano) first — zero extra JS bundle download, primed sessions per language pair (`clone()` + `append()`), and multimodal image probing when supported.

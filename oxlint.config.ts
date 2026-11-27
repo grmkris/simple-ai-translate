@@ -19,12 +19,10 @@ export default defineConfig({
     './tools/oxlint/anti-slop/index.ts',
     './tools/oxlint/anti-slop/effect/index.ts',
     'oxlint-plugin-complexity',
-    { name: 'zyzz', specifier: 'zyzz/oxlint' },
     './tools/oxlint/repo.ts',
   ],
   env: { es2024: true },
   rules: {
-    'zyzz/valid-styles': 'error',
     'vitest/no-standalone-expect': [
       'error',
       { additionalTestBlockFunctions: ['it.effect', 'it.live', 'it.scoped', 'native.test'] },

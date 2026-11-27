@@ -8,13 +8,9 @@ import {
 } from '@simple-ai-translate/protocol'
 import type { ChatMode } from '@simple-ai-translate/protocol'
 import { Option, Schema } from 'effect'
-import { cx } from 'zyzz'
-import * as styles from './App.styles.ts'
-import * as composerStyles from './Composer.styles.ts'
 import { renderExtraLangChip } from './ComposerView.ts'
 import { downloadIcon } from './Icons.ts'
-import * as sheetStyles from './ModelsSheet.styles.ts'
-import { styled } from './Styled.ts'
+import { renderSheetHeader, ui } from './ui.ts'
 
 export interface OptionsSheetHandlers<Msg> {
   readonly onClose: Msg
@@ -28,6 +24,9 @@ export interface OptionsSheetHandlers<Msg> {
 const MODE_ITEMS = [{ value: 'instant' }, { value: 'deep' }] as const
 const decodeMode = Schema.decodeUnknownOption(Schema.Literals(['instant', 'deep']))
 const decodeLanguage = Schema.decodeUnknownOption(LanguageCode)
+
+const modeOptionClass =
+  'inline-flex items-center justify-center min-h-[30px] px-3 border-0 rounded-full bg-transparent text-[13px] font-semibold text-ink-muted whitespace-nowrap cursor-pointer transition-[color,background-color] duration-160 ease-standard data-[checked]:bg-accent data-[checked]:text-on-accent'
 
 const renderMultiLangSection = <Msg>(
   h: Html.H<Msg>,
@@ -44,15 +43,18 @@ const renderMultiLangSection = <Msg>(
     (code) =>
       code !== props.nativeLanguage && code !== props.targetLanguage && !props.extraTargetLanguages.includes(code),
   )
-  return styled(h.div, sheetStyles.section()).children(
-    styled(h.span, sheetStyles.sectionLabel()).children('Multi-language translate'),
-    styled(h.div, sheetStyles.modelRow()).children(
-      styled(h.div, composerStyles.extraLangRow()).children(
+  return h.div.class(ui.sheetSection).children(
+    h.span.class(ui.sheetSectionLabel).children('Multi-language translate'),
+    h.div.class(ui.modelRow).children(
+      h.div.class('flex flex-wrap items-center gap-1.5 min-w-0').children(
         ...props.extraTargetLanguages.map((code) =>
           renderExtraLangChip(h, code, props.cachedVoices.includes(code), props.onRemove(code)),
         ),
         props.extraTargetLanguages.length < MAX_EXTRA_TARGET_LANGUAGES &&
-          styled(h.select, composerStyles.addLangSelect())
+          h.select
+            .class(
+              'min-h-[32px] ps-3 pe-2 rounded-full border border-dashed border-border bg-surface text-ink text-[13px] font-medium cursor-pointer',
+            )
             .attr('aria-label', 'Add target language')
             .value('')
             .on('change', ({ value }) => {
@@ -69,13 +71,15 @@ const renderMultiLangSection = <Msg>(
 }
 
 const renderEngineSection = <Msg>(h: Html.H<Msg>, mode: ChatMode, onModeChange: (mode: ChatMode) => Msg) =>
-  styled(h.div, sheetStyles.section()).children(
-    styled(h.span, sheetStyles.sectionLabel()).children('Translation engine'),
-    styled(h.div, sheetStyles.modelRow()).children(
-      styled(h.div, sheetStyles.modelInfo()).children(
-        styled(h.span, sheetStyles.modelName()).children('Routing mode'),
-        styled(h.span, sheetStyles.modelMeta()).children('Use on-device AI first or force Cloud deep'),
-      ),
+  h.div.class(ui.sheetSection).children(
+    h.span.class(ui.sheetSectionLabel).children('Translation engine'),
+    h.div.class(ui.modelRow).children(
+      h.div
+        .class(ui.modelInfo)
+        .children(
+          h.span.class(ui.modelName).children('Routing mode'),
+          h.span.class(ui.modelMeta).children('Use on-device AI first or force Cloud deep'),
+        ),
       RadioGroup(h, {
         props: { value: mode, items: MODE_ITEMS },
         onEmit: {
@@ -86,14 +90,14 @@ const renderEngineSection = <Msg>(h: Html.H<Msg>, mode: ChatMode, onModeChange: 
         },
         view: (parts) =>
           parts
-            .root(styled(h.div, composerStyles.modeGroup()).attr('aria-label', 'Translation engine'))
+            .root(
+              h.div
+                .class('inline-grid grid-flow-col auto-cols-fr p-0.5 rounded-full bg-surface shadow-control shrink-0')
+                .attr('aria-label', 'Translation engine'),
+            )
             .children(
-              parts
-                .radio({ element: styled(h.button, composerStyles.modeOption()), value: 'instant' })
-                .children('Local first'),
-              parts
-                .radio({ element: styled(h.button, composerStyles.modeOption()), value: 'deep' })
-                .children('Cloud deep'),
+              parts.radio({ element: h.button.class(modeOptionClass), value: 'instant' }).children('Local first'),
+              parts.radio({ element: h.button.class(modeOptionClass), value: 'deep' }).children('Cloud deep'),
             ),
       }),
     ),
@@ -111,24 +115,19 @@ export const renderOptionsSheet = <Msg>(
     readonly handlers: OptionsSheetHandlers<Msg>
   },
 ) =>
-  styled(h.div, composerStyles.showOverlay())
+  h.div
+    .class(ui.sheetOverlay)
     .attr('role', 'dialog')
     .attr('aria-modal', 'true')
     .attr('aria-label', 'Translation options')
     .children(
-      styled(h.div, sheetStyles.sheetCard()).children(
-        styled(h.div, sheetStyles.sheetHeader()).children(
-          styled(h.div, sheetStyles.sheetTitleGroup()).children(
-            styled(h.h2, sheetStyles.sheetTitle()).children('Options'),
-            styled(h.p, sheetStyles.sheetSubtitle()).children(
-              'Multi-language translation, AI engine, and automatic voice playback.',
-            ),
-          ),
-          styled(
-            Button(h, { onPress: props.handlers.onClose }),
-            cx(styles.touchControl(), styles.ghostButton()),
-          ).children('Done'),
-        ),
+      h.div.class(ui.sheetCard).children(
+        renderSheetHeader(h, {
+          title: 'Options',
+          subtitle: 'Multi-language translation, AI engine, and automatic voice playback.',
+          closeLabel: 'Done',
+          onClose: props.handlers.onClose,
+        }),
         renderMultiLangSection(h, {
           nativeLanguage: props.nativeLanguage,
           targetLanguage: props.targetLanguage,
@@ -138,26 +137,39 @@ export const renderOptionsSheet = <Msg>(
           onRemove: props.handlers.onRemoveExtraLanguage,
         }),
         renderEngineSection(h, props.mode, props.handlers.onModeChange),
-        styled(h.div, sheetStyles.section()).children(
-          styled(h.span, sheetStyles.sectionLabel()).children('Speech'),
-          styled(h.div, sheetStyles.modelRow()).children(
-            styled(h.div, sheetStyles.modelInfo()).children(
-              styled(h.span, sheetStyles.modelName()).children('Auto-speak replies'),
-              styled(h.span, sheetStyles.modelMeta()).children('Read translations aloud automatically'),
-            ),
+        h.div.class(ui.sheetSection).children(
+          h.span.class(ui.sheetSectionLabel).children('Speech'),
+          h.div.class(ui.modelRow).children(
+            h.div
+              .class(ui.modelInfo)
+              .children(
+                h.span.class(ui.modelName).children('Auto-speak replies'),
+                h.span.class(ui.modelMeta).children('Read translations aloud automatically'),
+              ),
             Switch(h, {
               props: { checked: props.autoSpeak, name: 'auto-speak' },
               onToggle: ({ checked }) => props.handlers.onAutoSpeakChange(checked),
               view: (parts) =>
                 parts
-                  .root(styled(h.button, composerStyles.switchTrack()).attr('aria-label', 'Auto-speak translations'))
-                  .children(parts.thumb(styled(h.span, composerStyles.switchThumb()))),
+                  .root(
+                    h.button
+                      .class(
+                        'inline-flex items-center w-10 h-6 p-0.5 border-0 rounded-full bg-border cursor-pointer shrink-0 transition-[background-color] duration-160 ease-standard data-[checked]:bg-cobalt',
+                      )
+                      .attr('aria-label', 'Auto-speak translations'),
+                  )
+                  .children(
+                    parts.thumb(
+                      h.span.class(
+                        'block size-5 rounded-full bg-surface transition-transform duration-160 ease-standard data-[checked]:translate-x-4',
+                      ),
+                    ),
+                  ),
             }),
           ),
         ),
-        styled(
-          Button(h, { onPress: props.handlers.onOpenModels }),
-          cx(styles.touchControl(), styles.modelsTrigger()),
-        ).children(downloadIcon(h), 'Manage offline voices & Whisper'),
+        Button(h, { onPress: props.handlers.onOpenModels })
+          .class(ui.touchControl, ui.modelsTrigger)
+          .children(downloadIcon(h), 'Manage offline voices & Whisper'),
       ),
     )

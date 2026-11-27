@@ -1,6 +1,6 @@
 # simple-ai-translate
 
-Agent-native TypeScript monorepo built on **Bun**, **Effect 4**, **Effect UI** (`@effect/ui`, `@effect/ui-kit`, `@effect/ui-devtools`), **zyzz**, **Vite 8**, **Vitest 5**, **`@effect/tsgo` (`tsrs`)**, and type-aware **Oxlint (`tsrs-lint`)**.
+Agent-native TypeScript monorepo built on **Bun**, **Effect 4**, **Effect UI** (`@effect/ui`, `@effect/ui-kit`, `@effect/ui-devtools`), **Tailwind CSS v4**, **Vite 8**, **Vitest 5**, **`@effect/tsgo` (`tsrs`)**, and type-aware **Oxlint (`tsrs-lint`)**.
 
 ## Quick start
 

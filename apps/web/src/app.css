@@ -1,0 +1,141 @@
+@import 'tailwindcss';
+
+:root {
+  color-scheme: light dark;
+  --color-canvas: light-dark(oklch(0.968 0.004 250), oklch(0.148 0.01 258));
+  --color-surface: light-dark(oklch(0.996 0.002 250), oklch(0.198 0.011 258));
+  --color-surface-muted: light-dark(oklch(0.94 0.006 250), oklch(0.242 0.012 258));
+  --color-surface-hover: light-dark(oklch(0.908 0.008 250), oklch(0.282 0.014 258));
+  --color-ink: light-dark(oklch(0.175 0.014 258), oklch(0.955 0.005 248));
+  --color-ink-muted: light-dark(oklch(0.47 0.014 254), oklch(0.68 0.014 252));
+  --color-border: light-dark(oklch(0.885 0.008 250), oklch(0.295 0.014 258));
+  --color-accent: light-dark(oklch(0.19 0.016 258), oklch(0.955 0.005 248));
+  --color-accent-hover: light-dark(oklch(0.28 0.016 258), oklch(0.87 0.008 248));
+  --color-on-accent: light-dark(oklch(0.99 none none), oklch(0.15 0.01 258));
+  --color-cobalt: light-dark(oklch(0.48 0.165 256), oklch(0.72 0.145 250));
+  --color-cobalt-bg: light-dark(oklch(0.935 0.032 256), oklch(0.255 0.055 254));
+  --color-cobalt-hover: light-dark(oklch(0.895 0.048 256), oklch(0.305 0.068 254));
+  --color-live: light-dark(oklch(0.48 0.115 156), oklch(0.73 0.125 156));
+  --color-live-bg: light-dark(oklch(0.945 0.032 156), oklch(0.238 0.042 156));
+  --color-phonetic-bg: light-dark(oklch(0.958 0.006 250), oklch(0.222 0.012 258));
+  --color-danger: light-dark(oklch(0.55 0.2 27), oklch(0.71 0.19 25));
+  --color-danger-bg: light-dark(oklch(0.94 0.045 27), oklch(0.26 0.075 25));
+  --color-backdrop: light-dark(oklch(0.14 0.01 258 / 0.44), oklch(0.05 0.01 258 / 0.72));
+  --color-image-outline: light-dark(oklch(0 none none / 0.1), oklch(1 none none / 0.1));
+  --color-focus: light-dark(oklch(0.48 0.165 256), oklch(0.72 0.145 250));
+  --shadow-card:
+    0 0 0 1px light-dark(oklch(0 none none / 0.06), oklch(1 none none / 0.07)),
+    0 2px 6px light-dark(oklch(0 none none / 0.04), oklch(0 none none / 0.32)),
+    0 14px 32px light-dark(oklch(0 none none / 0.04), oklch(0 none none / 0.24));
+  --shadow-composer:
+    0 0 0 1px light-dark(oklch(0 none none / 0.08), oklch(1 none none / 0.09)),
+    0 4px 12px light-dark(oklch(0 none none / 0.06), oklch(0 none none / 0.42)),
+    0 20px 44px light-dark(oklch(0 none none / 0.07), oklch(0 none none / 0.36));
+  --shadow-control:
+    0 0 0 1px light-dark(oklch(0 none none / 0.07), oklch(1 none none / 0.08)),
+    0 1px 2px light-dark(oklch(0 none none / 0.05), oklch(0 none none / 0.35));
+}
+
+@theme inline {
+  --color-canvas: var(--color-canvas);
+  --color-surface: var(--color-surface);
+  --color-surface-muted: var(--color-surface-muted);
+  --color-surface-hover: var(--color-surface-hover);
+  --color-ink: var(--color-ink);
+  --color-ink-muted: var(--color-ink-muted);
+  --color-border: var(--color-border);
+  --color-accent: var(--color-accent);
+  --color-accent-hover: var(--color-accent-hover);
+  --color-on-accent: var(--color-on-accent);
+  --color-cobalt: var(--color-cobalt);
+  --color-cobalt-bg: var(--color-cobalt-bg);
+  --color-cobalt-hover: var(--color-cobalt-hover);
+  --color-live: var(--color-live);
+  --color-live-bg: var(--color-live-bg);
+  --color-phonetic-bg: var(--color-phonetic-bg);
+  --color-danger: var(--color-danger);
+  --color-danger-bg: var(--color-danger-bg);
+  --color-backdrop: var(--color-backdrop);
+  --color-image-outline: var(--color-image-outline);
+  --color-focus: var(--color-focus);
+  --shadow-card: var(--shadow-card);
+  --shadow-composer: var(--shadow-composer);
+  --shadow-control: var(--shadow-control);
+  --radius-chip: 12px;
+  --radius-inner: 14px;
+  --radius-card: 22px;
+  --radius-composer: 24px;
+  --font-sans:
+    'SF Pro Display', 'SF Pro Text', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    block-size: 100%;
+    inline-size: 100%;
+    margin: 0;
+    overflow-x: clip;
+  }
+
+  :root {
+    font-family: var(--font-sans);
+    font-size: 16px;
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    line-height: 1.5;
+    font-synthesis: none;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-size-adjust: 100%;
+  }
+
+  h1,
+  h2 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  button,
+  select,
+  textarea,
+  input {
+    font: inherit;
+    color: inherit;
+    touch-action: manipulation;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@utility touch-hit {
+  position: relative;
+  &::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, (100% - 44px) / 2);
+  }
+}
+
+@utility scroll-fade {
+  mask-image: linear-gradient(to bottom, black calc(100% - 26px), transparent 100%);
+}

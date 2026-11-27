@@ -1,3 +1,4 @@
+import './app.css'
 import { DevTools } from '@effect/ui-devtools'
 import { BrowserHost, HtmlHydrate } from '@effect/ui/html'
 import { Effect, Layer, Option, Schema } from 'effect'

@@ -2,11 +2,8 @@ import { Button } from '@effect/ui-kit'
 import type { Html } from '@effect/ui/html'
 import { LANGUAGE_LABELS, parseMultiTranslations } from '@simple-ai-translate/protocol'
 import type { ImageAttachment, LanguageCode, TranslationParts, TranslationSource } from '@simple-ai-translate/protocol'
-import { cx } from 'zyzz'
-import * as styles from './App.styles.ts'
 import type { ShowCardTarget } from './AppModel.ts'
 import type { LocalAiStatus } from './chat/ChatClient.ts'
-import * as modalStyles from './Composer.styles.ts'
 import {
   checkIcon,
   chevronRightIcon,
@@ -17,9 +14,8 @@ import {
   speakerIcon,
   stopIcon,
 } from './Icons.ts'
-import * as sheetStyles from './ModelsSheet.styles.ts'
-import { styled } from './Styled.ts'
 import type { TtsEngineKind } from './tts/TtsService.ts'
+import { ui } from './ui.ts'
 
 export interface ThreadMessageView {
   readonly id: string
@@ -72,13 +68,14 @@ const ttsEngineLabel = (engine: TtsEngineKind): string => {
 }
 
 const renderAiBadge = <Msg>(h: Html.H<Msg>, status: LocalAiStatus, onEnable: Msg) => {
-  if (status === 'ready') return styled(h.span, styles.statusPillLive()).children('On-device AI')
+  if (status === 'ready') return h.span.class(ui.statusPillLive).children('On-device AI')
   if (status === 'downloadable') {
-    return styled(Button(h, { onPress: onEnable }), styles.statusPillButton())
+    return Button(h, { onPress: onEnable })
+      .class(ui.statusPillButton)
       .attr('aria-label', 'Enable local AI')
       .children('Local AI')
   }
-  if (status === 'downloading') return styled(h.span, styles.statusPillLive()).children('Downloading…')
+  if (status === 'downloading') return h.span.class(ui.statusPillLive).children('Downloading…')
   return false
 }
 
@@ -93,38 +90,36 @@ export const renderHeader = <Msg>(
     readonly handlers: HeaderHandlers<Msg>
   },
 ) =>
-  styled(h.header, styles.topBar()).children(
-    styled(h.div, styles.topBarInner()).children(
-      styled(Button(h, { onPress: props.handlers.onOpenModels }), cx(styles.touchControl(), styles.modelsTrigger()))
+  h.header.class('pt-3 pb-1.5 px-3.5 bg-canvas').children(
+    h.div.class('w-full max-w-[680px] mx-auto flex items-center justify-between gap-2 min-w-0').children(
+      Button(h, { onPress: props.handlers.onOpenModels })
+        .class(ui.touchControl, ui.modelsTrigger)
         .attr('aria-label', 'Offline models')
         .children(
-          styled(h.span, props.loadedCount > 0 ? sheetStyles.dotReady() : sheetStyles.dotMuted()).attr(
-            'aria-hidden',
-            'true',
-          ),
+          h.span.class(props.loadedCount > 0 ? ui.dotReady : ui.dotMuted).attr('aria-hidden', 'true'),
           downloadIcon(h),
           props.loadedCount > 0 ? `Offline (${String(props.loadedCount)})` : 'Offline',
         ),
-      styled(h.div, styles.utilityRow()).children(
+      h.div.class('flex flex-nowrap items-center gap-1.5 shrink-0').children(
         renderAiBadge(h, props.localStatus, props.handlers.onEnableLocalAi),
-        props.lastEngine !== null &&
-          styled(h.span, styles.statusPillMuted()).children(ttsEngineLabel(props.lastEngine)),
-        styled(Button(h, { onPress: props.handlers.onOpenOptions }), cx(styles.touchControl(), styles.iconPillButton()))
+        props.lastEngine !== null && h.span.class(ui.statusPillMuted).children(ttsEngineLabel(props.lastEngine)),
+        Button(h, { onPress: props.handlers.onOpenOptions })
+          .class(ui.touchControl, 'inline-flex items-center justify-center size-[34px] bg-surface shadow-control')
           .attr('aria-label', 'Options')
           .children(
             slidersIcon(h),
-            props.hasActiveOptions && styled(h.span, styles.iconPillDot()).attr('aria-hidden', 'true'),
+            props.hasActiveOptions &&
+              h.span
+                .class('absolute top-[5px] right-[5px] size-1.5 rounded-full bg-cobalt')
+                .attr('aria-hidden', 'true'),
           ),
         props.hasMessages &&
-          styled(
-            Button(h, { onPress: props.handlers.onClear }),
-            cx(styles.touchControl(), styles.ghostButton()),
-          ).children('Clear'),
+          Button(h, { onPress: props.handlers.onClear }).class(ui.touchControl, ui.ghostButton).children('Clear'),
       ),
     ),
   )
 
-export const renderEmptyState = <Msg>(
+const renderEmptyState = <Msg>(
   h: Html.H<Msg>,
   props: {
     readonly nativeLanguage: LanguageCode
@@ -134,14 +129,21 @@ export const renderEmptyState = <Msg>(
   },
 ) => {
   const targets = [props.targetLanguage, ...props.extraTargetLanguages].map((code) => LANGUAGE_LABELS[code]).join(', ')
-  return styled(h.section, styles.emptyState()).children(
-    styled(h.h1, styles.emptyHeading()).children(`${LANGUAGE_LABELS[props.nativeLanguage]} to ${targets}`),
-    styled(h.p, styles.emptyBody()).children('Hold the mic to speak, type a phrase, or snap a menu or sign.'),
-    styled(h.div, styles.starterList()).children(
+  return h.section.class('mt-auto pt-4 pb-2 grid gap-4 justify-items-start w-full min-w-0').children(
+    h.h1
+      .class('text-[clamp(26px,22px+1.2vw,34px)] font-bold tracking-[-0.03em] leading-[1.12]')
+      .children(`${LANGUAGE_LABELS[props.nativeLanguage]} to ${targets}`),
+    h.p
+      .class('text-ink-muted max-w-[42ch] text-[16px] leading-[1.45]')
+      .children('Hold the mic to speak, type a phrase, or snap a menu or sign.'),
+    h.div.class('grid w-full bg-surface rounded-card shadow-card overflow-clip').children(
       ...STARTER_PROMPTS.map((prompt) =>
-        styled(Button(h, { onPress: props.onPickStarter(prompt) }), styles.starterRow())
+        Button(h, { onPress: props.onPickStarter(prompt) })
+          .class(
+            'w-full min-w-0 min-h-[50px] px-4 py-[13px] flex items-center justify-between gap-3 text-[14px] font-medium leading-[1.35] bg-transparent border-0 border-b border-border last:border-b-0 cursor-pointer text-start transition-[background-color,transform] duration-120 ease-standard active:bg-surface-muted active:scale-[0.99] hover:bg-surface-muted',
+          )
           .key(prompt)
-          .children(prompt, styled(h.span, styles.starterChevron()).children(chevronRightIcon(h))),
+          .children(prompt, h.span.class('text-ink-muted shrink-0').children(chevronRightIcon(h))),
       ),
     ),
   )
@@ -153,19 +155,24 @@ const sourceBadgeText = (message: ThreadMessageView): string => {
 }
 
 const renderUserTurn = <Msg>(h: Html.H<Msg>, message: ThreadMessageView) =>
-  styled(h.div, styles.sourceUtterance())
+  h.div
+    .class('grid gap-1.5 px-1 min-w-0')
     .key(message.id)
     .children(
-      styled(h.span, styles.sourceMeta()).children(LANGUAGE_LABELS[message.speakLanguage]),
+      h.span.class(ui.sourceMeta).children(LANGUAGE_LABELS[message.speakLanguage]),
       message.images.length > 0 &&
-        styled(h.div, styles.thumbGrid()).children(
-          ...message.images.map((image) =>
-            styled(h.div, styles.thumbWrap())
-              .key(image.id)
-              .children(styled(h.img, styles.thumbImage()).attr('src', image.dataUrl).attr('alt', image.name)),
+        h.div
+          .class(ui.thumbGrid)
+          .children(
+            ...message.images.map((image) =>
+              h.div
+                .class(ui.thumbWrap)
+                .key(image.id)
+                .children(h.img.class(ui.thumbImage).attr('src', image.dataUrl).attr('alt', image.name)),
+            ),
           ),
-        ),
-      message.text.length > 0 && styled(h.p, styles.sourceText()).children(message.text),
+      message.text.length > 0 &&
+        h.p.class('text-[16px] text-ink whitespace-pre-wrap wrap-anywhere').children(message.text),
     )
 
 const renderTranslationSection = <Msg>(
@@ -186,55 +193,64 @@ const renderTranslationSection = <Msg>(
   const isCopied = options.copiedKey === sectionKey
   const bodyText = primary.length > 0 ? primary : 'Translating…'
 
-  return styled(h.div, styles.translationCard())
+  return h.div
+    .class('w-full min-w-0 p-[18px] bg-surface rounded-card shadow-card grid gap-3')
     .key(sectionKey)
     .children(
-      styled(h.div, styles.cardHeader()).children(
-        styled(h.span, styles.sourceMeta()).children(LANGUAGE_LABELS[speakLanguage]),
-        props.showOrigin && styled(h.span, styles.metaText()).children(sourceBadgeText(message)),
-      ),
+      h.div
+        .class('flex flex-wrap items-center justify-between gap-2')
+        .children(
+          h.span.class(ui.sourceMeta).children(LANGUAGE_LABELS[speakLanguage]),
+          props.showOrigin &&
+            h.span.class('text-[13px] text-ink-muted tabular-nums').children(sourceBadgeText(message)),
+        ),
       message.status === 'error'
-        ? styled(h.p, styles.errorBanner()).children(message.text)
-        : styled(h.p, styles.translationPrimary()).attr('aria-live', 'polite').children(bodyText),
-      pronunciation.length > 0 &&
-        styled(h.p, styles.pronunciationStrip()).attr('aria-label', 'Pronunciation guide').children(pronunciation),
-      section.note.length > 0 && styled(h.p, styles.translationNote()).children(section.note),
-      styled(h.div, styles.cardFooter()).children(
-        styled(h.div, styles.actionGroup()).children(
-          primary.length > 0 &&
-            styled(
-              Button(h, {
-                onPress: isSpeaking ? options.onStopSpeak : options.onSpeak(sectionKey, primary, speakLanguage),
-              }),
-              styles.speakAction(),
+        ? h.p
+            .class('py-2.5 px-3.5 rounded-inner bg-danger-bg text-danger text-[14px] font-medium')
+            .children(message.text)
+        : h.p
+            .class(
+              'text-[clamp(24px,21px+0.9vw,32px)] font-semibold tracking-[-0.025em] leading-[1.24] whitespace-pre-wrap wrap-anywhere',
             )
+            .attr('aria-live', 'polite')
+            .children(bodyText),
+      pronunciation.length > 0 &&
+        h.p.class(ui.pronunciationStrip).attr('aria-label', 'Pronunciation guide').children(pronunciation),
+      section.note.length > 0 &&
+        h.p
+          .class('pt-2.5 border-t border-border text-[14px] text-ink-muted whitespace-pre-wrap leading-normal')
+          .children(section.note),
+      h.div.class('flex flex-wrap items-center justify-between gap-2 pt-0.5').children(
+        h.div.class(ui.actionGroup).children(
+          primary.length > 0 &&
+            Button(h, {
+              onPress: isSpeaking ? options.onStopSpeak : options.onSpeak(sectionKey, primary, speakLanguage),
+            })
+              .class(ui.speakAction)
               .attr('aria-label', isSpeaking ? 'Stop audio' : `Speak ${LANGUAGE_LABELS[speakLanguage]}`)
               .children(isSpeaking ? stopIcon(h) : speakerIcon(h), isSpeaking ? 'Stop' : 'Speak'),
           primary.length > 0 &&
-            styled(
-              Button(h, {
-                onPress: options.onShowCard({
-                  messageId: sectionKey,
-                  text: primary,
-                  pronunciation,
-                  language: speakLanguage,
-                }),
+            Button(h, {
+              onPress: options.onShowCard({
+                messageId: sectionKey,
+                text: primary,
+                pronunciation,
+                language: speakLanguage,
               }),
-              styles.secondaryAction(),
-            )
+            })
+              .class(ui.secondaryAction)
               .attr('aria-label', `Show ${LANGUAGE_LABELS[speakLanguage]} big`)
               .children(expandIcon(h), 'Show'),
           primary.length > 0 &&
-            styled(Button(h, { onPress: options.onCopy(sectionKey, primary) }), styles.secondaryAction()).children(
-              isCopied ? checkIcon(h) : copyIcon(h),
-              isCopied ? 'Copied' : 'Copy',
-            ),
+            Button(h, { onPress: options.onCopy(sectionKey, primary) })
+              .class(ui.secondaryAction)
+              .children(isCopied ? checkIcon(h) : copyIcon(h), isCopied ? 'Copied' : 'Copy'),
         ),
       ),
     )
 }
 
-export const renderMessage = <Msg>(
+const renderMessage = <Msg>(
   h: Html.H<Msg>,
   message: ThreadMessageView,
   isLatest: boolean,
@@ -242,7 +258,8 @@ export const renderMessage = <Msg>(
 ) => {
   if (message.role === 'user') return renderUserTurn(h, message)
   const sections = parseMultiTranslations(message.text, message.speakLanguage)
-  return styled(h.article, styles.exchangeGroup())
+  return h.article
+    .class('grid gap-3 min-w-0')
     .key(message.id)
     .children(
       ...sections.map((section, index) =>
@@ -259,9 +276,12 @@ export const renderMessage = <Msg>(
       ),
       isLatest &&
         message.status === 'done' &&
-        styled(h.div, styles.refineRow()).children(
+        h.div.class('flex flex-wrap gap-2').children(
           ...REFINE_ACTIONS.map((action) =>
-            styled(Button(h, { onPress: options.onRefine(action.prompt) }), styles.refineChip())
+            Button(h, { onPress: options.onRefine(action.prompt) })
+              .class(
+                'min-h-[36px] px-3 text-[13px] font-medium bg-surface text-ink-muted border-0 rounded-full shadow-control cursor-pointer transition-[background-color,color,transform] duration-120 ease-standard active:scale-[0.96] hover:bg-surface-muted hover:text-ink',
+              )
               .key(action.label)
               .children(action.label),
           ),
@@ -288,10 +308,13 @@ export const renderThread = <Msg>(
   },
 ) => {
   const lastMessageId = props.messages.at(-1)?.id
-  return styled(h.main, styles.threadScroll()).children(
-    styled(h.div, styles.threadInner()).children(
+  return h.main.class('overflow-y-auto overflow-x-clip overscroll-y-contain pt-3 pb-7 px-3.5 scroll-fade').children(
+    h.div.class('w-full min-h-full max-w-[680px] mx-auto flex flex-col gap-6 min-w-0').children(
       props.errorBanner !== null &&
-        styled(h.div, styles.errorBanner()).attr('role', 'alert').children(props.errorBanner),
+        h.div
+          .class('py-2.5 px-3.5 rounded-inner bg-danger-bg text-danger text-[14px] font-medium')
+          .attr('role', 'alert')
+          .children(props.errorBanner),
       ...(props.messages.length === 0
         ? [
             renderEmptyState(h, {
@@ -326,27 +349,27 @@ export const renderShowCardModal = <Msg>(
     readonly onClose: Msg
   },
 ) =>
-  styled(h.div, modalStyles.showOverlay())
+  h.div
+    .class(ui.sheetOverlay)
     .attr('role', 'dialog')
     .attr('aria-modal', 'true')
     .attr('aria-label', 'Enlarged translation card')
     .children(
-      styled(h.div, modalStyles.showCard()).children(
-        styled(h.span, styles.sourceMeta()).children(LANGUAGE_LABELS[target.language]),
-        styled(h.p, modalStyles.showCardText()).children(target.text),
-        target.pronunciation.length > 0 && styled(h.p, styles.pronunciationStrip()).children(target.pronunciation),
-        styled(h.div, styles.actionGroup()).children(
-          styled(
-            Button(h, {
-              onPress: options.isSpeaking
-                ? options.onStopSpeak
-                : options.onSpeak(target.messageId, target.text, target.language),
-            }),
-            styles.speakAction(),
-          ).children(options.isSpeaking ? stopIcon(h) : speakerIcon(h), options.isSpeaking ? 'Stop audio' : 'Speak'),
-          styled(Button(h, { onPress: options.onClose }), cx(styles.touchControl(), styles.ghostButton())).children(
-            'Close',
-          ),
+      h.div.class('w-full max-w-[680px] p-7 rounded-composer bg-surface shadow-composer grid gap-6').children(
+        h.span.class(ui.sourceMeta).children(LANGUAGE_LABELS[target.language]),
+        h.p
+          .class('text-[clamp(34px,7vw,56px)] font-bold tracking-[-0.03em] leading-[1.12] wrap-anywhere')
+          .children(target.text),
+        target.pronunciation.length > 0 && h.p.class(ui.pronunciationStrip).children(target.pronunciation),
+        h.div.class(ui.actionGroup).children(
+          Button(h, {
+            onPress: options.isSpeaking
+              ? options.onStopSpeak
+              : options.onSpeak(target.messageId, target.text, target.language),
+          })
+            .class(ui.speakAction)
+            .children(options.isSpeaking ? stopIcon(h) : speakerIcon(h), options.isSpeaking ? 'Stop audio' : 'Speak'),
+          Button(h, { onPress: options.onClose }).class(ui.touchControl, ui.ghostButton).children('Close'),
         ),
       ),
     )

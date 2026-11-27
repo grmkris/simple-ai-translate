@@ -1,12 +1,10 @@
 import type { Html } from '@effect/ui/html'
-import * as styles from './App.styles.ts'
 import { AppMessage, activeLanguagesOf } from './AppModel.ts'
 import type { AppModel } from './AppModel.ts'
 import { renderHeader, renderShowCardModal, renderThread } from './AppViews.ts'
 import { renderComposer } from './ComposerView.ts'
 import { renderModelsSheet } from './ModelsSheetView.ts'
 import { renderOptionsSheet } from './OptionsSheetView.ts'
-import { styled } from './Styled.ts'
 
 const composerHandlers = {
   onNativeChange: (language: AppModel['nativeLanguage']) => AppMessage.ChangedNativeLanguage({ language }),
@@ -57,8 +55,8 @@ export const renderAppShell = (h: Html.H<typeof AppMessage.Type>, model: AppMode
     activeLanguages.filter((code) => model.cachedVoices.includes(code)).length + (model.whisperCached ? 1 : 0)
   const hasActiveOptions = model.extraTargetLanguages.length > 0 || model.mode === 'deep' || model.autoSpeak
 
-  return styled(h.div, styles.shell()).children(
-    styled(h.div, styles.srOnly()).attr('role', 'status').attr('aria-live', 'polite').children(model.announcement),
+  return h.div.class('grid grid-rows-[auto_minmax(0,1fr)_auto] w-full h-dvh bg-canvas overflow-clip').children(
+    h.div.class('sr-only').attr('role', 'status').attr('aria-live', 'polite').children(model.announcement),
     renderHeader(h, {
       loadedCount,
       hasActiveOptions,

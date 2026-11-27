@@ -2,13 +2,9 @@ import { Button } from '@effect/ui-kit'
 import type { Html } from '@effect/ui/html'
 import { LANGUAGES, localVoicePackOf } from '@simple-ai-translate/protocol'
 import type { LanguageCode } from '@simple-ai-translate/protocol'
-import { cx } from 'zyzz'
-import * as styles from './App.styles.ts'
 import type { LocalAiStatus } from './chat/ChatClient.ts'
-import * as modalStyles from './Composer.styles.ts'
 import { checkIcon, downloadIcon, trashIcon } from './Icons.ts'
-import * as sheetStyles from './ModelsSheet.styles.ts'
-import { styled } from './Styled.ts'
+import { renderSheetHeader, ui } from './ui.ts'
 
 export interface ModelsSheetHandlers<Msg> {
   readonly onClose: Msg
@@ -37,30 +33,38 @@ const renderVoiceRow = <Msg>(
   const isBusy = props.busyModelId === `voice:${props.code}` || props.busyModelId === 'pack:trip'
   const anyBusy = props.busyModelId !== null
 
-  return styled(h.div, sheetStyles.modelRow())
+  return h.div
+    .class(ui.modelRow)
     .key(props.code)
     .children(
-      styled(h.div, sheetStyles.modelInfo()).children(
-        styled(h.div, sheetStyles.modelNameRow()).children(
-          styled(h.span, props.isCached ? sheetStyles.dotReady() : sheetStyles.dotMuted()).attr('aria-hidden', 'true'),
-          styled(h.span, sheetStyles.modelName()).children(info.label),
-          info.nativeName !== info.label && styled(h.span, sheetStyles.modelNative()).children(info.nativeName),
+      h.div
+        .class(ui.modelInfo)
+        .children(
+          h.div
+            .class('flex items-center flex-nowrap gap-1.5 min-w-0')
+            .children(
+              h.span.class(props.isCached ? ui.dotReady : ui.dotMuted).attr('aria-hidden', 'true'),
+              h.span.class(ui.modelName).children(info.label),
+              info.nativeName !== info.label &&
+                h.span.class('text-[13px] text-ink-muted font-medium').children(info.nativeName),
+            ),
+          h.span
+            .class(ui.modelMeta)
+            .children(pack !== undefined ? `${pack.label}, ${String(pack.sizeMb)} MB` : 'Device OS voice, 0 MB'),
         ),
-        styled(h.span, sheetStyles.modelMeta()).children(
-          pack !== undefined ? `${pack.label}, ${String(pack.sizeMb)} MB` : 'Device OS voice, 0 MB',
-        ),
-      ),
-      styled(h.div, sheetStyles.modelActions()).children(
+      h.div.class('flex items-center gap-1.5 shrink-0').children(
         pack === undefined
-          ? styled(h.span, styles.statusPillMuted()).children('OS voice')
+          ? h.span.class(ui.statusPillMuted).children('OS voice')
           : props.isCached
             ? [
-                styled(h.span, styles.statusPillLive()).children(checkIcon(h), 'Loaded'),
-                styled(Button(h, { props: { disabled: anyBusy }, onPress: props.onRemove }), sheetStyles.removePill())
+                h.span.class(ui.statusPillLive).children(checkIcon(h), 'Loaded'),
+                Button(h, { props: { disabled: anyBusy }, onPress: props.onRemove })
+                  .class(ui.removePill)
                   .attr('aria-label', `Remove ${info.label} voice`)
                   .children(trashIcon(h), 'Remove'),
               ]
-            : styled(Button(h, { props: { disabled: anyBusy }, onPress: props.onDownload }), sheetStyles.primaryPill())
+            : Button(h, { props: { disabled: anyBusy }, onPress: props.onDownload })
+                .class(ui.primaryPill)
                 .attr('aria-label', `Download ${info.label} voice`)
                 .children(downloadIcon(h), isBusy ? 'Downloading…' : 'Download'),
       ),
@@ -78,28 +82,31 @@ const renderWhisperRow = <Msg>(
 ) => {
   const isBusy = props.busyModelId === 'stt:whisper' || props.busyModelId === 'pack:trip'
   const anyBusy = props.busyModelId !== null
-  return styled(h.div, sheetStyles.modelRow()).children(
-    styled(h.div, sheetStyles.modelInfo()).children(
-      styled(h.div, sheetStyles.modelNameRow()).children(
-        styled(h.span, props.whisperCached ? sheetStyles.dotReady() : sheetStyles.dotMuted()).attr(
-          'aria-hidden',
-          'true',
-        ),
-        styled(h.span, sheetStyles.modelName()).children('Whisper Small (Multilingual)'),
+  return h.div.class(ui.modelRow).children(
+    h.div
+      .class(ui.modelInfo)
+      .children(
+        h.div
+          .class('flex items-center flex-nowrap gap-1.5 min-w-0')
+          .children(
+            h.span.class(props.whisperCached ? ui.dotReady : ui.dotMuted).attr('aria-hidden', 'true'),
+            h.span.class(ui.modelName).children('Whisper Small (Multilingual)'),
+          ),
+        h.span
+          .class(ui.modelMeta)
+          .children(`~${String(WHISPER_SIZE_MB)} MB, offline hold-to-talk for all 18 languages`),
       ),
-      styled(h.span, sheetStyles.modelMeta()).children(
-        `~${String(WHISPER_SIZE_MB)} MB, offline hold-to-talk for all 18 languages`,
-      ),
-    ),
-    styled(h.div, sheetStyles.modelActions()).children(
+    h.div.class('flex items-center gap-1.5 shrink-0').children(
       props.whisperCached
         ? [
-            styled(h.span, styles.statusPillLive()).children(checkIcon(h), 'Loaded'),
-            styled(Button(h, { props: { disabled: anyBusy }, onPress: props.onRemove }), sheetStyles.removePill())
+            h.span.class(ui.statusPillLive).children(checkIcon(h), 'Loaded'),
+            Button(h, { props: { disabled: anyBusy }, onPress: props.onRemove })
+              .class(ui.removePill)
               .attr('aria-label', 'Remove Whisper voice input')
               .children(trashIcon(h), 'Remove'),
           ]
-        : styled(Button(h, { props: { disabled: anyBusy }, onPress: props.onDownload }), sheetStyles.primaryPill())
+        : Button(h, { props: { disabled: anyBusy }, onPress: props.onDownload })
+            .class(ui.primaryPill)
             .attr('aria-label', 'Download Whisper voice input')
             .children(downloadIcon(h), isBusy ? 'Downloading…' : 'Download'),
     ),
@@ -107,39 +114,52 @@ const renderWhisperRow = <Msg>(
 }
 
 const renderLlmRows = <Msg>(h: Html.H<Msg>, localStatus: LocalAiStatus, onEnableLocalAi: Msg) =>
-  styled(h.div, sheetStyles.modelList()).children(
-    styled(h.div, sheetStyles.modelRow()).children(
-      styled(h.div, sheetStyles.modelInfo()).children(
-        styled(h.div, sheetStyles.modelNameRow()).children(
-          styled(h.span, localStatus === 'ready' ? sheetStyles.dotReady() : sheetStyles.dotMuted()).attr(
-            'aria-hidden',
-            'true',
-          ),
-          styled(h.span, sheetStyles.modelName()).children('Chrome On-device AI'),
+  h.div
+    .class('grid gap-2')
+    .children(
+      h.div
+        .class(ui.modelRow)
+        .children(
+          h.div
+            .class(ui.modelInfo)
+            .children(
+              h.div
+                .class('flex items-center flex-nowrap gap-1.5 min-w-0')
+                .children(
+                  h.span.class(localStatus === 'ready' ? ui.dotReady : ui.dotMuted).attr('aria-hidden', 'true'),
+                  h.span.class(ui.modelName).children('Chrome On-device AI'),
+                ),
+              h.span.class(ui.modelMeta).children('Built-in browser Gemini Nano translator'),
+            ),
+          h.div
+            .class('flex items-center gap-1.5 shrink-0')
+            .children(
+              localStatus === 'ready'
+                ? h.span.class(ui.statusPillLive).children(checkIcon(h), 'Ready')
+                : localStatus === 'downloadable'
+                  ? Button(h, { onPress: onEnableLocalAi }).class(ui.statusPillButton).children('Enable')
+                  : localStatus === 'downloading'
+                    ? h.span.class(ui.statusPillLive).children('Downloading…')
+                    : h.span.class(ui.statusPillMuted).children('Unavailable'),
+            ),
         ),
-        styled(h.span, sheetStyles.modelMeta()).children('Built-in browser Gemini Nano translator'),
-      ),
-      styled(h.div, sheetStyles.modelActions()).children(
-        localStatus === 'ready'
-          ? styled(h.span, styles.statusPillLive()).children(checkIcon(h), 'Ready')
-          : localStatus === 'downloadable'
-            ? styled(Button(h, { onPress: onEnableLocalAi }), styles.statusPillButton()).children('Enable')
-            : localStatus === 'downloading'
-              ? styled(h.span, styles.statusPillLive()).children('Downloading…')
-              : styled(h.span, styles.statusPillMuted()).children('Unavailable'),
-      ),
-    ),
-    styled(h.div, sheetStyles.modelRow()).children(
-      styled(h.div, sheetStyles.modelInfo()).children(
-        styled(h.div, sheetStyles.modelNameRow()).children(
-          styled(h.span, sheetStyles.dotReady()).attr('aria-hidden', 'true'),
-          styled(h.span, sheetStyles.modelName()).children('Alibaba Cloud backup'),
+      h.div
+        .class(ui.modelRow)
+        .children(
+          h.div
+            .class(ui.modelInfo)
+            .children(
+              h.div
+                .class('flex items-center flex-nowrap gap-1.5 min-w-0')
+                .children(
+                  h.span.class(ui.dotReady).attr('aria-hidden', 'true'),
+                  h.span.class(ui.modelName).children('Alibaba Cloud backup'),
+                ),
+              h.span.class(ui.modelMeta).children('Used for photo translation, Cloud deep, or fallback'),
+            ),
+          h.span.class(ui.statusPillMuted).children('Active'),
         ),
-        styled(h.span, sheetStyles.modelMeta()).children('Used for photo translation, Cloud deep, or fallback'),
-      ),
-      styled(h.span, styles.statusPillMuted()).children('Active'),
-    ),
-  )
+    )
 
 const renderTripPackBanner = <Msg>(
   h: Html.H<Msg>,
@@ -151,17 +171,20 @@ const renderTripPackBanner = <Msg>(
   },
 ) =>
   props.missingCount > 0 &&
-  styled(h.div, sheetStyles.tripPackBanner()).children(
-    styled(h.div, sheetStyles.tripPackText()).children(
-      styled(h.span, sheetStyles.tripPackTitle()).children('Pre-download active pack'),
-      styled(h.span, sheetStyles.tripPackMeta()).children(
-        `${String(props.missingCount)} model${props.missingCount === 1 ? '' : 's'}, ~${String(props.missingMb)} MB total`,
+  h.div.class('flex flex-wrap items-center justify-between gap-3 py-3 px-3.5 rounded-inner bg-cobalt-bg').children(
+    h.div
+      .class('grid gap-1 min-w-0')
+      .children(
+        h.span.class('text-[14px] font-semibold text-cobalt').children('Pre-download active pack'),
+        h.span
+          .class(ui.modelMeta)
+          .children(
+            `${String(props.missingCount)} model${props.missingCount === 1 ? '' : 's'}, ~${String(props.missingMb)} MB total`,
+          ),
       ),
-    ),
-    styled(
-      Button(h, { props: { disabled: props.busyModelId !== null }, onPress: props.onDownloadTripPack }),
-      sheetStyles.primaryPill(),
-    ).children(downloadIcon(h), props.busyModelId === 'pack:trip' ? 'Downloading…' : 'Download all'),
+    Button(h, { props: { disabled: props.busyModelId !== null }, onPress: props.onDownloadTripPack })
+      .class(ui.primaryPill)
+      .children(downloadIcon(h), props.busyModelId === 'pack:trip' ? 'Downloading…' : 'Download all'),
   )
 
 export const renderModelsSheet = <Msg>(
@@ -183,33 +206,28 @@ export const renderModelsSheet = <Msg>(
     (props.whisperCached ? 0 : WHISPER_SIZE_MB)
   const missingCount = missingVoicePacks.length + (props.whisperCached ? 0 : 1)
 
-  return styled(h.div, modalStyles.showOverlay())
+  return h.div
+    .class(ui.sheetOverlay)
     .attr('role', 'dialog')
     .attr('aria-modal', 'true')
     .attr('aria-label', 'Offline models')
     .children(
-      styled(h.div, sheetStyles.sheetCard()).children(
-        styled(h.div, sheetStyles.sheetHeader()).children(
-          styled(h.div, sheetStyles.sheetTitleGroup()).children(
-            styled(h.h2, sheetStyles.sheetTitle()).children('Offline models'),
-            styled(h.p, sheetStyles.sheetSubtitle()).children(
-              'Stored locally in your browser so voices and hold-to-talk work on-device.',
-            ),
-          ),
-          styled(
-            Button(h, { onPress: props.handlers.onClose }),
-            cx(styles.touchControl(), styles.ghostButton()),
-          ).children('Close'),
-        ),
+      h.div.class(ui.sheetCard).children(
+        renderSheetHeader(h, {
+          title: 'Offline models',
+          subtitle: 'Stored locally in your browser so voices and hold-to-talk work on-device.',
+          closeLabel: 'Close',
+          onClose: props.handlers.onClose,
+        }),
         renderTripPackBanner(h, {
           missingCount,
           missingMb,
           busyModelId: props.busyModelId,
           onDownloadTripPack: props.handlers.onDownloadTripPack,
         }),
-        styled(h.div, sheetStyles.section()).children(
-          styled(h.span, sheetStyles.sectionLabel()).children('Voice output (Text-to-Speech)'),
-          styled(h.div, sheetStyles.modelList()).children(
+        h.div.class(ui.sheetSection).children(
+          h.span.class(ui.sheetSectionLabel).children('Voice output (Text-to-Speech)'),
+          h.div.class('grid gap-2').children(
             ...props.activeLanguages.map((code) =>
               renderVoiceRow(h, {
                 code,
@@ -221,8 +239,8 @@ export const renderModelsSheet = <Msg>(
             ),
           ),
         ),
-        styled(h.div, sheetStyles.section()).children(
-          styled(h.span, sheetStyles.sectionLabel()).children('Voice input (Speech-to-Text)'),
+        h.div.class(ui.sheetSection).children(
+          h.span.class(ui.sheetSectionLabel).children('Voice input (Speech-to-Text)'),
           renderWhisperRow(h, {
             whisperCached: props.whisperCached,
             busyModelId: props.busyModelId,
@@ -230,10 +248,12 @@ export const renderModelsSheet = <Msg>(
             onRemove: props.handlers.onRemoveWhisper,
           }),
         ),
-        styled(h.div, sheetStyles.section()).children(
-          styled(h.span, sheetStyles.sectionLabel()).children('Translator AI'),
-          renderLlmRows(h, props.localStatus, props.handlers.onEnableLocalAi),
-        ),
+        h.div
+          .class(ui.sheetSection)
+          .children(
+            h.span.class(ui.sheetSectionLabel).children('Translator AI'),
+            renderLlmRows(h, props.localStatus, props.handlers.onEnableLocalAi),
+          ),
       ),
     )
 }

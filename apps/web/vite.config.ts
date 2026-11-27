@@ -1,6 +1,6 @@
 import { DevToolsVite } from '@effect/ui-devtools/node'
+import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
-import { zyzz } from 'zyzz/vite'
 
 const apiPort = process.env['API_PORT'] ?? '4775'
 
@@ -21,5 +21,5 @@ export default defineConfig(({ command }) => ({
     manifest: true,
     cssTarget: ['chrome123', 'edge123', 'firefox120', 'safari17.5'],
   },
-  plugins: [zyzz(), ...(command === 'serve' ? [DevToolsVite.plugin({ dispatch: true })] : [])],
+  plugins: [tailwindcss(), ...(command === 'serve' ? [DevToolsVite.plugin({ dispatch: true })] : [])],
 }))

@@ -6,7 +6,7 @@ Evergreen invariants enforced across `simple-ai-translate`. Rules here are cited
 
 - **STD-ARCH-01:** Browser code (`apps/web`) imports shared contracts (`@simple-ai-translate/protocol`), never server adapters, `node:*`/`bun:*`/`cloudflare:*` builtins, or database code (`tools/graph-check.ts`).
 - **STD-ARCH-02:** Every Effect UI Component owns only the state its own `update` mutates. Shared UI state lives in Providers (`shares`/`reads`), fetched data lives in `Query.Service`, and in-flight command status uses `h.isRunning(Command)` rather than manual loading booleans.
-- **STD-ARCH-03:** Styling uses `zyzz` tokens (`apps/web/src/zyzz.config.ts`) and sibling `<Component>.styles.ts` modules. No hand-written CSS files, no Tailwind, and no dynamic inline `style` attributes.
+- **STD-ARCH-03:** Styling uses Tailwind CSS v4 (`@tailwindcss/vite`) with semantic `oklch()` design tokens in `apps/web/src/app.css` and shared recipes in `apps/web/src/ui.ts`, applied directly via Effect UI `.class(...)` and `data-*` attributes. Avoid scattered raw CSS files and dynamic inline `style` attributes.
 
 ## STD-EFF — Effect 4 Discipline
 

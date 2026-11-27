@@ -24,7 +24,7 @@ description: Build, style, debug, and test Effect UI (@effect/ui, @effect/ui-kit
   4. In-flight Command status -> `h.isRunning(MyCommand)` (never add manual `isLoading` booleans).
 - **Commands & concurrency**: Use `Command.make` / `Command.Service`. Pick explicit overlap modes (`concurrent`, `switch`, `queue`) when overlapping triggers matter.
 - **Headless UI**: Prefer `@effect/ui-kit` (41 headless accessible components: `Button`, `Dialog`, `Select`, `Tabs`, `Popover`, `Tooltip`, `VirtualList`, etc.) and `parts` for custom headless behavior.
-- **Styling**: Use `zyzz` styles from a sibling `<Component>.styles.ts` via `styled(h.div, styles.foo())` from `apps/web/src/Styled.ts`. No hand-written CSS, no Tailwind, no inline `style` attributes.
+- **Styling**: Use Tailwind CSS v4 utility classes directly via `.class(...)` and `data-[*]:` variants backed by semantic `oklch()` tokens in `apps/web/src/app.css` and shared recipes in `apps/web/src/ui.ts`. Avoid dynamic inline `style` attributes.
 - **Services & code splitting**: Provide services per Component with `Component.provide(Layer)`. Code-split heavy Components with `Component.lazy`.
 - **Keys**: Omit `key` for a single child of a component; require unique `key` for list rows and conditional branches whose state must not carry over. Use `h.keepAlive` only when hidden children must retain state.
 
