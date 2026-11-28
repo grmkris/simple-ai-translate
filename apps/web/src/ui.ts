@@ -17,8 +17,6 @@ export const ui = {
   touchControl:
     'touch-hit border-0 rounded-full text-ink cursor-pointer shrink-0 transition-[background-color,transform] duration-120 ease-standard active:scale-[0.96] hover:bg-surface-hover',
   modelsTrigger: 'glass-pill relative inline-flex items-center justify-center size-[38px] text-ink shadow-control',
-  ghostButton:
-    'inline-flex items-center justify-center min-h-[34px] px-3 text-[13px] font-semibold whitespace-nowrap bg-surface-muted',
   statusPillLive:
     'inline-flex items-center gap-1.5 min-h-[30px] px-2.5 rounded-full text-[13px] font-semibold bg-live-bg text-live border-0 whitespace-nowrap',
   statusPillMuted:
@@ -62,7 +60,6 @@ export const renderDrawerHeader = <Msg>(
   props: {
     readonly title: string
     readonly subtitle?: string
-    readonly closeLabel: string
   },
 ) =>
   h.div
@@ -78,7 +75,6 @@ export const renderDrawerHeader = <Msg>(
               drawer.title(h.h2.class(ui.sheetTitle)).children(props.title),
               props.subtitle !== undefined && drawer.description(h.p.class(ui.sheetSubtitle)).children(props.subtitle),
             ),
-          drawer.close(h.button.class(ui.touchControl, ui.ghostButton)).children(props.closeLabel),
         ),
     )
 
@@ -89,15 +85,15 @@ export const renderDrawerSheet = <Msg>(
     readonly open: boolean
     readonly title: string
     readonly subtitle?: string
-    readonly closeLabel: string
     readonly wide?: boolean
     readonly onClose: Msg
+    readonly pinned?: (drawer: DrawerParts) => View.Content<Msg>
     readonly body: (drawer: DrawerParts) => View.Content<Msg>
   },
 ) =>
   Drawer(h, {
     key: props.key,
-    props: { open: props.open, modal: 'trap-focus', swipeDirection: 'down' },
+    props: { open: props.open, modal: 'trap-focus', swipeDirection: 'down', virtualKeyboard: true },
     onEmit: {
       RequestedClose: () => props.onClose,
       RequestedOpen: () => undefined,
@@ -116,9 +112,16 @@ export const renderDrawerSheet = <Msg>(
                 .viewport(h.div.class('drawer-viewport'))
                 .children(
                   drawer
-                    .popup(h.div.class('drawer-popup', props.wide === true && 'drawer-popup-wide'))
+                    .popup(
+                      h.div.class(
+                        'drawer-popup',
+                        props.wide === true && 'drawer-popup-wide',
+                        props.pinned !== undefined && 'drawer-popup-pinned',
+                      ),
+                    )
                     .children(
                       renderDrawerHeader(h, drawer, props),
+                      props.pinned !== undefined && props.pinned(drawer),
                       drawer.content(h.div.class('drawer-scroll')).children(props.body(drawer)),
                     ),
                 ),

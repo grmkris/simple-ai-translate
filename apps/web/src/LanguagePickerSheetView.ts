@@ -125,10 +125,9 @@ export const renderLanguagePickerSheet = <Msg>(h: Html.H<Msg>, props: LanguagePi
     key: 'language-picker-drawer',
     open: props.slot !== null,
     title: titleForSlot(activeSlot),
-    closeLabel: isMicsMode ? 'Done' : 'Close',
     onClose: props.handlers.onClose,
-    body: (drawer) =>
-      h.div.class('grid gap-3').children(
+    pinned: (drawer) =>
+      h.div.class('grid gap-2.5').children(
         isMicsMode &&
           h.div.class('flex flex-wrap items-center gap-1.5').children(
             ...props.activeLanguages.map((code) =>
@@ -147,11 +146,11 @@ export const renderLanguagePickerSheet = <Msg>(h: Html.H<Msg>, props: LanguagePi
                 ),
             ),
           ),
-        h.div.class('flex items-center gap-2 px-3 min-h-[42px] rounded-inner bg-surface-muted').children(
+        h.div.class('flex items-center gap-2 px-3 min-h-[44px] rounded-inner bg-surface-muted').children(
           h.span.class('text-ink-muted inline-flex shrink-0').children(searchIcon(h)),
           drawer
             .initialFocus(
-              h.input.class('flex-1 w-full min-w-0 bg-transparent border-0 text-[15px] text-ink outline-none'),
+              h.input.class('flex-1 w-full min-w-0 bg-transparent border-0 text-[16px] text-ink outline-none'),
             )
             .attr('type', 'search')
             .attr('aria-label', 'Search languages')
@@ -167,25 +166,26 @@ export const renderLanguagePickerSheet = <Msg>(h: Html.H<Msg>, props: LanguagePi
               { preventDefault: true },
             ),
         ),
-        h.div.class('grid gap-1 max-h-[50dvh] overflow-y-auto -mx-1 px-1').children(
-          ...(languages.length > 0
-            ? languages.map((code) =>
-                renderLanguageOption(h, {
-                  code,
-                  activeLanguages: props.activeLanguages,
-                  isMicsMode,
-                  isSelected: isMicsMode ? props.activeLanguages.includes(code) : code === selectedCode,
-                  isCached: props.cachedVoices.includes(code),
-                  canAddMore,
-                  onSelect: props.handlers.onSelect(code),
-                }),
-              )
-            : [
-                h.p
-                  .class('py-6 text-center text-[14px] text-ink-muted')
-                  .children(`No languages match "${props.query.trim()}".`),
-              ]),
-        ),
+      ),
+    body: () =>
+      h.div.class('grid gap-1 -mx-1 px-1').children(
+        ...(languages.length > 0
+          ? languages.map((code) =>
+              renderLanguageOption(h, {
+                code,
+                activeLanguages: props.activeLanguages,
+                isMicsMode,
+                isSelected: isMicsMode ? props.activeLanguages.includes(code) : code === selectedCode,
+                isCached: props.cachedVoices.includes(code),
+                canAddMore,
+                onSelect: props.handlers.onSelect(code),
+              }),
+            )
+          : [
+              h.p
+                .class('py-6 text-center text-[14px] text-ink-muted')
+                .children(`No languages match "${props.query.trim()}".`),
+            ]),
       ),
   })
 }

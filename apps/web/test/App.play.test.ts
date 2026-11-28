@@ -46,7 +46,7 @@ describe('App play', () => {
           yield* play.expect(HtmlLocator.role('tab', { name: 'Offline models (3)', hidden: true })).toExist()
           yield* play.click(HtmlLocator.role('button', { name: 'Download Spanish voice', hidden: true }))
           yield* play.expect(HtmlLocator.role('tab', { name: 'Offline models (4)', hidden: true })).toExist()
-          yield* play.click(HtmlLocator.role('button', { name: 'Done', hidden: true }))
+          yield* play.keydown('document', 'Escape')
           yield* play.expect(HtmlLocator.role('button', { name: 'Turn off auto-speak' })).toExist()
           yield* play.click(HtmlLocator.role('button', { name: 'Hold to speak English' }))
           yield* play.click(HtmlLocator.role('button', { name: 'Tap to translate' }))

@@ -21,6 +21,7 @@ import {
   slidersIcon,
   speakerIcon,
   stopIcon,
+  trashIcon,
 } from './Icons.ts'
 import { micDotClass, renderDrawerSheet, ui } from './ui.ts'
 
@@ -131,14 +132,18 @@ export const renderHeader = <Msg>(
       : null
 
   return h.header.class('w-full min-w-0 pt-3 pb-1.5 px-3.5 bg-canvas').children(
-    h.div.class('w-full max-w-[680px] mx-auto flex items-center justify-between gap-2 min-w-0').children(
+    h.div.class('w-full max-w-[680px] mx-auto flex items-center justify-end gap-2 min-w-0').children(
+      props.hasMessages &&
+        Button(h, { onPress: props.handlers.onClear })
+          .class(ui.touchControl, ui.modelsTrigger, 'text-ink-muted hover:text-ink')
+          .attr('aria-label', 'Clear conversation')
+          .attr('title', 'Clear conversation')
+          .children(trashIcon(h)),
       Button(h, { onPress: props.handlers.onOpenSettings })
         .class(ui.touchControl, ui.modelsTrigger)
         .attr('aria-label', 'Settings and offline models')
         .attr('title', 'Settings (⌘,)')
         .children(slidersIcon(h), badgeClass !== null && h.span.class(badgeClass).attr('aria-hidden', 'true')),
-      props.hasMessages &&
-        Button(h, { onPress: props.handlers.onClear }).class(ui.touchControl, ui.ghostButton).children('Clear'),
     ),
   )
 }
@@ -415,7 +420,6 @@ export const renderShowCardModal = <Msg>(
     key: 'show-card-drawer',
     open: target !== null,
     title: target !== null ? LANGUAGE_LABELS[target.language] : 'Translation card',
-    closeLabel: 'Close',
     wide: true,
     onClose: options.onClose,
     body: () =>

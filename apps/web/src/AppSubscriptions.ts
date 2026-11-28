@@ -100,6 +100,13 @@ export const appSubscriptions = ({ model }: { readonly model: AppModel }) => {
           }),
         ),
       ),
+    anySheetOpen &&
+      HtmlSubscription.onDocument('keydown', ({ key }) => {
+        if (key !== 'Escape') return undefined
+        if (model.settingsTab !== null) return AppMessage.ClosedSettingsSheet()
+        if (model.languagePickerSlot !== null) return AppMessage.ClosedLanguagePicker()
+        return AppMessage.ClosedShowCard()
+      }),
     !anySheetOpen &&
       Subscription.make(
         `desktop-shortcuts-${model.voicePhase === 'recording' ? 'rec' : 'idle'}`,

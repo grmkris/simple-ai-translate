@@ -55,6 +55,8 @@ describe('App scene', () => {
             sequence: 1,
           })
           .expectMount(StickToBottom({ messageCount: 2, tailLength: MULTI_REPLY.length }))
+          .expect(HtmlLocator.role('button', { name: 'Clear conversation' }))
+          .toExist()
           .expect(Locator.text('Kje je vlak?'))
           .toExist()
           .expect(Locator.text('火车在哪里？'))

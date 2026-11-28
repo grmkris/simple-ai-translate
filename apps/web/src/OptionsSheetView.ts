@@ -168,50 +168,47 @@ export const renderSettingsSheet = <Msg>(
     key: 'settings-drawer',
     open: props.tab !== null,
     title: 'Settings',
-    closeLabel: 'Done',
     onClose: props.handlers.onClose,
+    pinned: () => renderTabBar(h, activeTab, props.loadedCount, props.handlers.onSelectTab),
     body: () =>
-      h.div.class('grid gap-4').children(
-        renderTabBar(h, activeTab, props.loadedCount, props.handlers.onSelectTab),
-        activeTab === 'general'
-          ? h.div.class('grid gap-4').children(
-              renderMultiLangSection(h, {
-                extraTargetLanguages: props.extraTargetLanguages,
-                cachedVoices: props.cachedVoices,
-                onOpenPicker: props.handlers.onOpenExtraLanguagePicker,
-                onRemove: props.handlers.onRemoveExtraLanguage,
-              }),
-              h.div.class(ui.sheetSection).children(
-                h.span.class(ui.sheetSectionLabel).children('Voice & speech'),
-                renderSwitchRow(h, {
-                  title: 'Auto-send voice',
-                  subtitle: 'Translate on release — slide up to draft, slide left to cancel',
-                  name: 'voice-auto-send',
-                  ariaLabel: 'Auto-send voice translations',
-                  checked: props.voiceAutoSend,
-                  onChange: props.handlers.onVoiceAutoSendChange,
-                }),
-                renderSwitchRow(h, {
-                  title: 'Auto-speak replies',
-                  subtitle: 'Read translations aloud automatically',
-                  name: 'auto-speak',
-                  ariaLabel: 'Auto-speak translations',
-                  checked: props.autoSpeak,
-                  onChange: props.handlers.onAutoSpeakChange,
-                }),
-              ),
-              renderShortcutsHint(h),
-            )
-          : renderModelsContent(h, {
-              activeLanguages: props.activeLanguages,
+      activeTab === 'general'
+        ? h.div.class('grid gap-4').children(
+            renderMultiLangSection(h, {
+              extraTargetLanguages: props.extraTargetLanguages,
               cachedVoices: props.cachedVoices,
-              whisperCached: props.whisperCached,
-              offlineLlmCached: props.offlineLlmCached,
-              localStatus: props.localStatus,
-              busyModelId: props.busyModelId,
-              downloadPercent: props.downloadPercent,
-              handlers: props.handlers,
+              onOpenPicker: props.handlers.onOpenExtraLanguagePicker,
+              onRemove: props.handlers.onRemoveExtraLanguage,
             }),
-      ),
+            h.div.class(ui.sheetSection).children(
+              h.span.class(ui.sheetSectionLabel).children('Voice & speech'),
+              renderSwitchRow(h, {
+                title: 'Auto-send voice',
+                subtitle: 'Translate on release — slide up to draft, slide left to cancel',
+                name: 'voice-auto-send',
+                ariaLabel: 'Auto-send voice translations',
+                checked: props.voiceAutoSend,
+                onChange: props.handlers.onVoiceAutoSendChange,
+              }),
+              renderSwitchRow(h, {
+                title: 'Auto-speak replies',
+                subtitle: 'Read translations aloud automatically',
+                name: 'auto-speak',
+                ariaLabel: 'Auto-speak translations',
+                checked: props.autoSpeak,
+                onChange: props.handlers.onAutoSpeakChange,
+              }),
+            ),
+            renderShortcutsHint(h),
+          )
+        : renderModelsContent(h, {
+            activeLanguages: props.activeLanguages,
+            cachedVoices: props.cachedVoices,
+            whisperCached: props.whisperCached,
+            offlineLlmCached: props.offlineLlmCached,
+            localStatus: props.localStatus,
+            busyModelId: props.busyModelId,
+            downloadPercent: props.downloadPercent,
+            handlers: props.handlers,
+          }),
   })
 }
