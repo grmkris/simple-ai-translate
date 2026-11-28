@@ -9,6 +9,7 @@ import {
 } from '@simple-ai-translate/protocol'
 import { Schema } from 'effect'
 import { LocalAiStatus } from './chat/ChatClient.ts'
+import { DEFAULT_LOCAL_LLM_ID, LocalLlmId } from './chat/LocalLlmCatalog.ts'
 import { SharePackId } from './share/ModelPacker.ts'
 import { INITIAL_NEARBY_SNAPSHOT, NearbyRole, NearbySnapshot, QueuedShareFile } from './share/WebRtcShare.ts'
 import { TtsEngineKind } from './tts/TtsService.ts'
@@ -20,7 +21,14 @@ export type VoicePhase = typeof VoicePhase.Type
 export const VoiceReleaseMode = Schema.Literals(['send', 'draft', 'edit', 'cancel'])
 export type VoiceReleaseMode = typeof VoiceReleaseMode.Type
 
-export const OfflinePackKind = Schema.Literals(['fast-translate', 'qwen-llm', 'whisper'])
+export const OfflinePackKind = Schema.Literals([
+  'fast-translate',
+  'whisper',
+  'gemma-3-270m',
+  'qwen3-0.6b',
+  'gemma-3-1b',
+  'gemma-4-e2b',
+])
 export type OfflinePackKind = typeof OfflinePackKind.Type
 
 export const SettingsTab = Schema.Literals(['general', 'models', 'nearby'])
@@ -66,6 +74,7 @@ export const PersistedSession = Schema.Struct({
   mode: ChatMode,
   autoSpeak: Schema.Boolean,
   voiceAutoSend: Schema.Boolean,
+  selectedLocalLlm: Schema.optionalKey(LocalLlmId),
   messages: Schema.Array(ThreadMessage),
   sequence: Schema.Int,
 })
@@ -99,7 +108,8 @@ export const AppModel = Schema.Struct({
   cachedVoices: Schema.Array(LanguageCode),
   whisperCached: Schema.Boolean,
   fastTranslateCached: Schema.Boolean,
-  offlineLlmCached: Schema.Boolean,
+  cachedLocalLlms: Schema.Array(LocalLlmId),
+  selectedLocalLlm: LocalLlmId,
   busyModelId: Schema.NullOr(Schema.String),
   downloadPercent: Schema.NullOr(Schema.Number),
   settingsTab: Schema.NullOr(SettingsTab),
@@ -134,7 +144,7 @@ export const AppMessage = UiSchema.TaggedEnum({
     cachedVoices: Schema.Array(LanguageCode),
     whisperCached: Schema.Boolean,
     fastTranslateCached: Schema.Boolean,
-    offlineLlmCached: Schema.Boolean,
+    cachedLocalLlms: Schema.Array(LocalLlmId),
   },
   CompletedLoadHistory: { session: Schema.NullOr(PersistedSession) },
   OpenedSettingsSheet: { tab: SettingsTab },
@@ -153,13 +163,14 @@ export const AppMessage = UiSchema.TaggedEnum({
   CompletedDownloadPack: { pack: OfflinePackKind },
   ClickedRemovePack: { pack: OfflinePackKind },
   CompletedRemovePack: { pack: OfflinePackKind },
+  SelectedLocalLlm: { modelId: LocalLlmId },
   ReceivedDownloadProgress: { percent: Schema.Number },
   ClickedDownloadTripPack: {},
   CompletedDownloadTripPack: {
     cachedVoices: Schema.Array(LanguageCode),
     whisperCached: Schema.Boolean,
     fastTranslateCached: Schema.Boolean,
-    offlineLlmCached: Schema.Boolean,
+    cachedLocalLlms: Schema.Array(LocalLlmId),
   },
   FailedModelAction: { reason: Schema.String },
   RemovedExtraLanguage: { language: LanguageCode },
@@ -252,7 +263,8 @@ export const INITIAL_APP_MODEL: AppModel = {
   cachedVoices: [],
   whisperCached: false,
   fastTranslateCached: false,
-  offlineLlmCached: false,
+  cachedLocalLlms: [],
+  selectedLocalLlm: DEFAULT_LOCAL_LLM_ID,
   busyModelId: null,
   downloadPercent: null,
   settingsTab: null,

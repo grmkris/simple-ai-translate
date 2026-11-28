@@ -33,7 +33,7 @@ describe('App play', () => {
               },
             ],
             'unavailable',
-            false,
+            [],
           ),
           SpeechSynthesizer.layerTest(spoken, ['en']),
           SpeechInput.layerTest('Two espressos, please', true, 'whisper-webgpu', true),
@@ -46,8 +46,10 @@ describe('App play', () => {
           yield* play.click(HtmlLocator.role('tab', { name: 'Models (2)', hidden: true }))
           yield* play.click(HtmlLocator.role('button', { name: 'Download fast offline translator', hidden: true }))
           yield* play.expect(HtmlLocator.role('tab', { name: 'Models (3)', hidden: true })).toExist()
-          yield* play.click(HtmlLocator.role('button', { name: 'Download Spanish voice', hidden: true }))
+          yield* play.click(HtmlLocator.role('button', { name: 'Download Gemma 3 270M', hidden: true }))
           yield* play.expect(HtmlLocator.role('tab', { name: 'Models (4)', hidden: true })).toExist()
+          yield* play.click(HtmlLocator.role('button', { name: 'Download Spanish voice', hidden: true }))
+          yield* play.expect(HtmlLocator.role('tab', { name: 'Models (5)', hidden: true })).toExist()
           yield* play.keydown('document', 'Escape')
           yield* play.expect(HtmlLocator.role('button', { name: 'Turn off auto-speak' })).toExist()
           yield* play.click(HtmlLocator.role('button', { name: 'Hold to speak English' }))

@@ -1,5 +1,6 @@
 import { Button } from '@effect/ui-kit'
 import type { Html } from '@effect/ui/html'
+import { DEFAULT_LOCAL_LLM_ID, LOCAL_LLM_SPECS, isLocalLlmId, type LocalLlmId } from './chat/LocalLlmCatalog.ts'
 import { checkIcon, copyIcon, downloadIcon, paperclipIcon, shareIcon } from './Icons.ts'
 import type { SharePackId } from './share/ModelPacker.ts'
 import type { NearbyRole, NearbySnapshot, QueuedShareFile, ReceivedShareFile } from './share/WebRtcShare.ts'
@@ -112,14 +113,16 @@ const renderPackPickerSection = <Msg>(
   h: Html.H<Msg>,
   props: {
     readonly fastTranslateCached: boolean
-    readonly offlineLlmCached: boolean
+    readonly cachedLocalLlms: ReadonlyArray<LocalLlmId>
     readonly whisperCached: boolean
     readonly hasVoices: boolean
     readonly selectedPacks: ReadonlyArray<SharePackId>
     readonly onTogglePack: (pack: SharePackId) => Msg
   },
-) =>
-  h.div.class(ui.sheetSection).children(
+) => {
+  const llmOptions: ReadonlyArray<LocalLlmId> =
+    props.cachedLocalLlms.length > 0 ? props.cachedLocalLlms : [DEFAULT_LOCAL_LLM_ID]
+  return h.div.class(ui.sheetSection).children(
     h.span.class(ui.sheetSectionLabel).children('Offline models to beam'),
     h.div.class('flex flex-wrap gap-1.5').children(
       renderPackOption(h, {
@@ -143,15 +146,18 @@ const renderPackPickerSection = <Msg>(
         selected: props.selectedPacks.includes('voices'),
         onToggle: props.onTogglePack('voices'),
       }),
-      renderPackOption(h, {
-        id: 'qwen-llm',
-        label: 'Qwen3 AI',
-        ready: props.offlineLlmCached,
-        selected: props.selectedPacks.includes('qwen-llm'),
-        onToggle: props.onTogglePack('qwen-llm'),
-      }),
+      ...llmOptions.map((modelId) =>
+        renderPackOption(h, {
+          id: modelId,
+          label: props.cachedLocalLlms.length > 0 ? LOCAL_LLM_SPECS[modelId].shortLabel : 'Smart AI',
+          ready: props.cachedLocalLlms.includes(modelId),
+          selected: props.selectedPacks.includes(modelId),
+          onToggle: props.onTogglePack(modelId),
+        }),
+      ),
     ),
   )
+}
 
 const renderFilePickerSection = <Msg>(
   h: Html.H<Msg>,
@@ -188,7 +194,7 @@ const renderSendView = <Msg>(
   props: {
     readonly nearby: NearbySnapshot
     readonly fastTranslateCached: boolean
-    readonly offlineLlmCached: boolean
+    readonly cachedLocalLlms: ReadonlyArray<LocalLlmId>
     readonly whisperCached: boolean
     readonly hasVoices: boolean
     readonly selectedPacks: ReadonlyArray<SharePackId>
@@ -213,16 +219,16 @@ const renderSendView = <Msg>(
   const readySelectedPacks = props.selectedPacks.filter(
     (pack) =>
       (pack === 'fast-translate' && props.fastTranslateCached) ||
-      (pack === 'qwen-llm' && props.offlineLlmCached) ||
       (pack === 'whisper' && props.whisperCached) ||
-      (pack === 'voices' && props.hasVoices),
+      (pack === 'voices' && props.hasVoices) ||
+      (isLocalLlmId(pack) && props.cachedLocalLlms.includes(pack)),
   )
   const canStart = readySelectedPacks.length > 0 || props.queuedFiles.length > 0
 
   return h.div.class('grid gap-3.5').children(
     renderPackPickerSection(h, {
       fastTranslateCached: props.fastTranslateCached,
-      offlineLlmCached: props.offlineLlmCached,
+      cachedLocalLlms: props.cachedLocalLlms,
       whisperCached: props.whisperCached,
       hasVoices: props.hasVoices,
       selectedPacks: props.selectedPacks,
@@ -334,7 +340,7 @@ export const renderNearbyContent = <Msg>(
     readonly mode: NearbyRole
     readonly nearby: NearbySnapshot
     readonly fastTranslateCached: boolean
-    readonly offlineLlmCached: boolean
+    readonly cachedLocalLlms: ReadonlyArray<LocalLlmId>
     readonly whisperCached: boolean
     readonly hasVoices: boolean
     readonly selectedPacks: ReadonlyArray<SharePackId>

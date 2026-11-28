@@ -8,7 +8,7 @@ import {
 } from '@simple-ai-translate/protocol'
 import { Effect, Option, Schema, Stream } from 'effect'
 import { hasCacheEntry, requestWorker } from '../workers/webgpu.ts'
-import { makeTextWorkerClient, type LocalLlmClient } from './LocalLlmClient.ts'
+import { makeTextWorkerClient, type SingleWorkerClient } from './LocalLlmClient.ts'
 
 const CACHE_NAME = 'transformers-cache'
 
@@ -18,7 +18,7 @@ const TranslatedEvent = Schema.TaggedStruct('Translated', {
 })
 const decodeTranslatedEvent = Schema.decodeUnknownOption(TranslatedEvent)
 
-export type FastTranslateClient = LocalLlmClient
+export type FastTranslateClient = SingleWorkerClient
 
 export const isFastTranslateInCache = () =>
   hasCacheEntry(CACHE_NAME, (url) => url.includes('opus-mt-') && url.endsWith('.onnx'))
@@ -80,7 +80,7 @@ export const makeBrowserFastTranslateClient = (): FastTranslateClient =>
       Effect.gen(function* () {
         if (!canCoverTargets(request)) {
           return yield* new ProviderUnavailable({
-            reason: 'Selected language requires Qwen3 Smart AI or Chrome built-in AI.',
+            reason: 'Selected language requires an offline AI model (in Models) or Chrome built-in AI.',
           })
         }
         const latest = request.messages.at(-1)?.text.trim() ?? ''

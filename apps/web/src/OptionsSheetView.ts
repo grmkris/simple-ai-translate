@@ -153,7 +153,8 @@ type SettingsSheetModel = Pick<
   | 'cachedVoices'
   | 'whisperCached'
   | 'fastTranslateCached'
-  | 'offlineLlmCached'
+  | 'cachedLocalLlms'
+  | 'selectedLocalLlm'
   | 'busyModelId'
   | 'downloadPercent'
   | 'autoSpeak'
@@ -219,7 +220,8 @@ export const renderSettingsSheet = <Msg>(
               cachedVoices: props.cachedVoices,
               whisperCached: props.whisperCached,
               fastTranslateCached: props.fastTranslateCached,
-              offlineLlmCached: props.offlineLlmCached,
+              cachedLocalLlms: props.cachedLocalLlms,
+              selectedLocalLlm: props.selectedLocalLlm,
               localStatus: props.localStatus,
               busyModelId: props.busyModelId,
               downloadPercent: props.downloadPercent,
@@ -229,7 +231,7 @@ export const renderSettingsSheet = <Msg>(
               mode: props.nearbyMode,
               nearby: props.nearby,
               fastTranslateCached: props.fastTranslateCached,
-              offlineLlmCached: props.offlineLlmCached,
+              cachedLocalLlms: props.cachedLocalLlms,
               whisperCached: props.whisperCached,
               hasVoices: props.cachedVoices.length > 0,
               selectedPacks: props.nearbySelectedPacks,

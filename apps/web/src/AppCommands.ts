@@ -3,6 +3,7 @@ import { LanguageCode, localVoicePackOf } from '@simple-ai-translate/protocol'
 import { Effect, Layer, Schema } from 'effect'
 import { OfflinePackKind, PersistedSession } from './AppModel.ts'
 import { ChatTransport, LocalAiStatus } from './chat/ChatClient.ts'
+import { LocalLlmId } from './chat/LocalLlmCatalog.ts'
 import { SharePackId } from './share/ModelPacker.ts'
 import { NearbyShare, NearbyShareFailure, QueuedShareFile } from './share/WebRtcShare.ts'
 import { HistoryStore } from './storage/HistoryStore.ts'
@@ -13,7 +14,7 @@ export const ModelInventory = Schema.Struct({
   cachedVoices: Schema.Array(LanguageCode),
   whisperCached: Schema.Boolean,
   fastTranslateCached: Schema.Boolean,
-  offlineLlmCached: Schema.Boolean,
+  cachedLocalLlms: Schema.Array(LocalLlmId),
 })
 
 export class ModelPackFailure extends Schema.TaggedError<ModelPackFailure>()('ModelPackFailure', {
@@ -87,7 +88,7 @@ export class LoadModelInventory extends Command.Service<LoadModelInventory>()('L
           cachedVoices: tts.listCachedVoices(),
           whisperCached: voice.checkWhisperCached(),
           fastTranslateCached: transport.checkFastTranslateCached(),
-          offlineLlmCached: transport.checkOfflineLlmCached(),
+          cachedLocalLlms: transport.listCachedLocalLlms(),
         })
     }),
   )
@@ -115,7 +116,8 @@ const runOfflinePackAction = (
       action === 'download' ? services.transport.downloadFastTranslate() : services.transport.removeFastTranslate()
     return mapPackError(task).pipe(Effect.as(pack))
   }
-  const task = action === 'download' ? services.transport.downloadOfflineLlm() : services.transport.removeOfflineLlm()
+  const task =
+    action === 'download' ? services.transport.downloadLocalLlm(pack) : services.transport.removeLocalLlm(pack)
   return mapPackError(task).pipe(Effect.as(pack))
 }
 
@@ -198,7 +200,7 @@ export class DownloadTripPack extends Command.Service<DownloadTripPack>()('Downl
             cachedVoices: tts.listCachedVoices(),
             whisperCached: voice.checkWhisperCached(),
             fastTranslateCached: transport.checkFastTranslateCached(),
-            offlineLlmCached: transport.checkOfflineLlmCached(),
+            cachedLocalLlms: transport.listCachedLocalLlms(),
           })
         })
     }),

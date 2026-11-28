@@ -4,6 +4,12 @@ import { Effect, Stream } from 'effect'
 import type { BrowserTranslatorApi } from '../src/chat/BrowserTranslatorApi.ts'
 import { makeLocalTransport } from '../src/chat/ChatClient.ts'
 import type { FastTranslateClient } from '../src/chat/FastTranslateClient.ts'
+import {
+  resolveActiveLocalLlm,
+  stripThoughtChunk,
+  type LocalLlmId,
+  type ThoughtFilterState,
+} from '../src/chat/LocalLlmCatalog.ts'
 import type { LocalLlmClient } from '../src/chat/LocalLlmClient.ts'
 import type { PromptApi, PromptSession } from '../src/chat/PromptApi.ts'
 
@@ -24,7 +30,7 @@ const sampleRequest = (intent: 'translate' | 'draft' | 'auto' = 'auto'): ChatReq
 })
 
 const unusedLocalLlm = (): LocalLlmClient => ({
-  checkCached: async () => false,
+  listCached: async () => [],
   download: async () => undefined,
   remove: async () => undefined,
   stream: () => Stream.fail(new ProviderUnavailable({ reason: 'offline model not called' })),
@@ -158,20 +164,22 @@ describe('Local-only transport and parser', () => {
     }),
   )
 
-  it.effect('falls back to Qwen3 local worker when Chrome built-in APIs are unavailable', () =>
+  it.effect('routes preferred Gemma / Qwen local LLM when Chrome built-in APIs are unavailable', () =>
     Effect.gen(function* () {
       let localLlmCalls = 0
+      let receivedModel: LocalLlmId | undefined
       const localLlm: LocalLlmClient = {
-        checkCached: async () => true,
+        listCached: async () => ['gemma-3-270m', 'gemma-3-1b'],
         download: async () => undefined,
         remove: async () => undefined,
-        stream: () => {
+        stream: (_request, preferred) => {
           localLlmCalls += 1
+          receivedModel = preferred
           return Stream.fromIterable([
             { _tag: 'Delta' as const, text: 'Dos cafés, por favor.' },
             {
               _tag: 'Done' as const,
-              model: 'qwen3-0.6b-onnx',
+              model: 'gemma-3-1b-onnx',
               source: 'local' as const,
               speakText: 'Dos cafés, por favor.',
               pronunciation: '',
@@ -188,20 +196,40 @@ describe('Local-only transport and parser', () => {
       })
 
       expect(yield* transport.checkLocalAvailability()).toBe('unavailable')
-      expect(yield* transport.checkOfflineLlmCached()).toBe(true)
-      const events = yield* Stream.runCollect(transport.stream(sampleRequest('auto')))
+      expect(yield* transport.listCachedLocalLlms()).toEqual(['gemma-3-270m', 'gemma-3-1b'])
+      const events = yield* Stream.runCollect(transport.stream(sampleRequest('auto'), 'gemma-3-1b'))
       expect(localLlmCalls).toBe(1)
+      expect(receivedModel).toBe('gemma-3-1b')
       expect(events).toEqual([
         { _tag: 'Delta', text: 'Dos cafés, por favor.' },
         {
           _tag: 'Done',
-          model: 'qwen3-0.6b-onnx',
+          model: 'gemma-3-1b-onnx',
           source: 'local',
           speakText: 'Dos cafés, por favor.',
           pronunciation: '',
           speakLanguage: 'es',
         },
       ])
+    }),
+  )
+
+  it.effect('resolves active local LLM fallback and strips Qwen3 and Gemma 4 thought tags cleanly', () =>
+    Effect.sync(() => {
+      expect(resolveActiveLocalLlm('gemma-3-1b', ['gemma-3-270m', 'gemma-3-1b'])).toBe('gemma-3-1b')
+      expect(resolveActiveLocalLlm('gemma-4-e2b', ['gemma-3-270m'])).toBe('gemma-3-270m')
+      expect(resolveActiveLocalLlm('qwen3-0.6b', [])).toBeUndefined()
+
+      const qwenState: ThoughtFilterState = { closeTag: null }
+      const qwenOut =
+        stripThoughtChunk('<think>internal ', qwenState) + stripThoughtChunk('plan</think>Dober dan.', qwenState)
+      expect(qwenOut).toBe('Dober dan.')
+
+      const gemmaState: ThoughtFilterState = { closeTag: null }
+      const gemmaOut =
+        stripThoughtChunk('<|channel>thought\nreasoning', gemmaState) +
+        stripThoughtChunk('\n<channel|>Buenos días.', gemmaState)
+      expect(gemmaOut).toBe('Buenos días.')
     }),
   )
 

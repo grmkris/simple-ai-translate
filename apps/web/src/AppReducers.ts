@@ -8,7 +8,8 @@ import {
   type ChatTurn,
   type LanguageCode,
 } from '@simple-ai-translate/protocol'
-import type { AppModel, PersistedSession, ThreadMessage, VoiceReleaseMode } from './AppModel.ts'
+import type { AppModel, OfflinePackKind, PersistedSession, ThreadMessage, VoiceReleaseMode } from './AppModel.ts'
+import { DEFAULT_LOCAL_LLM_ID, LOCAL_LLM_SPECS, type LocalLlmId } from './chat/LocalLlmCatalog.ts'
 import type { VoiceEngineKind } from './voice/SpeechInput.ts'
 
 const MAX_PERSISTED_MESSAGES = 80
@@ -168,6 +169,7 @@ export const toPersistedSession = (model: AppModel): PersistedSession => ({
   mode: model.mode,
   autoSpeak: model.autoSpeak,
   voiceAutoSend: model.voiceAutoSend,
+  selectedLocalLlm: model.selectedLocalLlm,
   messages: model.messages.filter((entry) => entry.status === 'done').slice(-MAX_PERSISTED_MESSAGES),
   sequence: model.sequence,
 })
@@ -185,9 +187,46 @@ export const applyPersistedSession = (model: AppModel, session: PersistedSession
     mode: session.mode,
     autoSpeak: session.autoSpeak,
     voiceAutoSend: session.voiceAutoSend,
+    selectedLocalLlm: session.selectedLocalLlm ?? model.selectedLocalLlm,
     voiceReleaseMode: session.voiceAutoSend ? 'send' : 'edit',
     messages,
     sequence,
+  }
+}
+
+export const applyDownloadedPack = (model: AppModel, pack: OfflinePackKind): AppModel => {
+  const base = { ...model, busyModelId: null, downloadPercent: null }
+  if (pack === 'whisper') {
+    return { ...base, whisperCached: true, voiceSupported: true, announcement: 'Whisper Base downloaded' }
+  }
+  if (pack === 'fast-translate') {
+    return { ...base, fastTranslateCached: true, announcement: 'Fast translator ready' }
+  }
+  const cachedLocalLlms = model.cachedLocalLlms.includes(pack)
+    ? model.cachedLocalLlms
+    : [...model.cachedLocalLlms, pack]
+  return {
+    ...base,
+    cachedLocalLlms,
+    selectedLocalLlm: pack,
+    announcement: `${LOCAL_LLM_SPECS[pack].label} ready`,
+  }
+}
+
+export const applyRemovedPack = (model: AppModel, pack: OfflinePackKind): AppModel => {
+  const base = { ...model, busyModelId: null, downloadPercent: null }
+  if (pack === 'whisper') return { ...base, whisperCached: false, announcement: 'Whisper removed' }
+  if (pack === 'fast-translate') {
+    return { ...base, fastTranslateCached: false, announcement: 'Fast translator removed' }
+  }
+  const cachedLocalLlms = model.cachedLocalLlms.filter((id) => id !== pack)
+  const selectedLocalLlm: LocalLlmId =
+    model.selectedLocalLlm === pack ? (cachedLocalLlms[0] ?? DEFAULT_LOCAL_LLM_ID) : model.selectedLocalLlm
+  return {
+    ...base,
+    cachedLocalLlms,
+    selectedLocalLlm,
+    announcement: `${LOCAL_LLM_SPECS[pack].label} removed`,
   }
 }
 

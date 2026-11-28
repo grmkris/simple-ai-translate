@@ -1,6 +1,7 @@
 import type { Html } from '@effect/ui/html'
 import { AppMessage } from './AppModel.ts'
-import type { AppModel, SettingsTab } from './AppModel.ts'
+import type { AppModel, OfflinePackKind, SettingsTab } from './AppModel.ts'
+import type { LocalLlmId } from './chat/LocalLlmCatalog.ts'
 import { activeLanguagesOf } from './AppReducers.ts'
 import { renderHeader, renderShowCardModal, renderThread } from './AppViews.ts'
 import { renderComposer } from './ComposerView.ts'
@@ -39,8 +40,9 @@ const settingsSheetHandlers = {
   onVoiceAutoSendChange: (enabled: boolean) => AppMessage.ToggledVoiceAutoSend({ enabled }),
   onDownloadVoice: (language: AppModel['targetLanguage']) => AppMessage.ClickedDownloadVoice({ language }),
   onRemoveVoice: (language: AppModel['targetLanguage']) => AppMessage.ClickedRemoveVoice({ language }),
-  onDownloadPack: (pack: 'fast-translate' | 'qwen-llm' | 'whisper') => AppMessage.ClickedDownloadPack({ pack }),
-  onRemovePack: (pack: 'fast-translate' | 'qwen-llm' | 'whisper') => AppMessage.ClickedRemovePack({ pack }),
+  onDownloadPack: (pack: OfflinePackKind) => AppMessage.ClickedDownloadPack({ pack }),
+  onRemovePack: (pack: OfflinePackKind) => AppMessage.ClickedRemovePack({ pack }),
+  onSelectLocalLlm: (modelId: LocalLlmId) => AppMessage.SelectedLocalLlm({ modelId }),
   onDownloadTripPack: AppMessage.ClickedDownloadTripPack(),
   onEnableLocalAi: AppMessage.ClickedEnableLocalAi(),
   onOpenNearby: AppMessage.OpenedSettingsSheet({ tab: 'nearby' }),
@@ -74,7 +76,7 @@ export const renderAppShell = (h: Html.H<typeof AppMessage.Type>, model: AppMode
     activeLanguages.filter((code) => model.cachedVoices.includes(code)).length +
     (model.whisperCached ? 1 : 0) +
     (model.fastTranslateCached ? 1 : 0) +
-    (model.offlineLlmCached ? 1 : 0)
+    model.cachedLocalLlms.length
   const hasActiveOptions = model.autoSpeak || !model.voiceAutoSend
 
   return h.div
@@ -96,7 +98,8 @@ export const renderAppShell = (h: Html.H<typeof AppMessage.Type>, model: AppMode
         messages: model.messages,
         speakingMessageId: model.speakingMessageId,
         copiedKey: model.copiedKey,
-        canDownloadOfflineLlm: model.localAiStatus !== 'ready' && !model.fastTranslateCached && !model.offlineLlmCached,
+        canDownloadOfflineLlm:
+          model.localAiStatus !== 'ready' && !model.fastTranslateCached && model.cachedLocalLlms.length === 0,
         downloadingOfflineLlm: model.busyModelId === 'pack:fast-translate',
         downloadPercent: model.downloadPercent,
         onPickStarter: (prompt) => AppMessage.SelectedStarterPrompt({ prompt }),

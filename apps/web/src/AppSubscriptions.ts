@@ -5,6 +5,7 @@ import { Effect, Match, Stream } from 'effect'
 import { AppMessage } from './AppModel.ts'
 import type { AppModel } from './AppModel.ts'
 import { ChatTransport } from './chat/ChatClient.ts'
+import { isLocalLlmId } from './chat/LocalLlmCatalog.ts'
 import { NearbyShare } from './share/WebRtcShare.ts'
 import { SpeechInput } from './voice/SpeechInput.ts'
 import {
@@ -35,8 +36,14 @@ const mapDesktopShortcut = Match.type<DesktopShortcut>().pipe(
   Match.exhaustive,
 )
 
+const isTransportPackBusy = (busyModelId: string | null): boolean => {
+  if (busyModelId === null) return false
+  if (busyModelId === 'pack:fast-translate') return true
+  return busyModelId.startsWith('pack:') && isLocalLlmId(busyModelId.slice('pack:'.length))
+}
+
 const downloadProgressSub = (busyModelId: string | null) => {
-  if (busyModelId === 'pack:fast-translate' || busyModelId === 'pack:qwen-llm') {
+  if (isTransportPackBusy(busyModelId) && busyModelId !== null) {
     return Subscription.make(
       `download-progress-${busyModelId}`,
       Stream.unwrap(
@@ -76,7 +83,7 @@ export const appSubscriptions = ({ model }: { readonly model: AppModel }) => {
         Stream.unwrap(
           Effect.gen(function* () {
             const transport = yield* ChatTransport
-            return transport.stream(active.request).pipe(
+            return transport.stream(active.request, model.selectedLocalLlm).pipe(
               Stream.map(mapStreamEvent(active.assistantId)),
               Stream.catch((error) =>
                 Stream.succeed(AppMessage.FailedStream({ assistantId: active.assistantId, message: error.reason })),

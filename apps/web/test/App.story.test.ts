@@ -38,7 +38,7 @@ describe('App story', () => {
             cachedVoices: ['en'],
             whisperCached: false,
             fastTranslateCached: false,
-            offlineLlmCached: false,
+            cachedLocalLlms: [],
           })
           .resolve(LoadHistory, null)
           .resolve(CheckShareLink, null)
@@ -89,7 +89,7 @@ describe('App story', () => {
           cachedVoices: [],
           whisperCached: false,
           fastTranslateCached: false,
-          offlineLlmCached: false,
+          cachedLocalLlms: [],
         })
         .resolve(LoadHistory, {
           nativeLanguage: 'en',
@@ -115,6 +115,16 @@ describe('App story', () => {
         .keepPending(DownloadOfflinePack)
         .send(AppMessage.ReceivedDownloadProgress({ percent: 80 }))
         .resolve(DownloadOfflinePack, 'fast-translate')
+        .send(AppMessage.ClickedDownloadPack({ pack: 'gemma-3-270m' }))
+        .expectExact(DownloadOfflinePack)
+        .keepPending(DownloadOfflinePack)
+        .send(AppMessage.ReceivedDownloadProgress({ percent: 60 }))
+        .resolve(DownloadOfflinePack, 'gemma-3-270m')
+        .expectExact(SaveHistory)
+        .resolve(SaveHistory, Component.noop)
+        .send(AppMessage.SelectedLocalLlm({ modelId: 'gemma-3-1b' }))
+        .expectExact(SaveHistory)
+        .resolve(SaveHistory, Component.noop)
         .send(AppMessage.ClickedEnableLocalAi())
         .expectExact(EnableLocalAi)
         .resolve(EnableLocalAi, 'ready')

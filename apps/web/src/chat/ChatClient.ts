@@ -9,6 +9,7 @@ import {
 import { Context, Effect, Layer, Queue, Schema, Stream } from 'effect'
 import { browserTranslatorApi, streamWithBrowserTranslator, type BrowserTranslatorApi } from './BrowserTranslatorApi.ts'
 import { makeBrowserFastTranslateClient, type FastTranslateClient } from './FastTranslateClient.ts'
+import { DEFAULT_LOCAL_LLM_ID, LOCAL_LLM_SPECS, type LocalLlmId } from './LocalLlmCatalog.ts'
 import { makeBrowserLocalLlmClient, type LocalLlmClient } from './LocalLlmClient.ts'
 import {
   browserPromptApi,
@@ -25,19 +26,19 @@ export type LocalAiStatus = typeof LocalAiStatus.Type
 export interface ChatTransportService {
   readonly checkLocalAvailability: () => Effect.Effect<LocalAiStatus>
   readonly checkFastTranslateCached: () => Effect.Effect<boolean>
-  readonly checkOfflineLlmCached: () => Effect.Effect<boolean>
+  readonly listCachedLocalLlms: () => Effect.Effect<ReadonlyArray<LocalLlmId>>
   readonly enableLocalModel: () => Effect.Effect<LocalAiStatus>
   readonly downloadFastTranslate: () => Effect.Effect<void, ProviderUnavailable>
   readonly removeFastTranslate: () => Effect.Effect<void, ProviderUnavailable>
-  readonly downloadOfflineLlm: () => Effect.Effect<void, ProviderUnavailable>
-  readonly removeOfflineLlm: () => Effect.Effect<void, ProviderUnavailable>
+  readonly downloadLocalLlm: (modelId: LocalLlmId) => Effect.Effect<void, ProviderUnavailable>
+  readonly removeLocalLlm: (modelId: LocalLlmId) => Effect.Effect<void, ProviderUnavailable>
   readonly downloadProgressStream: () => Stream.Stream<number>
   readonly primeLocalModel: (
     nativeLanguage: LanguageCode,
     targetLanguage: LanguageCode,
     extraTargetLanguages: ReadonlyArray<LanguageCode>,
   ) => Effect.Effect<void>
-  readonly stream: (request: ChatRequest) => Stream.Stream<ChatStreamEvent, ChatError>
+  readonly stream: (request: ChatRequest, preferredLocalLlm?: LocalLlmId) => Stream.Stream<ChatStreamEvent, ChatError>
 }
 
 const mapAvailability = (availability: string): LocalAiStatus => {
@@ -70,15 +71,19 @@ export const makeLocalTransport = (options: {
   return {
     checkLocalAvailability: () => checkPromptAvailability(options.promptApi()).pipe(Effect.map(mapAvailability)),
     checkFastTranslateCached: () => Effect.promise(() => fastTranslate.checkCached()),
-    checkOfflineLlmCached: () => Effect.promise(() => localLlm.checkCached()),
+    listCachedLocalLlms: () => Effect.promise(() => localLlm.listCached()),
     enableLocalModel: () =>
       enablePromptApi(options.promptApi()).pipe(Effect.map((ready) => (ready ? 'ready' : 'unavailable'))),
     downloadFastTranslate: () =>
       runPackEffect(() => fastTranslate.download(emitProgress), 'Could not download fast translator.'),
     removeFastTranslate: () => runPackEffect(() => fastTranslate.remove(), 'Could not remove fast translator.'),
-    downloadOfflineLlm: () =>
-      runPackEffect(() => localLlm.download(emitProgress), 'Could not download Qwen3 Smart AI.'),
-    removeOfflineLlm: () => runPackEffect(() => localLlm.remove(), 'Could not remove Qwen3 Smart AI.'),
+    downloadLocalLlm: (modelId) =>
+      runPackEffect(
+        () => localLlm.download(modelId, emitProgress),
+        `Could not download ${LOCAL_LLM_SPECS[modelId].label}.`,
+      ),
+    removeLocalLlm: (modelId) =>
+      runPackEffect(() => localLlm.remove(modelId), `Could not remove ${LOCAL_LLM_SPECS[modelId].label}.`),
     downloadProgressStream: () =>
       Stream.callback<number>((queue) => {
         const listener = (percent: number) => {
@@ -107,17 +112,17 @@ export const makeLocalTransport = (options: {
         }),
       )
     },
-    stream: (request) => {
+    stream: (request, preferredLocalLlm = DEFAULT_LOCAL_LLM_ID) => {
       if (request.intent === 'draft') {
         return streamWithPromptApi(options.promptApi(), request).pipe(
-          Stream.catch(() => localLlm.stream(request)),
+          Stream.catch(() => localLlm.stream(request, preferredLocalLlm)),
           Stream.catch(() => fastTranslate.stream(request)),
         )
       }
       return streamWithBrowserTranslator(translatorApi(), request).pipe(
         Stream.catch(() => fastTranslate.stream(request)),
         Stream.catch(() => streamWithPromptApi(options.promptApi(), request)),
-        Stream.catch(() => localLlm.stream(request)),
+        Stream.catch(() => localLlm.stream(request, preferredLocalLlm)),
       )
     },
   }
@@ -131,17 +136,17 @@ export class ChatTransport extends Context.Service<ChatTransport, ChatTransportS
   static readonly layerTest = (
     events: ReadonlyArray<ChatStreamEvent>,
     localStatus: LocalAiStatus = 'unavailable',
-    initialOfflineLlmCached = false,
+    initialCachedLocalLlms: ReadonlyArray<LocalLlmId> = [],
     initialFastTranslateCached = false,
   ) => {
-    let offlineLlmCached = initialOfflineLlmCached
+    const cachedLlms = new Set<LocalLlmId>(initialCachedLocalLlms)
     let fastTranslateCached = initialFastTranslateCached
     return Layer.succeed(
       ChatTransport,
       ChatTransport.of({
         checkLocalAvailability: () => Effect.succeed(localStatus),
         checkFastTranslateCached: () => Effect.sync(() => fastTranslateCached),
-        checkOfflineLlmCached: () => Effect.sync(() => offlineLlmCached),
+        listCachedLocalLlms: () => Effect.sync(() => [...cachedLlms]),
         enableLocalModel: () => Effect.succeed('ready'),
         downloadFastTranslate: () =>
           Effect.sync(() => {
@@ -151,13 +156,13 @@ export class ChatTransport extends Context.Service<ChatTransport, ChatTransportS
           Effect.sync(() => {
             fastTranslateCached = false
           }),
-        downloadOfflineLlm: () =>
+        downloadLocalLlm: (modelId) =>
           Effect.sync(() => {
-            offlineLlmCached = true
+            cachedLlms.add(modelId)
           }),
-        removeOfflineLlm: () =>
+        removeLocalLlm: (modelId) =>
           Effect.sync(() => {
-            offlineLlmCached = false
+            cachedLlms.delete(modelId)
           }),
         downloadProgressStream: () => Stream.empty,
         primeLocalModel: () => Effect.void,

@@ -3,9 +3,13 @@ import { Html } from '@effect/ui/html'
 import { LANGUAGE_LABELS, MAX_IMAGES_PER_MESSAGE } from '@simple-ai-translate/protocol'
 import {
   PrepareAttachment,
+  downloadPackCommand,
+  downloadVoiceCommand,
   failModel,
   primeIfReady,
   releaseVoiceCommand,
+  removePackCommand,
+  removeVoiceCommand,
   saveAndPrimeCommands,
   saveHistoryCommand,
   speakCommand,
@@ -21,16 +25,12 @@ import {
   CheckVoiceSupport,
   ClearCopyDelay,
   CopyClipboard,
-  DownloadOfflinePack,
   DownloadTripPack,
-  DownloadVoicePack,
   EnableLocalAi,
   LoadHistory,
   LoadModelInventory,
   LoadReceivedNearbyFile,
   RemoveNearbyFile,
-  RemoveOfflinePack,
-  RemoveVoicePack,
   StartNearbyReceive,
   StartNearbySend,
   StopSpeaking,
@@ -40,8 +40,10 @@ import { AppMessage, AppModel, INITIAL_APP_MODEL } from './AppModel.ts'
 import {
   activeLanguagesOf,
   appendDraftText,
+  applyDownloadedPack,
   applyPersistedSession,
   applyPickedLanguage,
+  applyRemovedPack,
   completeVoiceModel,
   idleVoicePatch,
   recordingVoicePatch,
@@ -54,6 +56,7 @@ import {
 } from './AppReducers.ts'
 import { renderAppShell } from './AppShellView.ts'
 import { appSubscriptions } from './AppSubscriptions.ts'
+import { LOCAL_LLM_SPECS } from './chat/LocalLlmCatalog.ts'
 import { defaultVoiceReleaseMode, isQuickMouseTap, resolveVoiceReleaseMode } from './voice/voiceGesture.ts'
 
 export const App = Html.component({
@@ -91,8 +94,13 @@ export const App = Html.component({
           : next
       },
       CompletedCheckVoice: ($, { supported }) => $.evolve({ voiceSupported: supported }),
-      CompletedLoadModelInventory: ($, { cachedVoices, whisperCached, fastTranslateCached, offlineLlmCached }) =>
-        $.evolve({ cachedVoices: [...cachedVoices], whisperCached, fastTranslateCached, offlineLlmCached }),
+      CompletedLoadModelInventory: ($, { cachedVoices, whisperCached, fastTranslateCached, cachedLocalLlms }) =>
+        $.evolve({
+          cachedVoices: [...cachedVoices],
+          whisperCached,
+          fastTranslateCached,
+          cachedLocalLlms: [...cachedLocalLlms],
+        }),
       CompletedLoadHistory: ($, { session }) => {
         const next = applyPersistedSession($.model, session)
         const updated = $.set(next)
@@ -117,14 +125,7 @@ export const App = Html.component({
       },
       ToggledKeyboard: ($, { open }) => $.evolve({ keyboardOpen: open }),
       ClickedDownloadVoice: ($, { language }) =>
-        $.evolve({ busyModelId: `voice:${language}`, errorBanner: null }).run(
-          DownloadVoicePack.make({ language }).pipe(
-            Command.match({
-              onSuccess: (code) => AppMessage.CompletedDownloadVoice({ language: code }),
-              onFailure: failModel,
-            }),
-          ),
-        ),
+        $.evolve({ busyModelId: `voice:${language}`, errorBanner: null }).run(downloadVoiceCommand(language)),
       CompletedDownloadVoice: ($, { language }) =>
         $.evolve({
           busyModelId: null,
@@ -134,14 +135,7 @@ export const App = Html.component({
           announcement: `${LANGUAGE_LABELS[language]} voice downloaded`,
         }),
       ClickedRemoveVoice: ($, { language }) =>
-        $.evolve({ busyModelId: `voice:${language}`, errorBanner: null }).run(
-          RemoveVoicePack.make({ language }).pipe(
-            Command.match({
-              onSuccess: (code) => AppMessage.CompletedRemoveVoice({ language: code }),
-              onFailure: failModel,
-            }),
-          ),
-        ),
+        $.evolve({ busyModelId: `voice:${language}`, errorBanner: null }).run(removeVoiceCommand(language)),
       CompletedRemoveVoice: ($, { language }) =>
         $.evolve({
           busyModelId: null,
@@ -149,43 +143,31 @@ export const App = Html.component({
           announcement: `${LANGUAGE_LABELS[language]} voice removed`,
         }),
       ClickedDownloadPack: ($, { pack }) =>
-        $.evolve({ busyModelId: `pack:${pack}`, downloadPercent: 0, errorBanner: null }).run(
-          DownloadOfflinePack.make({ pack }).pipe(
-            Command.match({
-              onSuccess: (done) => AppMessage.CompletedDownloadPack({ pack: done }),
-              onFailure: failModel,
-            }),
-          ),
-        ),
-      CompletedDownloadPack: ($, { pack }) =>
-        $.evolve({
-          busyModelId: null,
-          downloadPercent: null,
-          ...(pack === 'whisper'
-            ? { whisperCached: true, voiceSupported: true, announcement: 'Whisper Base downloaded' }
-            : pack === 'fast-translate'
-              ? { fastTranslateCached: true, announcement: 'Fast translator ready' }
-              : { offlineLlmCached: true, announcement: 'Qwen3 Smart AI ready' }),
-        }),
+        $.evolve({ busyModelId: `pack:${pack}`, downloadPercent: 0, errorBanner: null }).run(downloadPackCommand(pack)),
+      CompletedDownloadPack: ($, { pack }) => {
+        const next = applyDownloadedPack($.model, pack)
+        return next.selectedLocalLlm !== $.model.selectedLocalLlm
+          ? $.set(next).run(saveHistoryCommand(next))
+          : $.set(next)
+      },
       ClickedRemovePack: ($, { pack }) =>
         $.evolve({ busyModelId: `pack:${pack}`, downloadPercent: null, errorBanner: null }).run(
-          RemoveOfflinePack.make({ pack }).pipe(
-            Command.match({
-              onSuccess: (done) => AppMessage.CompletedRemovePack({ pack: done }),
-              onFailure: failModel,
-            }),
-          ),
+          removePackCommand(pack),
         ),
-      CompletedRemovePack: ($, { pack }) =>
-        $.evolve({
-          busyModelId: null,
-          downloadPercent: null,
-          ...(pack === 'whisper'
-            ? { whisperCached: false, announcement: 'Whisper removed' }
-            : pack === 'fast-translate'
-              ? { fastTranslateCached: false, announcement: 'Fast translator removed' }
-              : { offlineLlmCached: false, announcement: 'Qwen3 Smart AI removed' }),
-        }),
+      CompletedRemovePack: ($, { pack }) => {
+        const next = applyRemovedPack($.model, pack)
+        return next.selectedLocalLlm !== $.model.selectedLocalLlm
+          ? $.set(next).run(saveHistoryCommand(next))
+          : $.set(next)
+      },
+      SelectedLocalLlm: ($, { modelId }) => {
+        const next = {
+          ...$.model,
+          selectedLocalLlm: modelId,
+          announcement: `Active AI set to ${LOCAL_LLM_SPECS[modelId].label}`,
+        }
+        return $.set(next).run(saveHistoryCommand(next))
+      },
       ReceivedDownloadProgress: ($, { percent }) => $.evolve({ downloadPercent: percent }),
       ClickedDownloadTripPack: ($) => {
         const missingLanguages = activeLanguagesOf($.model).filter((code) => !$.model.cachedVoices.includes(code))
@@ -199,14 +181,14 @@ export const App = Html.component({
           ),
         )
       },
-      CompletedDownloadTripPack: ($, { cachedVoices, whisperCached, fastTranslateCached, offlineLlmCached }) =>
+      CompletedDownloadTripPack: ($, { cachedVoices, whisperCached, fastTranslateCached, cachedLocalLlms }) =>
         $.evolve({
           busyModelId: null,
           downloadPercent: null,
           cachedVoices: [...cachedVoices],
           whisperCached,
           fastTranslateCached,
-          offlineLlmCached,
+          cachedLocalLlms: [...cachedLocalLlms],
           voiceSupported: whisperCached ? true : $.model.voiceSupported,
           announcement: 'Offline pack ready',
         }),

@@ -1,6 +1,15 @@
 import { Schema } from 'effect'
+import { isLocalLlmId, matchesLocalLlmCacheUrl } from '../chat/LocalLlmCatalog.ts'
 
-export const SharePackId = Schema.Literals(['fast-translate', 'qwen-llm', 'whisper', 'voices'])
+export const SharePackId = Schema.Literals([
+  'fast-translate',
+  'whisper',
+  'voices',
+  'gemma-3-270m',
+  'qwen3-0.6b',
+  'gemma-3-1b',
+  'gemma-4-e2b',
+])
 export type SharePackId = typeof SharePackId.Type
 
 export interface OutgoingShareItem {
@@ -38,9 +47,9 @@ const TRANSFORMERS_CACHE = 'transformers-cache'
 
 const matchesPackUrl = (pack: SharePackId, url: string): boolean => {
   if (pack === 'fast-translate') return url.includes('opus-mt-')
-  if (pack === 'qwen-llm') return url.includes('Qwen3-0.6B')
   if (pack === 'whisper') return url.includes('whisper-base') || url.includes('whisper-small')
-  return url.includes('Kokoro-82M')
+  if (pack === 'voices') return url.includes('Kokoro-82M')
+  return isLocalLlmId(pack) && matchesLocalLlmCacheUrl(pack, url)
 }
 
 const shortUrlName = (url: string): string => {

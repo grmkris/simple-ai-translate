@@ -1,8 +1,18 @@
 import { Command, Component } from '@effect/ui'
 import { LANGUAGES, type LanguageCode } from '@simple-ai-translate/protocol'
 import { Effect, Match, Schema } from 'effect'
-import { PrimeLocalAi, ReleaseHoldVoice, SaveHistory, SpeakTranslation, StartHoldVoice } from './AppCommands.ts'
-import { AppMessage, type AppModel } from './AppModel.ts'
+import {
+  DownloadOfflinePack,
+  DownloadVoicePack,
+  PrimeLocalAi,
+  ReleaseHoldVoice,
+  RemoveOfflinePack,
+  RemoveVoicePack,
+  SaveHistory,
+  SpeakTranslation,
+  StartHoldVoice,
+} from './AppCommands.ts'
+import { AppMessage, type AppModel, type OfflinePackKind } from './AppModel.ts'
 import { toPersistedSession } from './AppReducers.ts'
 import { prepareFileAttachment } from './chat/ImageAttachment.ts'
 
@@ -61,5 +71,37 @@ export const releaseVoiceCommand = () =>
     Command.match({
       onSuccess: ({ transcript, engine }) => AppMessage.CompletedVoiceTranscription({ transcript, engine }),
       onFailure: (error) => AppMessage.FailedVoiceInput({ reason: error.reason }),
+    }),
+  )
+
+export const downloadVoiceCommand = (language: LanguageCode) =>
+  DownloadVoicePack.make({ language }).pipe(
+    Command.match({
+      onSuccess: (code) => AppMessage.CompletedDownloadVoice({ language: code }),
+      onFailure: failModel,
+    }),
+  )
+
+export const removeVoiceCommand = (language: LanguageCode) =>
+  RemoveVoicePack.make({ language }).pipe(
+    Command.match({
+      onSuccess: (code) => AppMessage.CompletedRemoveVoice({ language: code }),
+      onFailure: failModel,
+    }),
+  )
+
+export const downloadPackCommand = (pack: OfflinePackKind) =>
+  DownloadOfflinePack.make({ pack }).pipe(
+    Command.match({
+      onSuccess: (done) => AppMessage.CompletedDownloadPack({ pack: done }),
+      onFailure: failModel,
+    }),
+  )
+
+export const removePackCommand = (pack: OfflinePackKind) =>
+  RemoveOfflinePack.make({ pack }).pipe(
+    Command.match({
+      onSuccess: (done) => AppMessage.CompletedRemovePack({ pack: done }),
+      onFailure: failModel,
     }),
   )

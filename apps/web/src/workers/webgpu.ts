@@ -78,25 +78,29 @@ export interface LazyModelWorker {
   readonly remove: () => Promise<void>
 }
 
+export const makeWorkerHandle = (spawn: () => Worker) => {
+  let worker: Worker | undefined
+  let sequence = 0
+  return {
+    nextId: (prefix: string) => {
+      sequence += 1
+      return `${prefix}-${String(sequence)}`
+    },
+    ensureWorker: (): Worker => {
+      if (typeof Worker === 'undefined') throw new Error('Web Workers are unavailable in this browser.')
+      worker ??= spawn()
+      return worker
+    },
+  }
+}
+
 export const makeLazyModelWorker = (options: {
   readonly prefix: string
   readonly spawn: () => Worker
   readonly checkCache: () => Promise<boolean>
 }): LazyModelWorker => {
-  let worker: Worker | undefined
+  const { nextId, ensureWorker } = makeWorkerHandle(options.spawn)
   let cached = false
-  let sequence = 0
-
-  const nextId = (prefix: string) => {
-    sequence += 1
-    return `${prefix}-${String(sequence)}`
-  }
-
-  const ensureWorker = (): Worker => {
-    if (typeof Worker === 'undefined') throw new Error('Web Workers are unavailable in this browser.')
-    worker ??= options.spawn()
-    return worker
-  }
 
   const checkCached = async (): Promise<boolean> => {
     cached = await options.checkCache()
