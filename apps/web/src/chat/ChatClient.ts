@@ -8,6 +8,7 @@ import {
 } from '@simple-ai-translate/protocol'
 import { Context, Effect, Layer, Schema, Stream } from 'effect'
 import * as Sse from 'effect/encoding/Sse'
+import { browserTranslatorApi, streamWithBrowserTranslator, type BrowserTranslatorApi } from './BrowserTranslatorApi.ts'
 import {
   browserPromptApi,
   checkPromptAvailability,
@@ -95,9 +96,11 @@ const streamFromCloudApi = (
 
 export const makeHybridTransport = (options: {
   readonly promptApi: () => PromptApi | undefined
+  readonly translatorApi?: () => BrowserTranslatorApi | undefined
   readonly fetch?: BrowserFetchLike
 }): ChatTransportService => {
   const fetchImpl = options.fetch ?? defaultBrowserFetch
+  const translatorApi = options.translatorApi ?? browserTranslatorApi
   return {
     checkLocalAvailability: () => checkPromptAvailability(options.promptApi()).pipe(Effect.map(mapAvailability)),
     enableLocalModel: () =>
@@ -118,7 +121,8 @@ export const makeHybridTransport = (options: {
       if (request.mode === 'deep') {
         return streamFromCloudApi(request, fetchImpl)
       }
-      return streamWithPromptApi(options.promptApi(), request).pipe(
+      return streamWithBrowserTranslator(translatorApi(), request).pipe(
+        Stream.catch(() => streamWithPromptApi(options.promptApi(), request)),
         Stream.catch(() => streamFromCloudApi(request, fetchImpl)),
       )
     },

@@ -49,18 +49,6 @@ export const morphIcons = <Msg>(
 export const voiceWaveGlyph = <Msg>(h: Html.H<Msg>) =>
   h.span.class('voice-wave').attr('aria-hidden', 'true').children(h.span, h.span, h.span, h.span)
 
-export const swapIcon = <Msg>(h: Html.H<Msg>, flipped = false) =>
-  h.span
-    .class('swap-spin')
-    .attr('data-flipped', flipped ? 'true' : 'false')
-    .attr('aria-hidden', 'true')
-    .children(
-      iconGlyph(h, {
-        size: 16,
-        paths: ['M7 16V4m0 0L3 8m4-4l4 4', 'M17 8v12m0 0l4-4m-4 4l-4-4'],
-      }),
-    )
-
 export const micIcon = <Msg>(h: Html.H<Msg>) =>
   iconGlyph(h, {
     size: 18,
@@ -143,14 +131,33 @@ export const chevronRightIcon = <Msg>(h: Html.H<Msg>) =>
     paths: ['M9 18l6-6-6-6'],
   })
 
-export const chevronDownIcon = <Msg>(h: Html.H<Msg>) =>
-  iconGlyph(h, {
-    size: 14,
-    paths: ['M6 9l6 6 6-6'],
-  })
-
 export const searchIcon = <Msg>(h: Html.H<Msg>) =>
   iconGlyph(h, {
     size: 16,
     paths: ['M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z', 'M21 21l-4.35-4.35'],
+  })
+
+export const plusIcon = <Msg>(h: Html.H<Msg>) =>
+  iconGlyph(h, {
+    size: 18,
+    paths: ['M12 5v14', 'M5 12h14'],
+  })
+
+export const keyboardIcon = <Msg>(h: Html.H<Msg>) =>
+  iconGlyph(h, {
+    size: 18,
+    paths: [
+      'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z',
+      'M6 10h.01',
+      'M10 10h.01',
+      'M14 10h.01',
+      'M18 10h.01',
+      'M8 15h8',
+    ],
+  })
+
+export const closeIcon = <Msg>(h: Html.H<Msg>) =>
+  iconGlyph(h, {
+    size: 15,
+    paths: ['M18 6L6 18', 'M6 6l12 12'],
   })

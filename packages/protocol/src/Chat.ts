@@ -9,6 +9,9 @@ export const MAX_EXTRA_TARGET_LANGUAGES = 2
 export const ChatMode = Schema.Literals(['instant', 'deep'])
 export type ChatMode = typeof ChatMode.Type
 
+export const ChatIntent = Schema.Literals(['translate', 'draft', 'auto'])
+export type ChatIntent = typeof ChatIntent.Type
+
 export const TranslationSource = Schema.Literals(['local', 'cloud'])
 export type TranslationSource = typeof TranslationSource.Type
 
@@ -49,6 +52,7 @@ export const ChatRequest = Schema.Struct({
     Schema.Array(LanguageCode).check(Schema.isMaxLength(MAX_EXTRA_TARGET_LANGUAGES)),
   ),
   mode: ChatMode,
+  intent: Schema.optionalKey(ChatIntent),
 })
 export type ChatRequest = typeof ChatRequest.Type
 

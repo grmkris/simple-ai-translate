@@ -25,7 +25,7 @@ import { AppMessage } from '../src/AppModel.ts'
 
 describe('App story', () => {
   it.effect(
-    'loads saved history, checks local AI and inventory on boot, adds multi-language target, saves, and auto-speaks',
+    'loads saved history, checks local AI and inventory on boot, adds multi-language mic, saves, and auto-speaks',
     () =>
       Effect.gen(function* () {
         const story = yield* Story.make(App, {})
@@ -37,7 +37,7 @@ describe('App story', () => {
           .resolve(LoadHistory, null)
           .expectExact(PrimeLocalAi)
           .resolve(PrimeLocalAi, Component.noop)
-          .send(AppMessage.AddedExtraLanguage({ language: 'ja' }))
+          .send(AppMessage.ToggledMicLanguage({ language: 'ja' }))
           .expectExact(SaveHistory, PrimeLocalAi)
           .resolve(SaveHistory, Component.noop)
           .resolve(PrimeLocalAi, Component.noop)
@@ -45,6 +45,7 @@ describe('App story', () => {
           .expectExact(SaveHistory, WarmupKokoro)
           .resolve(SaveHistory, Component.noop)
           .resolve(WarmupKokoro, Component.noop)
+          .send(AppMessage.ToggledKeyboard({ open: true }))
           .send(AppMessage.UpdatedDraft({ value: 'Two coffees, please' }))
           .send(AppMessage.SubmittedMessage())
           .send(AppMessage.ReceivedStreamDelta({ assistantId: 'a-1', text: 'Dos cafés, por favor.' }))
@@ -70,7 +71,7 @@ describe('App story', () => {
       }),
   )
 
-  it.effect('downloads and removes Slovenian Piper voice and Whisper STT, and transcribes hold-to-talk', () =>
+  it.effect('supports multi-mic hold gestures (slide-left cancel, slide-up draft, partner mic incoming)', () =>
     Effect.gen(function* () {
       const story = yield* Story.make(App, {})
       story
@@ -99,21 +100,45 @@ describe('App story', () => {
         .resolve(EnableLocalAi, 'ready')
         .expectExact(PrimeLocalAi)
         .resolve(PrimeLocalAi, Component.noop)
-        .send(AppMessage.PressedHoldVoice({ x: 200, y: 700 }))
+        .send(AppMessage.PressedHoldVoice({ language: 'en', x: 200, y: 700, pointerType: 'touch', at: 1000 }))
         .expectExact(StartHoldVoice)
         .resolve(StartHoldVoice, Component.noop)
-        .send(AppMessage.MovedHoldVoice({ x: 200, y: 620 }))
-        .send(AppMessage.ReleasedHoldVoice({ x: 200, y: 620 }))
+        .send(AppMessage.MovedHoldVoice({ x: 120, y: 700 }))
+        .send(AppMessage.ReleasedHoldVoice({ x: 120, y: 700, at: 1500 }))
         .expectExact(CancelHoldVoice)
         .resolve(CancelHoldVoice, Component.noop)
-        .send(AppMessage.PressedHoldVoice({ x: 200, y: 700 }))
+        .send(AppMessage.PressedHoldVoice({ language: 'en', x: 200, y: 700, pointerType: 'touch', at: 2000 }))
         .expectExact(StartHoldVoice)
         .resolve(StartHoldVoice, Component.noop)
-        .send(AppMessage.ReceivedLiveTranscript({ text: 'Kje je železniška' }))
-        .send(AppMessage.MovedHoldVoice({ x: 120, y: 700 }))
-        .send(AppMessage.ReleasedHoldVoice({ x: 120, y: 700 }))
+        .send(AppMessage.ReceivedLiveTranscript({ text: 'At reception, AC broken' }))
+        .send(AppMessage.MovedHoldVoice({ x: 200, y: 620 }))
+        .send(AppMessage.ReleasedHoldVoice({ x: 200, y: 620, at: 2600 }))
         .expectExact(ReleaseHoldVoice)
-        .resolve(ReleaseHoldVoice, { transcript: 'Kje je železniška postaja?', engine: 'whisper-webgpu' })
+        .resolve(ReleaseHoldVoice, {
+          transcript: 'At reception, AC is broken — ask for a fan',
+          engine: 'whisper-webgpu',
+        })
+      assert.strictEqual(story.model.messages.length, 2)
+      assert.strictEqual(story.model.activeStream?.request.intent, 'draft')
+
+      story
+        .send(AppMessage.ClickedStopStream())
+        .expectExact(SaveHistory)
+        .resolve(SaveHistory, Component.noop)
+        .send(AppMessage.PressedHoldVoice({ language: 'sl', x: 260, y: 700, pointerType: 'touch', at: 3000 }))
+        .expectExact(StartHoldVoice)
+        .resolve(StartHoldVoice, Component.noop)
+        .send(AppMessage.ReleasedHoldVoice({ x: 260, y: 700, at: 3500 }))
+        .expectExact(ReleaseHoldVoice)
+        .resolve(ReleaseHoldVoice, { transcript: 'Dober dan', engine: 'whisper-webgpu' })
+      assert.strictEqual(story.model.activeStream?.request.nativeLanguage, 'sl')
+      assert.strictEqual(story.model.activeStream?.request.targetLanguage, 'en')
+      assert.strictEqual(story.model.activeStream?.request.intent, 'translate')
+
+      story
+        .send(AppMessage.ClickedStopStream())
+        .expectExact(SaveHistory)
+        .resolve(SaveHistory, Component.noop)
         .send(AppMessage.ClickedRemoveVoice({ language: 'sl' }))
         .expectExact(RemoveVoicePack)
         .resolve(RemoveVoicePack, 'sl')
@@ -121,36 +146,10 @@ describe('App story', () => {
         .expectExact(SaveHistory, StopSpeaking)
         .resolve(SaveHistory, Component.noop)
         .resolve(StopSpeaking, Component.noop)
-      assert.strictEqual(story.model.targetLanguage, 'sl')
-      assert.strictEqual(story.model.voicePhase, 'idle')
-      assert.strictEqual(story.model.liveTranscript, '')
-      assert.strictEqual(story.model.whisperCached, true)
-      assert.deepStrictEqual(story.model.cachedVoices, [])
-      assert.strictEqual(story.model.lastVoiceEngine, 'whisper-webgpu')
-      assert.strictEqual(story.model.draft, 'Kje je železniška postaja?')
-      assert.strictEqual(story.model.messages.length, 0)
-
-      story
-        .send(AppMessage.UpdatedDraft({ value: '' }))
-        .send(AppMessage.PressedHoldVoice({ x: 200, y: 700, pointerType: 'touch', at: 1000 }))
+        .send(AppMessage.PressedHoldVoice({ language: 'en', x: 200, y: 700, pointerType: 'mouse', at: 4000 }))
         .expectExact(StartHoldVoice)
         .resolve(StartHoldVoice, Component.noop)
-        .send(AppMessage.ReleasedHoldVoice({ x: 200, y: 700, at: 1100 }))
-        .expectExact(ReleaseHoldVoice)
-        .resolve(ReleaseHoldVoice, { transcript: 'Dober dan', engine: 'whisper-webgpu' })
-      assert.strictEqual(story.model.draft, '')
-      assert.strictEqual(story.model.messages.length, 2)
-      assert.strictEqual(story.model.messages[0]?.text, 'Dober dan')
-      assert.notStrictEqual(story.model.activeStream, null)
-
-      story
-        .send(AppMessage.ClickedStopStream())
-        .expectExact(SaveHistory)
-        .resolve(SaveHistory, Component.noop)
-        .send(AppMessage.PressedHoldVoice({ x: 200, y: 700, pointerType: 'mouse', at: 2000 }))
-        .expectExact(StartHoldVoice)
-        .resolve(StartHoldVoice, Component.noop)
-        .send(AppMessage.ReleasedHoldVoice({ x: 200, y: 700, at: 2080 }))
+        .send(AppMessage.ReleasedHoldVoice({ x: 200, y: 700, at: 4080 }))
       assert.strictEqual(story.model.voicePhase, 'recording')
       assert.strictEqual(story.model.voiceHandsFree, true)
 
@@ -159,7 +158,7 @@ describe('App story', () => {
         .expectExact(ReleaseHoldVoice)
         .resolve(ReleaseHoldVoice, { transcript: 'Hvala lepa', engine: 'whisper-webgpu' })
       assert.strictEqual(story.model.voicePhase, 'idle')
-      assert.strictEqual(story.model.voiceHandsFree, false)
+      assert.strictEqual(story.model.keyboardOpen, true)
       assert.strictEqual(story.model.draft, 'Hvala lepa')
     }),
   )

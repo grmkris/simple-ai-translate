@@ -24,9 +24,10 @@ const mapStreamEvent = (assistantId: string) =>
   )
 
 const mapDesktopShortcut = Match.type<DesktopShortcut>().pipe(
-  Match.tag('OpenLanguagePicker', () => AppMessage.OpenedLanguagePicker({ slot: 'target' })),
+  Match.tag('OpenLanguagePicker', () => AppMessage.OpenedLanguagePicker({ slot: 'mics' })),
   Match.tag('OpenSettings', () => AppMessage.OpenedSettingsSheet({ tab: 'general' })),
   Match.tag('SwapLanguages', () => AppMessage.ClickedSwapLanguages()),
+  Match.tag('ToggleKeyboard', () => AppMessage.ToggledKeyboard({ open: true })),
   Match.tag('ToggleVoice', () => AppMessage.ToggledHandsFreeVoice()),
   Match.tag('CancelVoice', () => AppMessage.CancelledHoldVoice()),
   Match.tag('FinishVoice', () => AppMessage.ToggledHandsFreeVoice()),

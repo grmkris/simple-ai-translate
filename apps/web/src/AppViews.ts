@@ -1,7 +1,13 @@
 import { Button } from '@effect/ui-kit'
 import type { Html } from '@effect/ui/html'
 import { LANGUAGE_LABELS, parseMultiTranslations } from '@simple-ai-translate/protocol'
-import type { ImageAttachment, LanguageCode, TranslationParts, TranslationSource } from '@simple-ai-translate/protocol'
+import type {
+  ChatIntent,
+  ImageAttachment,
+  LanguageCode,
+  TranslationParts,
+  TranslationSource,
+} from '@simple-ai-translate/protocol'
 import type { ShowCardTarget } from './AppModel.ts'
 import {
   checkIcon,
@@ -13,7 +19,7 @@ import {
   speakerIcon,
   stopIcon,
 } from './Icons.ts'
-import { renderDrawerSheet, ui } from './ui.ts'
+import { micDotClass, renderDrawerSheet, ui } from './ui.ts'
 
 export interface ThreadMessageView {
   readonly id: string
@@ -26,6 +32,9 @@ export interface ThreadMessageView {
   readonly speakText: string
   readonly pronunciation: string
   readonly speakLanguage: LanguageCode
+  readonly intent?: ChatIntent
+  readonly incoming?: boolean
+  readonly sourcePrompt?: string
 }
 
 export interface HeaderHandlers<Msg> {
@@ -34,6 +43,7 @@ export interface HeaderHandlers<Msg> {
 }
 
 export interface MessageHandlers<Msg> {
+  readonly activeLanguages: ReadonlyArray<LanguageCode>
   readonly targetLanguage: LanguageCode
   readonly speakingMessageId: string | null
   readonly copiedKey: string | null
@@ -42,19 +52,20 @@ export interface MessageHandlers<Msg> {
   readonly onCopy: (key: string, text: string) => Msg
   readonly onShowCard: (target: ShowCardTarget) => Msg
   readonly onRefine: (instruction: string) => Msg
+  readonly onLiteralTranslate: (text: string, fromLanguage: LanguageCode) => Msg
 }
 
 const STARTER_PROMPTS = [
   'Two espressos and still water, please.',
-  'Which platform does the next train leave from?',
+  "I'm at hotel reception, our AC is broken — ask politely for another room or a fan.",
   'Does this dish contain nuts or dairy?',
-  'Can we pay by card here?',
+  'Which platform does the next train leave from?',
 ] as const
 
 const REFINE_ACTIONS = [
-  { label: 'More polite', prompt: 'Rewrite the previous translation in a more polite register.' },
-  { label: 'Shorter', prompt: 'Make the previous translation shorter and simpler to say aloud.' },
-  { label: 'Explain words', prompt: 'Explain the key words in the previous translation.' },
+  { label: 'More polite', prompt: 'Rewrite the previous phrase in a more polite register.' },
+  { label: 'Shorter', prompt: 'Make the previous phrase shorter and easier to say aloud.' },
+  { label: 'Firmer', prompt: 'Make the previous phrase slightly firmer while staying polite.' },
 ] as const
 
 export const renderHeader = <Msg>(
@@ -104,8 +115,13 @@ const renderEmptyState = <Msg>(
     ),
   )
 
-const renderUserTurn = <Msg>(h: Html.H<Msg>, message: ThreadMessageView) =>
-  h.div
+const renderUserTurn = <Msg>(
+  h: Html.H<Msg>,
+  message: ThreadMessageView,
+  activeLanguages: ReadonlyArray<LanguageCode>,
+) => {
+  const showDot = activeLanguages.length > 2 || message.incoming === true
+  return h.div
     .class('grid gap-1.5 px-1 min-w-0')
     .key(message.id)
     .children(
@@ -121,8 +137,14 @@ const renderUserTurn = <Msg>(h: Html.H<Msg>, message: ThreadMessageView) =>
             ),
           ),
       message.text.length > 0 &&
-        h.p.class('text-[16px] text-ink-muted whitespace-pre-wrap wrap-anywhere').children(message.text),
+        h.p
+          .class('flex items-baseline gap-2 text-[15.5px] text-ink-muted whitespace-pre-wrap wrap-anywhere')
+          .children(
+            showDot && h.span.class(micDotClass(message.speakLanguage, activeLanguages)).attr('aria-hidden', 'true'),
+            h.span.children(message.text),
+          ),
     )
+}
 
 const renderSectionActions = <Msg>(
   h: Html.H<Msg>,
@@ -173,6 +195,7 @@ const renderTranslationSection = <Msg>(
     readonly sectionKey: string
     readonly showLanguageLabel: boolean
     readonly showStreamingTag: boolean
+    readonly showLiteralFlip: boolean
     readonly options: MessageHandlers<Msg>
   },
 ) => {
@@ -181,19 +204,37 @@ const renderTranslationSection = <Msg>(
   const pronunciation = section.pronunciation
   const speakLanguage = section.speakLanguage
   const bodyText = primary.length > 0 ? primary : 'Translating…'
-  const hasMeta = props.showLanguageLabel || props.showStreamingTag
+  const hasMeta = props.showLanguageLabel || props.showStreamingTag || props.showLiteralFlip
+  const sourcePrompt = message.sourcePrompt ?? ''
 
   return h.div
-    .class('w-full min-w-0 p-[18px] bg-surface rounded-card shadow-card grid gap-3')
+    .class(
+      'w-full min-w-0 p-[18px] bg-surface rounded-card shadow-card grid gap-3',
+      message.incoming === true && 'border-s-[3px] border-s-live ps-[15px]',
+    )
     .key(sectionKey)
     .children(
       hasMeta &&
-        h.div
-          .class('flex flex-wrap items-center justify-between gap-2')
-          .children(
-            props.showLanguageLabel && h.span.class(ui.sourceMeta).children(LANGUAGE_LABELS[speakLanguage]),
-            props.showStreamingTag && h.span.class('text-[13px] text-ink-muted tabular-nums').children('Translating…'),
-          ),
+        h.div.class('flex flex-wrap items-center justify-between gap-2').children(
+          props.showLanguageLabel
+            ? h.span
+                .class('inline-flex items-center gap-1.5 text-[13px] font-semibold text-ink-muted')
+                .children(
+                  h.span.class(micDotClass(speakLanguage, options.activeLanguages)).attr('aria-hidden', 'true'),
+                  LANGUAGE_LABELS[speakLanguage],
+                )
+            : h.span,
+          props.showStreamingTag
+            ? h.span.class('text-[13px] text-ink-muted tabular-nums').children('Translating…')
+            : props.showLiteralFlip &&
+                Button(h, {
+                  onPress: options.onLiteralTranslate(sourcePrompt, options.activeLanguages[0] ?? 'en'),
+                })
+                  .class(
+                    'px-2 py-1 rounded-full border-0 bg-transparent text-[12px] font-medium text-ink-muted cursor-pointer hover:bg-surface-muted hover:text-ink',
+                  )
+                  .children('Literal'),
+        ),
       message.status === 'error'
         ? h.p
             .class('py-2.5 px-3.5 rounded-inner bg-danger-bg text-danger text-[14px] font-medium')
@@ -220,7 +261,7 @@ const renderMessage = <Msg>(
   isLatest: boolean,
   options: MessageHandlers<Msg>,
 ) => {
-  if (message.role === 'user') return renderUserTurn(h, message)
+  if (message.role === 'user') return renderUserTurn(h, message, options.activeLanguages)
   const sections = parseMultiTranslations(message.text, message.speakLanguage)
   return h.article
     .class('grid gap-3 min-w-0')
@@ -234,13 +275,20 @@ const renderMessage = <Msg>(
               ? { ...section, pronunciation: message.pronunciation }
               : section,
           sectionKey: sections.length === 1 ? message.id : `${message.id}-${section.speakLanguage}-${String(index)}`,
-          showLanguageLabel: sections.length > 1 || section.speakLanguage !== options.targetLanguage,
+          showLanguageLabel:
+            sections.length > 1 || message.incoming === true || section.speakLanguage !== options.targetLanguage,
           showStreamingTag: index === 0 && message.status === 'streaming',
+          showLiteralFlip:
+            index === 0 &&
+            message.status === 'done' &&
+            message.intent === 'draft' &&
+            (message.sourcePrompt?.length ?? 0) > 0,
           options,
         }),
       ),
       isLatest &&
         message.status === 'done' &&
+        message.incoming !== true &&
         h.div.class('flex flex-wrap gap-2').children(
           ...REFINE_ACTIONS.map((action) =>
             Button(h, { onPress: options.onRefine(action.prompt) })
@@ -256,45 +304,28 @@ const renderMessage = <Msg>(
 
 export const renderThread = <Msg>(
   h: Html.H<Msg>,
-  props: {
+  props: MessageHandlers<Msg> & {
     readonly errorBanner: string | null
-    readonly targetLanguage: LanguageCode
     readonly messages: ReadonlyArray<ThreadMessageView>
-    readonly speakingMessageId: string | null
-    readonly copiedKey: string | null
     readonly onPickStarter: (prompt: string) => Msg
-    readonly onSpeak: (messageId: string, text: string, language: LanguageCode) => Msg
-    readonly onStopSpeak: Msg
-    readonly onCopy: (key: string, text: string) => Msg
-    readonly onShowCard: (target: ShowCardTarget) => Msg
-    readonly onRefine: (instruction: string) => Msg
   },
 ) => {
   const lastMessageId = props.messages.at(-1)?.id
   return h.main
     .class('w-full min-w-0 min-h-0 overflow-y-auto overflow-x-clip overscroll-y-contain pt-3 pb-7 px-3.5 scroll-fade')
     .children(
-      h.div.class('w-full min-h-full max-w-[680px] mx-auto flex flex-col gap-5 min-w-0').children(
-        props.errorBanner !== null &&
-          h.div
-            .class('py-2.5 px-3.5 rounded-inner bg-danger-bg text-danger text-[14px] font-medium')
-            .attr('role', 'alert')
-            .children(props.errorBanner),
-        ...(props.messages.length === 0
-          ? [renderEmptyState(h, { onPickStarter: props.onPickStarter })]
-          : props.messages.map((message) =>
-              renderMessage(h, message, message.id === lastMessageId, {
-                targetLanguage: props.targetLanguage,
-                speakingMessageId: props.speakingMessageId,
-                copiedKey: props.copiedKey,
-                onSpeak: props.onSpeak,
-                onStopSpeak: props.onStopSpeak,
-                onCopy: props.onCopy,
-                onShowCard: props.onShowCard,
-                onRefine: props.onRefine,
-              }),
-            )),
-      ),
+      h.div
+        .class('w-full min-h-full max-w-[680px] mx-auto flex flex-col gap-5 min-w-0')
+        .children(
+          props.errorBanner !== null &&
+            h.div
+              .class('py-2.5 px-3.5 rounded-inner bg-danger-bg text-danger text-[14px] font-medium')
+              .attr('role', 'alert')
+              .children(props.errorBanner),
+          ...(props.messages.length === 0
+            ? [renderEmptyState(h, { onPickStarter: props.onPickStarter })]
+            : props.messages.map((message) => renderMessage(h, message, message.id === lastMessageId, props))),
+        ),
     )
 }
 

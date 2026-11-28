@@ -1,5 +1,6 @@
 export {
   ChatError,
+  ChatIntent,
   ChatMode,
   ChatRequest,
   ChatRole,

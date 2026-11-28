@@ -1,8 +1,17 @@
 import type { Component, View } from '@effect/ui'
 import { Drawer } from '@effect/ui-kit'
 import type { Html } from '@effect/ui/html'
+import type { LanguageCode } from '@simple-ai-translate/protocol'
 
 export type DrawerParts = Component.Headless.Parts<typeof Drawer>
+
+const MIC_DOT_TONES = ['bg-cobalt', 'bg-live', 'bg-amber', 'bg-rose'] as const
+
+export const micDotClass = (code: LanguageCode, activeLanguages: ReadonlyArray<LanguageCode>): string => {
+  const index = activeLanguages.indexOf(code)
+  const tone = MIC_DOT_TONES[(index >= 0 ? index : 0) % MIC_DOT_TONES.length] ?? 'bg-cobalt'
+  return `inline-block size-[7px] rounded-full shrink-0 ${tone}`
+}
 
 export const ui = {
   touchControl:

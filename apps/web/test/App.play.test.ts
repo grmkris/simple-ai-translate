@@ -10,7 +10,7 @@ import { SpeechInput } from '../src/voice/SpeechInput.ts'
 
 describe('App play', () => {
   it.effect(
-    'loads model inventory, configures Settings, transcribes via Whisper, auto-speaks, and persists history across reloads',
+    'configures Settings, adds a 3rd mic, speaks via Whisper multi-mic, auto-speaks, and persists across reloads',
     () =>
       Effect.gen(function* () {
         const spoken: Array<SpeakRequest> = []
@@ -47,7 +47,7 @@ describe('App play', () => {
           yield* play.click(HtmlLocator.role('button', { name: 'Done', hidden: true }))
           yield* play.expect(HtmlLocator.role('button', { name: 'Switch back to Local first' })).toExist()
           yield* play.expect(HtmlLocator.role('button', { name: 'Turn off auto-speak' })).toExist()
-          yield* play.click(HtmlLocator.role('button', { name: 'Hold to talk' }))
+          yield* play.click(HtmlLocator.role('button', { name: 'Hold to speak English' }))
           yield* play.click(HtmlLocator.role('button', { name: 'Tap to translate' }))
           yield* play.expect(Locator.text('Dos espressos, por favor.')).toExist()
           yield* play.expect(Locator.text('dohs eh-SPREH-sohs')).toExist()

@@ -5,17 +5,18 @@ export interface PointerPoint {
   readonly y: number
 }
 
-export type VoiceGestureMode = 'send' | 'edit' | 'cancel'
+export type VoiceGestureMode = 'send' | 'draft' | 'edit' | 'cancel'
 
 export type DesktopShortcut =
   | { readonly _tag: 'OpenLanguagePicker' }
   | { readonly _tag: 'OpenSettings' }
   | { readonly _tag: 'SwapLanguages' }
+  | { readonly _tag: 'ToggleKeyboard' }
   | { readonly _tag: 'ToggleVoice' }
   | { readonly _tag: 'CancelVoice' }
   | { readonly _tag: 'FinishVoice' }
 
-const GESTURE_THRESHOLD_PX = 55
+const GESTURE_THRESHOLD_PX = 50
 const QUICK_TAP_MS = 280
 
 export const defaultVoiceReleaseMode = (voiceAutoSend: boolean): 'send' | 'edit' => (voiceAutoSend ? 'send' : 'edit')
@@ -44,8 +45,8 @@ export const resolveVoiceReleaseMode = (
   if (origin === null) return baseMode
   const dx = current.x - origin.x
   const dy = current.y - origin.y
-  if (dy < -GESTURE_THRESHOLD_PX) return 'cancel'
-  if (dx < -GESTURE_THRESHOLD_PX) return voiceAutoSend ? 'edit' : 'send'
+  if (dx < -GESTURE_THRESHOLD_PX) return 'cancel'
+  if (dy < -GESTURE_THRESHOLD_PX) return 'draft'
   return baseMode
 }
 
@@ -111,6 +112,7 @@ const shortcutFromEvent = (event: KeyboardEvent, voiceRecording: boolean): Deskt
   if (voiceRecording && event.key === 'Escape') return { _tag: 'CancelVoice' }
   if (voiceRecording && event.key === 'Enter') return { _tag: 'FinishVoice' }
   if (key === 'm') return { _tag: 'ToggleVoice' }
+  if (key === 'k') return { _tag: 'ToggleKeyboard' }
   if (key === 's') return { _tag: 'SwapLanguages' }
   return undefined
 }

@@ -172,7 +172,7 @@ const renderShortcutsHint = <Msg>(h: Html.H<Msg>) =>
             .children(h.span.children('Voice toggle'), h.kbd.class('font-semibold text-ink').children('M')),
           h.div
             .class('flex items-center justify-between py-2 px-3 rounded-inner bg-surface-muted')
-            .children(h.span.children('Swap pair'), h.kbd.class('font-semibold text-ink').children('S')),
+            .children(h.span.children('Type message'), h.kbd.class('font-semibold text-ink').children('K')),
           h.div
             .class('flex items-center justify-between py-2 px-3 rounded-inner bg-surface-muted')
             .children(h.span.children('Languages'), h.kbd.class('font-semibold text-ink').children('⌘K')),
@@ -220,7 +220,7 @@ export const renderSettingsSheet = <Msg>(
                 h.span.class(ui.sheetSectionLabel).children('Voice & speech'),
                 renderSwitchRow(h, {
                   title: 'Auto-send voice',
-                  subtitle: 'Translate right on release — slide left on touch or click on desktop',
+                  subtitle: 'Translate on release — slide up to draft, slide left to cancel',
                   name: 'voice-auto-send',
                   ariaLabel: 'Auto-send voice translations',
                   checked: props.voiceAutoSend,

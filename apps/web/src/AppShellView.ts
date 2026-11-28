@@ -1,17 +1,16 @@
 import { DrawerProvider } from '@effect/ui-kit'
 import type { Html } from '@effect/ui/html'
-import { AppMessage, activeLanguagesOf } from './AppModel.ts'
+import { AppMessage } from './AppModel.ts'
 import type { AppModel, SettingsTab } from './AppModel.ts'
+import { activeLanguagesOf } from './AppReducers.ts'
 import { renderHeader, renderShowCardModal, renderThread } from './AppViews.ts'
 import { renderComposer } from './ComposerView.ts'
 import { renderLanguagePickerSheet } from './LanguagePickerSheetView.ts'
 import { renderSettingsSheet } from './OptionsSheetView.ts'
 
 const composerHandlers = {
-  onOpenNativePicker: AppMessage.OpenedLanguagePicker({ slot: 'native' }),
-  onOpenTargetPicker: AppMessage.OpenedLanguagePicker({ slot: 'target' }),
-  onRemoveExtraLanguage: (language: AppModel['targetLanguage']) => AppMessage.RemovedExtraLanguage({ language }),
-  onSwap: AppMessage.ClickedSwapLanguages(),
+  onOpenMicsSheet: AppMessage.OpenedLanguagePicker({ slot: 'mics' }),
+  onToggleKeyboard: (open: boolean) => AppMessage.ToggledKeyboard({ open }),
   onPickFiles: (files: ReadonlyArray<File>) => AppMessage.PickedFiles({ files }),
   onRemoveImage: (id: string) => AppMessage.RemovedPendingImage({ id }),
   onDraftChange: (value: string) => AppMessage.UpdatedDraft({ value }),
@@ -20,8 +19,8 @@ const composerHandlers = {
   onResetMode: AppMessage.ChangedMode({ mode: 'instant' }),
   onDisableAutoSpeak: AppMessage.ToggledAutoSpeak({ enabled: false }),
   onEnableVoiceAutoSend: AppMessage.ToggledVoiceAutoSend({ enabled: true }),
-  onPressHoldVoice: (x: number, y: number, pointerType: string) =>
-    AppMessage.PressedHoldVoice({ x, y, pointerType, at: Date.now() }),
+  onPressHoldVoice: (language: AppModel['targetLanguage'], x: number, y: number, pointerType: string) =>
+    AppMessage.PressedHoldVoice({ language, x, y, pointerType, at: Date.now() }),
   onReleaseHoldVoice: (x?: number, y?: number) =>
     AppMessage.ReleasedHoldVoice({
       ...(x !== undefined ? { x } : {}),
@@ -29,13 +28,14 @@ const composerHandlers = {
       at: Date.now(),
     }),
   onFinishVoiceAsEdit: AppMessage.FinishedVoiceAsEdit(),
+  onFinishVoiceAsDraft: AppMessage.FinishedVoiceAsDraft(),
   onCancelHoldVoice: AppMessage.CancelledHoldVoice(),
 } as const
 
 const settingsSheetHandlers = {
   onClose: AppMessage.ClosedSettingsSheet(),
   onSelectTab: (tab: SettingsTab) => AppMessage.OpenedSettingsSheet({ tab }),
-  onOpenExtraLanguagePicker: AppMessage.OpenedLanguagePicker({ slot: 'extra' }),
+  onOpenExtraLanguagePicker: AppMessage.OpenedLanguagePicker({ slot: 'mics' }),
   onRemoveExtraLanguage: (language: AppModel['targetLanguage']) => AppMessage.RemovedExtraLanguage({ language }),
   onModeChange: (mode: AppModel['mode']) => AppMessage.ChangedMode({ mode }),
   onAutoSpeakChange: (enabled: boolean) => AppMessage.ToggledAutoSpeak({ enabled }),
@@ -52,6 +52,7 @@ const languagePickerHandlers = {
   onClose: AppMessage.ClosedLanguagePicker(),
   onQueryChange: (query: string) => AppMessage.UpdatedLanguageQuery({ query }),
   onSelect: (language: AppModel['targetLanguage']) => AppMessage.PickedLanguage({ language }),
+  onToggleMic: (language: AppModel['targetLanguage']) => AppMessage.ToggledMicLanguage({ language }),
 } as const
 
 const headerHandlers = {
@@ -63,8 +64,7 @@ export const renderAppShell = (h: Html.H<typeof AppMessage.Type>, model: AppMode
   const activeLanguages = activeLanguagesOf(model)
   const loadedCount =
     activeLanguages.filter((code) => model.cachedVoices.includes(code)).length + (model.whisperCached ? 1 : 0)
-  const hasActiveOptions =
-    model.extraTargetLanguages.length > 0 || model.mode === 'deep' || model.autoSpeak || !model.voiceAutoSend
+  const hasActiveOptions = model.mode === 'deep' || model.autoSpeak || !model.voiceAutoSend
 
   return DrawerProvider(h, {
     view: (provider) =>
@@ -86,6 +86,7 @@ export const renderAppShell = (h: Html.H<typeof AppMessage.Type>, model: AppMode
             }),
             renderThread(h, {
               errorBanner: model.errorBanner,
+              activeLanguages,
               targetLanguage: model.targetLanguage,
               messages: model.messages,
               speakingMessageId: model.speakingMessageId,
@@ -95,9 +96,15 @@ export const renderAppShell = (h: Html.H<typeof AppMessage.Type>, model: AppMode
               onStopSpeak: AppMessage.ClickedStopSpeak(),
               onCopy: (key, text) => AppMessage.ClickedCopy({ key, text }),
               onShowCard: (target) => AppMessage.OpenedShowCard({ target }),
-              onRefine: (prompt) => AppMessage.SelectedStarterPrompt({ prompt }),
+              onRefine: (prompt) => AppMessage.SelectedStarterPrompt({ prompt, intent: 'draft' }),
+              onLiteralTranslate: (text, fromLanguage) => AppMessage.ClickedLiteralTranslate({ text, fromLanguage }),
             }),
-            renderComposer(h, { ...model, isStreaming: model.activeStream !== null, handlers: composerHandlers }),
+            renderComposer(h, {
+              ...model,
+              activeLanguages,
+              isStreaming: model.activeStream !== null,
+              handlers: composerHandlers,
+            }),
           ),
         renderSettingsSheet(h, {
           ...model,
@@ -109,6 +116,7 @@ export const renderAppShell = (h: Html.H<typeof AppMessage.Type>, model: AppMode
         }),
         renderLanguagePickerSheet(h, {
           ...model,
+          activeLanguages,
           slot: model.languagePickerSlot,
           query: model.languageQuery,
           handlers: languagePickerHandlers,

@@ -26,10 +26,8 @@ import {
   StopSpeaking,
   WarmupKokoro,
 } from './AppCommands.ts'
+import { AppMessage, AppModel, INITIAL_APP_MODEL } from './AppModel.ts'
 import {
-  AppMessage,
-  AppModel,
-  INITIAL_APP_MODEL,
   activeLanguagesOf,
   addExtraTargetLanguage,
   appendDraftText,
@@ -42,9 +40,10 @@ import {
   startSubmit,
   swapLanguagePair,
   toPersistedSession,
+  toggleMicLanguage,
   transcribingVoicePatch,
   updateMessage,
-} from './AppModel.ts'
+} from './AppReducers.ts'
 import { renderAppShell } from './AppShellView.ts'
 import { appSubscriptions } from './AppSubscriptions.ts'
 import { prepareFileAttachment } from './chat/ImageAttachment.ts'
@@ -89,11 +88,11 @@ const saveAndPrimeCommands = (model: AppModel) =>
     : [saveHistoryCommand(model)]
 
 const startVoiceCommand = (language: LanguageCode) => {
-  const nativeInfo = LANGUAGES[language]
+  const info = LANGUAGES[language]
   return StartHoldVoice.make({
-    bcp47: nativeInfo.bcp47,
-    languageLabel: nativeInfo.label,
-    whisperLanguage: nativeInfo.whisperLanguage,
+    bcp47: info.bcp47,
+    languageLabel: info.label,
+    whisperLanguage: info.whisperLanguage,
   }).pipe(
     Command.match({
       onSuccess: () => Component.noop,
@@ -164,6 +163,11 @@ export const App = Html.component({
         const { next, changed } = applyPickedLanguage($.model, language)
         return changed ? $.set(next).run(...saveAndPrimeCommands(next)) : $.set(next)
       },
+      ToggledMicLanguage: ($, { language }) => {
+        const { next, changed } = toggleMicLanguage($.model, language)
+        return changed ? $.set(next).run(...saveAndPrimeCommands(next)) : $.model
+      },
+      ToggledKeyboard: ($, { open }) => $.evolve({ keyboardOpen: open }),
       ClickedDownloadVoice: ($, { language }) =>
         $.evolve({ busyModelId: `voice:${language}`, errorBanner: null }).run(
           DownloadVoicePack.make({ language }).pipe(
@@ -173,16 +177,14 @@ export const App = Html.component({
             }),
           ),
         ),
-      CompletedDownloadVoice: ($, { language }) => {
-        const nextCached = $.model.cachedVoices.includes(language)
-          ? $.model.cachedVoices
-          : [...$.model.cachedVoices, language]
-        return $.evolve({
+      CompletedDownloadVoice: ($, { language }) =>
+        $.evolve({
           busyModelId: null,
-          cachedVoices: nextCached,
+          cachedVoices: $.model.cachedVoices.includes(language)
+            ? $.model.cachedVoices
+            : [...$.model.cachedVoices, language],
           announcement: `${LANGUAGE_LABELS[language]} voice downloaded`,
-        })
-      },
+        }),
       ClickedRemoveVoice: ($, { language }) =>
         $.evolve({ busyModelId: `voice:${language}`, errorBanner: null }).run(
           RemoveVoicePack.make({ language }).pipe(
@@ -299,11 +301,16 @@ export const App = Html.component({
         return $.set(next).run(saveHistoryCommand(next))
       },
       UpdatedDraft: ($, { value }) => $.evolve({ draft: value }),
-      SelectedStarterPrompt: ($, { prompt }) => {
-        const submitted = startSubmit($.model, prompt)
+      SelectedStarterPrompt: ($, { prompt, intent }) => {
+        const submitted = startSubmit($.model, { overridePrompt: prompt, ...(intent !== undefined ? { intent } : {}) })
         return submitted === null ? $.model : $.evolve(submitted)
       },
-      PressedHoldVoice: ($, { x, y, pointerType, at }) => {
+      ClickedLiteralTranslate: ($, { text, fromLanguage }) => {
+        const submitted = startSubmit($.model, { overridePrompt: text, fromLanguage, intent: 'translate' })
+        return submitted === null ? $.model : $.evolve(submitted)
+      },
+      PressedHoldVoice: ($, { x, y, language, pointerType, at }) => {
+        const voiceLang = language ?? $.model.nativeLanguage
         if ($.model.voicePhase === 'recording' && $.model.voiceHandsFree) {
           return $.evolve(transcribingVoicePatch(defaultVoiceReleaseMode($.model.voiceAutoSend))).run(
             releaseVoiceCommand(),
@@ -313,12 +320,13 @@ export const App = Html.component({
           ? $.model
           : $.evolve(
               recordingVoicePatch($.model, {
+                activeVoiceLanguage: voiceLang,
                 voiceHandsFree: false,
                 voicePointerType: pointerType ?? '',
                 voicePressAt: at ?? 0,
                 voicePressOrigin: { x, y },
               }),
-            ).run(startVoiceCommand($.model.nativeLanguage))
+            ).run(startVoiceCommand(voiceLang))
       },
       MovedHoldVoice: ($, { x, y }) => {
         if ($.model.voicePhase !== 'recording' || $.model.voiceHandsFree) return $.model
@@ -351,6 +359,7 @@ export const App = Html.component({
         if (!$.model.voiceSupported || $.model.voicePhase === 'transcribing') return $.model
         if ($.model.voicePhase === 'idle') {
           const patch = recordingVoicePatch($.model, {
+            activeVoiceLanguage: $.model.nativeLanguage,
             voiceHandsFree: true,
             voicePointerType: 'keyboard',
             voicePressOrigin: null,
@@ -358,13 +367,18 @@ export const App = Html.component({
           })
           return $.evolve(patch).run(startVoiceCommand($.model.nativeLanguage))
         }
-        const releaseMode = defaultVoiceReleaseMode($.model.voiceAutoSend)
-        return $.evolve(transcribingVoicePatch(releaseMode)).run(releaseVoiceCommand())
+        return $.evolve(transcribingVoicePatch(defaultVoiceReleaseMode($.model.voiceAutoSend))).run(
+          releaseVoiceCommand(),
+        )
       },
       FinishedVoiceAsEdit: ($) =>
         $.model.voicePhase !== 'recording'
           ? $.model
           : $.evolve(transcribingVoicePatch('edit')).run(releaseVoiceCommand()),
+      FinishedVoiceAsDraft: ($) =>
+        $.model.voicePhase !== 'recording'
+          ? $.model
+          : $.evolve(transcribingVoicePatch('draft')).run(releaseVoiceCommand()),
       CancelledHoldVoice: ($) =>
         $.model.voicePhase === 'idle' ? $.model : $.evolve(idleVoicePatch($.model)).run(CancelHoldVoice.make({})),
       ReceivedLiveTranscript: ($, { text }) =>
@@ -375,18 +389,20 @@ export const App = Html.component({
       PickedFiles: ($, { files }) => {
         const selected = selectAttachableFiles(files, $.model.pendingImages.length)
         if (selected.length === 0) return $.model
-        let result = $.evolve({ errorBanner: null })
+        let result = $.evolve({ errorBanner: null, keyboardOpen: true })
         for (const file of selected) result = result.run(PrepareAttachment.make({ file }))
         return result
       },
       AttachedImage: ($, { image }) =>
         $.evolve({
           pendingImages: [...$.model.pendingImages, image].slice(0, MAX_IMAGES_PER_MESSAGE),
+          keyboardOpen: true,
           errorBanner: null,
         }),
       AttachedTextFile: ($, { name, text }) =>
         $.evolve({
           draft: appendDraftText($.model.draft, text, '\n\n'),
+          keyboardOpen: true,
           announcement: `Attached ${name}`,
           errorBanner: null,
         }),

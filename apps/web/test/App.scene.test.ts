@@ -5,40 +5,23 @@ import { describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import { App } from '../src/App.ts'
 import { DownloadVoicePack, SpeakTranslation } from '../src/AppCommands.ts'
+import { INITIAL_APP_MODEL } from '../src/AppModel.ts'
+import { FocusTextarea } from '../src/ComposerView.ts'
 
 describe('App scene', () => {
   it.effect(
-    'renders compact bottom dock with active chips only when enabled, Options sheet, Offline Models sheet, and Speak control',
+    'renders single-row multi-mic dock, on-demand keyboard, Languages sheet, Settings sheet, and Speak control',
     () =>
       Effect.gen(function* () {
         const scene = yield* HtmlScene.make(App, {})
         scene
           .given({
-            nativeLanguage: 'en',
+            ...INITIAL_APP_MODEL,
             targetLanguage: 'sl',
             extraTargetLanguages: ['zh'],
-            mode: 'instant',
             localAiStatus: 'ready',
             voiceSupported: true,
-            voicePhase: 'idle',
-            voiceAutoSend: true,
-            voiceHandsFree: false,
-            voicePointerType: '',
-            voicePressAt: 0,
-            voicePressOrigin: null,
-            voiceReleaseMode: 'send',
-            swapFlipped: false,
-            liveTranscript: '',
-            lastVoiceEngine: null,
             cachedVoices: ['en'],
-            whisperCached: false,
-            busyModelId: null,
-            settingsTab: null,
-            languagePickerSlot: null,
-            languageQuery: '',
-            autoSpeak: false,
-            draft: '',
-            pendingImages: [],
             messages: [
               {
                 id: 'u-1',
@@ -65,13 +48,6 @@ describe('App scene', () => {
                 speakLanguage: 'sl',
               },
             ],
-            activeStream: null,
-            speakingMessageId: null,
-            showCard: null,
-            lastEngine: null,
-            copiedKey: null,
-            announcement: '',
-            errorBanner: null,
             sequence: 1,
           })
           .expect(Locator.text('Kje je vlak?'))
@@ -80,10 +56,18 @@ describe('App scene', () => {
           .toExist()
           .expect(Locator.text('huǒchē zài nǎlǐ'))
           .toExist()
-          .expect(HtmlLocator.role('button', { name: 'Remove Chinese' }))
+          .expect(HtmlLocator.role('button', { name: 'Hold to speak English' }))
           .toExist()
-          .click(HtmlLocator.role('button', { name: 'Destination language: Slovenian' }))
-          .expect(HtmlLocator.role('dialog', { name: 'Destination language', hidden: true }))
+          .expect(HtmlLocator.role('button', { name: 'Hold to speak Slovenian' }))
+          .toExist()
+          .expect(HtmlLocator.role('button', { name: 'Hold to speak Chinese' }))
+          .toExist()
+          .click(HtmlLocator.role('button', { name: 'Type message' }))
+          .mounted(FocusTextarea)
+          .expect(HtmlLocator.role('textbox', { name: 'Message to translate' }))
+          .toExist()
+          .click(HtmlLocator.role('button', { name: 'Add or edit languages' }))
+          .expect(HtmlLocator.role('dialog', { name: 'Languages', hidden: true }))
           .toExist()
           .expect(HtmlLocator.role('searchbox', { name: 'Search languages', hidden: true }))
           .toExist()

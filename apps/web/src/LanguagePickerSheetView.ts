@@ -1,19 +1,26 @@
 import { Button } from '@effect/ui-kit'
 import type { Html } from '@effect/ui/html'
-import { LANGUAGES, SUPPORTED_LANGUAGES, localVoicePackOf } from '@simple-ai-translate/protocol'
+import {
+  LANGUAGES,
+  MAX_EXTRA_TARGET_LANGUAGES,
+  SUPPORTED_LANGUAGES,
+  localVoicePackOf,
+} from '@simple-ai-translate/protocol'
 import type { LanguageCode } from '@simple-ai-translate/protocol'
 import type { LanguagePickerSlot } from './AppModel.ts'
 import { checkIcon, searchIcon } from './Icons.ts'
-import { renderDrawerSheet, ui } from './ui.ts'
+import { micDotClass, renderDrawerSheet, ui } from './ui.ts'
 
 export interface LanguagePickerHandlers<Msg> {
   readonly onClose: Msg
   readonly onQueryChange: (query: string) => Msg
   readonly onSelect: (language: LanguageCode) => Msg
+  readonly onToggleMic: (language: LanguageCode) => Msg
 }
 
 export interface LanguagePickerProps<Msg> {
   readonly slot: LanguagePickerSlot | null
+  readonly activeLanguages: ReadonlyArray<LanguageCode>
   readonly nativeLanguage: LanguageCode
   readonly targetLanguage: LanguageCode
   readonly extraTargetLanguages: ReadonlyArray<LanguageCode>
@@ -22,8 +29,12 @@ export interface LanguagePickerProps<Msg> {
   readonly handlers: LanguagePickerHandlers<Msg>
 }
 
-const titleForSlot = (slot: LanguagePickerSlot): string =>
-  slot === 'native' ? 'Your language' : slot === 'target' ? 'Destination language' : 'Add target language'
+const titleForSlot = (slot: LanguagePickerSlot): string => {
+  if (slot === 'mics') return 'Languages'
+  if (slot === 'native') return 'Your language'
+  if (slot === 'target') return 'Destination language'
+  return 'Add target language'
+}
 
 const matchesLanguage = (code: LanguageCode, normalizedQuery: string): boolean => {
   if (normalizedQuery.length === 0) return true
@@ -35,10 +46,23 @@ const matchesLanguage = (code: LanguageCode, normalizedQuery: string): boolean =
   )
 }
 
-const renderVoiceHint = <Msg>(h: Html.H<Msg>, code: LanguageCode, isCached: boolean) => {
-  const pack = localVoicePackOf(code)
+const renderOptionMeta = <Msg>(
+  h: Html.H<Msg>,
+  props: {
+    readonly code: LanguageCode
+    readonly isMicsMode: boolean
+    readonly isSelected: boolean
+    readonly isCached: boolean
+    readonly canAddMore: boolean
+  },
+) => {
+  if (props.isMicsMode) {
+    if (props.isSelected) return checkIcon(h)
+    return h.span.class('text-[12px] text-ink-muted font-medium').children(props.canAddMore ? '+ Mic' : 'Max 4')
+  }
+  const pack = localVoicePackOf(props.code)
   if (pack === undefined) return h.span.class('text-[12px] text-ink-muted').children('OS voice')
-  if (isCached) return h.span.class(ui.statusPillLive).children('Offline')
+  if (props.isCached) return h.span.class(ui.statusPillLive).children('Offline')
   return h.span.class('text-[12px] text-ink-muted tabular-nums').children(`${String(pack.sizeMb)} MB`)
 }
 
@@ -46,16 +70,24 @@ const renderLanguageOption = <Msg>(
   h: Html.H<Msg>,
   props: {
     readonly code: LanguageCode
+    readonly activeLanguages: ReadonlyArray<LanguageCode>
+    readonly isMicsMode: boolean
     readonly isSelected: boolean
     readonly isCached: boolean
+    readonly canAddMore: boolean
     readonly onSelect: Msg
   },
 ) => {
   const info = LANGUAGES[props.code]
+  const dotClass = props.isSelected
+    ? micDotClass(props.code, props.activeLanguages)
+    : props.isCached
+      ? ui.dotReady
+      : ui.dotMuted
   return Button(h, { onPress: props.onSelect })
     .key(props.code)
     .class(
-      'w-full min-w-0 min-h-[48px] px-3 py-2 flex items-center justify-between gap-3 rounded-inner border-0 text-start cursor-pointer transition-[background-color,transform] duration-120 ease-standard active:scale-[0.98]',
+      'w-full min-w-0 min-h-[46px] px-3 py-2 flex items-center justify-between gap-3 rounded-inner border-0 text-start cursor-pointer transition-[background-color,transform] duration-120 ease-standard active:scale-[0.98]',
       props.isSelected ? 'bg-cobalt-bg text-cobalt' : 'bg-transparent text-ink hover:bg-surface-muted',
     )
     .attr('aria-pressed', props.isSelected ? 'true' : 'false')
@@ -63,7 +95,7 @@ const renderLanguageOption = <Msg>(
       h.div
         .class('flex items-center gap-2.5 min-w-0')
         .children(
-          h.span.class(props.isCached ? ui.dotReady : ui.dotMuted).attr('aria-hidden', 'true'),
+          h.span.class(dotClass).attr('aria-hidden', 'true'),
           h.div
             .class('flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0')
             .children(
@@ -74,29 +106,47 @@ const renderLanguageOption = <Msg>(
         ),
       h.div
         .class('flex items-center gap-2 shrink-0')
-        .children(renderVoiceHint(h, props.code, props.isCached), props.isSelected && checkIcon(h)),
+        .children(renderOptionMeta(h, props), !props.isMicsMode && props.isSelected && checkIcon(h)),
     )
 }
 
 export const renderLanguagePickerSheet = <Msg>(h: Html.H<Msg>, props: LanguagePickerProps<Msg>) => {
-  const activeSlot: LanguagePickerSlot = props.slot ?? 'target'
+  const activeSlot: LanguagePickerSlot = props.slot ?? 'mics'
+  const isMicsMode = activeSlot === 'mics'
   const normalized = props.query.trim().toLowerCase()
+  const maxMics = 2 + MAX_EXTRA_TARGET_LANGUAGES
+  const canAddMore = props.activeLanguages.length < maxMics
   const selectedCode =
     activeSlot === 'native' ? props.nativeLanguage : activeSlot === 'target' ? props.targetLanguage : null
-  const excluded =
-    activeSlot === 'extra'
-      ? new Set<LanguageCode>([props.nativeLanguage, props.targetLanguage, ...props.extraTargetLanguages])
-      : new Set<LanguageCode>()
+  const excluded = activeSlot === 'extra' ? new Set<LanguageCode>(props.activeLanguages) : new Set<LanguageCode>()
   const languages = SUPPORTED_LANGUAGES.filter((code) => !excluded.has(code) && matchesLanguage(code, normalized))
 
   return renderDrawerSheet(h, {
     key: 'language-picker-drawer',
     open: props.slot !== null,
     title: titleForSlot(activeSlot),
-    closeLabel: 'Close',
+    closeLabel: isMicsMode ? 'Done' : 'Close',
     onClose: props.handlers.onClose,
     body: (drawer) =>
       h.div.class('grid gap-3').children(
+        isMicsMode &&
+          h.div.class('flex flex-wrap items-center gap-1.5').children(
+            ...props.activeLanguages.map((code) =>
+              Button(h, { onPress: props.handlers.onToggleMic(code) })
+                .key(`active-${code}`)
+                .class(ui.extraLangChip)
+                .attr(
+                  'aria-label',
+                  props.activeLanguages.length > 2
+                    ? `Remove ${LANGUAGES[code].label} mic`
+                    : `${LANGUAGES[code].label} active mic`,
+                )
+                .children(
+                  h.span.class(micDotClass(code, props.activeLanguages)).attr('aria-hidden', 'true'),
+                  props.activeLanguages.length > 2 ? `${LANGUAGES[code].label} ×` : LANGUAGES[code].label,
+                ),
+            ),
+          ),
         h.div.class('flex items-center gap-2 px-3 min-h-[42px] rounded-inner bg-surface-muted').children(
           h.span.class('text-ink-muted inline-flex shrink-0').children(searchIcon(h)),
           drawer
@@ -122,8 +172,11 @@ export const renderLanguagePickerSheet = <Msg>(h: Html.H<Msg>, props: LanguagePi
             ? languages.map((code) =>
                 renderLanguageOption(h, {
                   code,
-                  isSelected: code === selectedCode,
+                  activeLanguages: props.activeLanguages,
+                  isMicsMode,
+                  isSelected: isMicsMode ? props.activeLanguages.includes(code) : code === selectedCode,
                   isCached: props.cachedVoices.includes(code),
+                  canAddMore,
                   onSelect: props.handlers.onSelect(code),
                 }),
               )
