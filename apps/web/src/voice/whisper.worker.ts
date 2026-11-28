@@ -4,6 +4,7 @@ import {
   handleWorkerCacheMeta,
   hasCacheEntry,
   hasWebGpu,
+  makeWorkerProgressReporter,
   postWorkerMessage,
 } from '../workers/webgpu.ts'
 
@@ -67,11 +68,7 @@ const loadWhisper = async (id: string): Promise<LoadedWhisper> => {
     const transcriber = await pipeline('automatic-speech-recognition', MODEL_ID, {
       device,
       dtype,
-      progress_callback: (info) => {
-        if (info.status === 'progress' && typeof info.progress === 'number') {
-          postWorkerMessage({ _tag: 'Progress', id, percent: Math.min(100, Math.round(info.progress)) })
-        }
-      },
+      progress_callback: makeWorkerProgressReporter(id, 78_000_000),
     })
     return {
       backend: device,

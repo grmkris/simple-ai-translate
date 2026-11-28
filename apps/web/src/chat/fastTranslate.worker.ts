@@ -67,7 +67,7 @@ const loadDirection = (modelId: string, requestId: string): Promise<RunTranslate
     const { pipeline } = await import('@huggingface/transformers')
     const translator = await pipeline('translation', modelId, {
       dtype: 'q8',
-      progress_callback: makeWorkerProgressReporter(requestId),
+      progress_callback: makeWorkerProgressReporter(requestId, 108_000_000),
     })
     return async (input: string) => {
       const result: unknown = await translator(input)

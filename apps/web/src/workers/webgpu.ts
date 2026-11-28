@@ -160,29 +160,61 @@ export const postWorkerMessage = (message: unknown) => {
   globalThis.postMessage(message, { transfer: [] })
 }
 
-export const makeWorkerProgressReporter = (id: string) => {
+export interface ProgressInfo {
+  readonly status?: string
+  readonly file?: string
+  readonly loaded?: number
+  readonly total?: number
+  readonly progress?: number
+}
+
+const hasByteCounts = (
+  info: ProgressInfo,
+): info is { readonly file: string; readonly loaded: number; readonly total: number } =>
+  info.file !== undefined && typeof info.loaded === 'number' && typeof info.total === 'number' && info.total > 0
+
+const sumProgressEntries = (entries: Iterable<{ readonly loaded: number; readonly total: number }>) => {
+  let loaded = 0
+  let total = 0
+  for (const entry of entries) {
+    loaded += entry.loaded
+    total += entry.total
+  }
+  return { loaded, total }
+}
+
+export const createByteProgressTracker = (expectedBytes = 0) => {
   const progressMap = new Map<string, { loaded: number; total: number }>()
-  return (info: { status?: string; file?: string; loaded?: number; total?: number; progress?: number }) => {
-    if (
-      info.file !== undefined &&
-      typeof info.loaded === 'number' &&
-      typeof info.total === 'number' &&
-      info.total > 0
-    ) {
-      progressMap.set(info.file, { loaded: info.loaded, total: info.total })
-      let sumLoaded = 0
-      let sumTotal = 0
-      for (const entry of progressMap.values()) {
-        sumLoaded += entry.loaded
-        sumTotal += entry.total
-      }
-      if (sumTotal > 0) {
-        postWorkerMessage({ _tag: 'Progress', id, percent: Math.min(99, Math.round((sumLoaded / sumTotal) * 100)) })
-      }
-      return
+  let lastPercent = -1
+
+  const emitMonotonic = (raw: number): number | null => {
+    const next = Math.min(99, Math.max(lastPercent, Math.round(raw)))
+    if (next === lastPercent) return null
+    lastPercent = next
+    return next
+  }
+
+  return (info: ProgressInfo): number | null => {
+    if (info.status === 'progress_total') return null
+    if (hasByteCounts(info)) {
+      progressMap.set(info.file, { loaded: Math.min(info.loaded, info.total), total: info.total })
+      const { loaded, total } = sumProgressEntries(progressMap.values())
+      const denominator = Math.max(total, expectedBytes)
+      return denominator > 0 ? emitMonotonic((loaded / denominator) * 100) : null
     }
-    if (info.status === 'progress' && typeof info.progress === 'number') {
-      postWorkerMessage({ _tag: 'Progress', id, percent: Math.min(99, Math.round(info.progress)) })
+    if (expectedBytes === 0 && info.status === 'progress' && typeof info.progress === 'number') {
+      return emitMonotonic(info.progress)
+    }
+    return null
+  }
+}
+
+export const makeWorkerProgressReporter = (id: string, expectedBytes = 0) => {
+  const track = createByteProgressTracker(expectedBytes)
+  return (info: ProgressInfo) => {
+    const percent = track(info)
+    if (percent !== null) {
+      postWorkerMessage({ _tag: 'Progress', id, percent })
     }
   }
 }

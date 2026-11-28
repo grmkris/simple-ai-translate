@@ -17,6 +17,8 @@ export interface LocalLlmSpec {
   readonly subtitle: string
   readonly webgpuDtype: 'q4f16'
   readonly wasmDtype: 'q4' | 'int8'
+  readonly webgpuBytes: number
+  readonly wasmBytes: number
   readonly kind: 'text-generation' | 'multimodal'
   readonly supportsImages: boolean
   readonly appendNoThink: boolean
@@ -34,6 +36,8 @@ export const LOCAL_LLM_SPECS: Readonly<Record<LocalLlmId, LocalLlmSpec>> = {
     subtitle: '~275 MB · lightest Google Gemma, fast & safe on iOS',
     webgpuDtype: 'q4f16',
     wasmDtype: 'q4',
+    webgpuBytes: 280_000_000,
+    wasmBytes: 330_000_000,
     kind: 'text-generation',
     supportsImages: false,
     appendNoThink: false,
@@ -49,6 +53,8 @@ export const LOCAL_LLM_SPECS: Readonly<Record<LocalLlmId, LocalLlmSpec>> = {
     subtitle: '~550 MB · balanced 31-language translation & reply drafting',
     webgpuDtype: 'q4f16',
     wasmDtype: 'int8',
+    webgpuBytes: 555_000_000,
+    wasmBytes: 600_000_000,
     kind: 'text-generation',
     supportsImages: false,
     appendNoThink: true,
@@ -64,6 +70,8 @@ export const LOCAL_LLM_SPECS: Readonly<Record<LocalLlmId, LocalLlmSpec>> = {
     subtitle: '~765 MB · stronger European languages & tone (best on WebGPU)',
     webgpuDtype: 'q4f16',
     wasmDtype: 'q4',
+    webgpuBytes: 775_000_000,
+    wasmBytes: 870_000_000,
     kind: 'text-generation',
     supportsImages: false,
     appendNoThink: false,
@@ -79,6 +87,8 @@ export const LOCAL_LLM_SPECS: Readonly<Record<LocalLlmId, LocalLlmSpec>> = {
     subtitle: '~3.2 GB · desktop WebGPU multimodal (text + photo translation)',
     webgpuDtype: 'q4f16',
     wasmDtype: 'q4',
+    webgpuBytes: 3_400_000_000,
+    wasmBytes: 3_950_000_000,
     kind: 'multimodal',
     supportsImages: true,
     appendNoThink: false,

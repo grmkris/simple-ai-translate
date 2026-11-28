@@ -12,6 +12,7 @@ import {
 } from '../src/chat/LocalLlmCatalog.ts'
 import type { LocalLlmClient } from '../src/chat/LocalLlmClient.ts'
 import type { PromptApi, PromptSession } from '../src/chat/PromptApi.ts'
+import { createByteProgressTracker } from '../src/workers/webgpu.ts'
 
 const textStream = (chunks: ReadonlyArray<string>): ReadableStream<string> =>
   new ReadableStream({
@@ -245,6 +246,21 @@ describe('Local-only transport and parser', () => {
         note: 'Polite café order.',
         speakLanguage: 'en',
       })
+    }),
+  )
+
+  it.effect('tracks real multi-file byte progress monotonically without jumping to 99% on small config files', () =>
+    Effect.sync(() => {
+      const track = createByteProgressTracker(330_000_000)
+      expect(track({ status: 'progress', file: 'tokenizer.json', loaded: 3_300_000, total: 3_300_000 })).toBe(1)
+      expect(track({ status: 'progress_total', loaded: 3_300_000, total: 3_300_000, progress: 100 })).toBeNull()
+      expect(track({ status: 'progress', file: 'onnx/model_q4.onnx', loaded: 200_000, total: 200_000 })).toBeNull()
+      expect(
+        track({ status: 'progress', file: 'onnx/model_q4.onnx_data', loaded: 165_000_000, total: 323_000_000 }),
+      ).toBe(51)
+      expect(
+        track({ status: 'progress', file: 'onnx/model_q4.onnx_data', loaded: 323_000_000, total: 323_000_000 }),
+      ).toBe(99)
     }),
   )
 })

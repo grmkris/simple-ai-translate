@@ -192,11 +192,12 @@ const loadModel = async (modelId: LocalLlmId, id: string): Promise<LoadedLlm> =>
   const spec = LOCAL_LLM_SPECS[modelId]
   const preferWebGpu = await hasWebGpu()
   const backend: LocalLlmBackend = preferWebGpu ? 'webgpu' : 'wasm'
-  const onProgress = makeWorkerProgressReporter(id)
-  const loadOn = (device: LocalLlmBackend) =>
-    spec.kind === 'multimodal'
+  const loadOn = (device: LocalLlmBackend) => {
+    const onProgress = makeWorkerProgressReporter(id, device === 'webgpu' ? spec.webgpuBytes : spec.wasmBytes)
+    return spec.kind === 'multimodal'
       ? loadMultimodalModel(spec, device, onProgress)
       : loadTextGenerationModel(spec, device, onProgress)
+  }
 
   try {
     return await loadOn(backend)
