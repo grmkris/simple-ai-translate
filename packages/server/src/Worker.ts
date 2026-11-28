@@ -59,7 +59,7 @@ const correlationIdFor = (request: HttpServerRequest) =>
 const generateShareCode = Effect.gen(function* () {
   let code = ''
   for (let i = 0; i < 6; i += 1) {
-    const idx = yield* Random.nextIntBetween(0, SHARE_CODE_ALPHABET.length)
+    const idx = yield* Random.nextIntBetween(0, SHARE_CODE_ALPHABET.length - 1)
     code += SHARE_CODE_ALPHABET.charAt(idx)
   }
   return code
