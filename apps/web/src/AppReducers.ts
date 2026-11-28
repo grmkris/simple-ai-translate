@@ -170,17 +170,19 @@ export const toPersistedSession = (model: AppModel): PersistedSession => ({
   autoSpeak: model.autoSpeak,
   voiceAutoSend: model.voiceAutoSend,
   selectedLocalLlm: model.selectedLocalLlm,
+  onboardingDismissed: model.onboardingDismissed,
   messages: model.messages.filter((entry) => entry.status === 'done').slice(-MAX_PERSISTED_MESSAGES),
   sequence: model.sequence,
 })
 
 export const applyPersistedSession = (model: AppModel, session: PersistedSession | null): AppModel => {
-  if (session === null) return model
+  if (session === null) return { ...model, historyLoaded: true }
   const restoreMessages = model.messages.length === 0 && model.activeStream === null
   const messages = restoreMessages ? [...session.messages] : model.messages
   const sequence = Math.max(model.sequence, session.sequence, messages.length)
   return {
     ...model,
+    historyLoaded: true,
     nativeLanguage: session.nativeLanguage,
     targetLanguage: session.targetLanguage,
     extraTargetLanguages: [...session.extraTargetLanguages],
@@ -188,10 +190,18 @@ export const applyPersistedSession = (model: AppModel, session: PersistedSession
     autoSpeak: session.autoSpeak,
     voiceAutoSend: session.voiceAutoSend,
     selectedLocalLlm: session.selectedLocalLlm ?? model.selectedLocalLlm,
+    onboardingDismissed: session.onboardingDismissed ?? (model.onboardingDismissed || messages.length > 0),
     voiceReleaseMode: session.voiceAutoSend ? 'send' : 'edit',
     messages,
     sequence,
   }
+}
+
+export const shouldShowOnboarding = (model: AppModel): boolean => {
+  if (!model.inventoryLoaded || !model.historyLoaded || model.localAiStatus === 'checking') return false
+  if (model.onboardingDismissed || model.messages.length > 0) return false
+  if (model.onboardingStep === 'ready') return true
+  return model.localAiStatus !== 'ready' && !model.fastTranslateCached && model.cachedLocalLlms.length === 0
 }
 
 export const applyDownloadedPack = (model: AppModel, pack: OfflinePackKind): AppModel => {
@@ -199,8 +209,10 @@ export const applyDownloadedPack = (model: AppModel, pack: OfflinePackKind): App
   if (pack === 'whisper') {
     return { ...base, whisperCached: true, voiceSupported: true, announcement: 'Whisper Base downloaded' }
   }
+  const onboardingStep =
+    !model.onboardingDismissed && model.onboardingStep === 'download' ? ('ready' as const) : model.onboardingStep
   if (pack === 'fast-translate') {
-    return { ...base, fastTranslateCached: true, announcement: 'Fast translator ready' }
+    return { ...base, fastTranslateCached: true, onboardingStep, announcement: 'Fast translator ready' }
   }
   const cachedLocalLlms = model.cachedLocalLlms.includes(pack)
     ? model.cachedLocalLlms
@@ -209,6 +221,7 @@ export const applyDownloadedPack = (model: AppModel, pack: OfflinePackKind): App
     ...base,
     cachedLocalLlms,
     selectedLocalLlm: pack,
+    onboardingStep,
     announcement: `${LOCAL_LLM_SPECS[pack].label} ready`,
   }
 }

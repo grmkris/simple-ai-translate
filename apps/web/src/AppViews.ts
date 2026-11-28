@@ -23,6 +23,7 @@ import {
   stopIcon,
   trashIcon,
 } from './Icons.ts'
+import { renderOnboardingCard, type OnboardingCardProps } from './OnboardingView.ts'
 import { micDotClass, renderDrawerSheet, ui } from './ui.ts'
 
 export const StickToBottom = Mount.make(
@@ -381,6 +382,7 @@ export const renderThread = <Msg>(
   props: MessageHandlers<Msg> & {
     readonly errorBanner: string | null
     readonly messages: ReadonlyArray<ThreadMessageView>
+    readonly onboarding: OnboardingCardProps<Msg> | null
     readonly onPickStarter: (prompt: string) => Msg
   },
 ) => {
@@ -400,7 +402,11 @@ export const renderThread = <Msg>(
               .attr('role', 'alert')
               .children(props.errorBanner),
           ...(props.messages.length === 0
-            ? [renderEmptyState(h, { onPickStarter: props.onPickStarter })]
+            ? [
+                props.onboarding !== null
+                  ? renderOnboardingCard(h, props.onboarding)
+                  : renderEmptyState(h, { onPickStarter: props.onPickStarter }),
+              ]
             : props.messages.map((message) => renderMessage(h, message, message.id === lastMessageId, props))),
         ),
     )

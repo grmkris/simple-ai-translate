@@ -35,6 +35,12 @@ export type SettingsTab = typeof SettingsTab.Type
 export const LanguagePickerSlot = Schema.Literals(['native', 'target', 'extra', 'mics'])
 export type LanguagePickerSlot = typeof LanguagePickerSlot.Type
 
+export const OnboardingStep = Schema.Literals(['welcome', 'download', 'ready'])
+export type OnboardingStep = typeof OnboardingStep.Type
+
+export const OnboardingPack = Schema.Literals(['fast-translate', 'gemma-3-270m', 'qwen3-0.6b'])
+export type OnboardingPack = typeof OnboardingPack.Type
+
 const PointerPoint = Schema.Struct({
   x: Schema.Number,
   y: Schema.Number,
@@ -73,6 +79,7 @@ export const PersistedSession = Schema.Struct({
   autoSpeak: Schema.Boolean,
   voiceAutoSend: Schema.Boolean,
   selectedLocalLlm: Schema.optionalKey(LocalLlmId),
+  onboardingDismissed: Schema.optionalKey(Schema.Boolean),
   messages: Schema.Array(ThreadMessage),
   sequence: Schema.Int,
 })
@@ -108,6 +115,11 @@ export const AppModel = Schema.Struct({
   fastTranslateCached: Schema.Boolean,
   cachedLocalLlms: Schema.Array(LocalLlmId),
   selectedLocalLlm: LocalLlmId,
+  inventoryLoaded: Schema.Boolean,
+  historyLoaded: Schema.Boolean,
+  onboardingDismissed: Schema.Boolean,
+  onboardingStep: OnboardingStep,
+  onboardingPack: OnboardingPack,
   busyModelId: Schema.NullOr(Schema.String),
   downloadPercent: Schema.NullOr(Schema.Number),
   settingsTab: Schema.NullOr(SettingsTab),
@@ -220,6 +232,9 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClearedCopyIndicator: {},
   OpenedShowCard: { target: ShowCardTarget },
   ClosedShowCard: {},
+  SetOnboardingStep: { step: OnboardingStep },
+  SelectedOnboardingPack: { pack: OnboardingPack },
+  DismissedOnboarding: {},
 })
 
 export const INITIAL_APP_MODEL: AppModel = {
@@ -246,6 +261,11 @@ export const INITIAL_APP_MODEL: AppModel = {
   fastTranslateCached: false,
   cachedLocalLlms: [],
   selectedLocalLlm: DEFAULT_LOCAL_LLM_ID,
+  inventoryLoaded: false,
+  historyLoaded: false,
+  onboardingDismissed: false,
+  onboardingStep: 'welcome',
+  onboardingPack: 'fast-translate',
   busyModelId: null,
   downloadPercent: null,
   settingsTab: null,

@@ -66,4 +66,34 @@ describe('App play', () => {
         }).pipe(Effect.provide(testLayer))
       }),
   )
+
+  it.effect('guides first-time users through the 3-step on-device onboarding flow and remembers completion', () =>
+    Effect.gen(function* () {
+      const historyLayer = HistoryStore.layerTest()
+      const testLayer = Layer.mergeAll(
+        TestHost.layer(),
+        historyLayer,
+        ChatTransport.layerTest([], 'unavailable', [], false),
+        SpeechSynthesizer.layerTest([], []),
+        SpeechInput.layerTest('', true, 'browser-speech', false),
+      )
+
+      yield* Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(App, {})
+        yield* play.expect(Locator.text('Pocket Translate runs right on your device')).toExist()
+        yield* play.click(HtmlLocator.role('button', { name: 'Next: Choose offline model' }))
+        yield* play.expect(Locator.text('Download your offline model')).toExist()
+        yield* play.click(HtmlLocator.role('button', { name: /Gemma 3 270M/u }))
+        yield* play.click(HtmlLocator.role('button', { name: 'Download Gemma 3 270M' }))
+        yield* play.expect(Locator.text('You are ready to translate')).toExist()
+        yield* play.click(HtmlLocator.role('button', { name: 'Start translating' }))
+        yield* play.expect(Locator.text('Two espressos and still water, please.')).toExist()
+      }).pipe(Effect.provide(testLayer))
+
+      yield* Effect.gen(function* () {
+        const reloaded = yield* HtmlPlay.make(App, {})
+        yield* reloaded.expect(Locator.text('Two espressos and still water, please.')).toExist()
+      }).pipe(Effect.provide(testLayer))
+    }),
+  )
 })

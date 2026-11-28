@@ -79,6 +79,10 @@ export const App = Html.component({
       CompletedEnableLocalAi: ($, { status }) => {
         const next = $.evolve({
           localAiStatus: status,
+          onboardingStep:
+            status === 'ready' && !$.model.onboardingDismissed && $.model.onboardingStep === 'download'
+              ? 'ready'
+              : $.model.onboardingStep,
           announcement: status === 'ready' ? 'On-device AI ready' : 'Download offline translator in Settings',
         })
         return status === 'ready'
@@ -88,6 +92,7 @@ export const App = Html.component({
       CompletedCheckVoice: ($, { supported }) => $.evolve({ voiceSupported: supported }),
       CompletedLoadModelInventory: ($, { cachedVoices, whisperCached, fastTranslateCached, cachedLocalLlms }) =>
         $.evolve({
+          inventoryLoaded: true,
           cachedVoices: [...cachedVoices],
           whisperCached,
           fastTranslateCached,
@@ -412,6 +417,12 @@ export const App = Html.component({
       ClearedCopyIndicator: ($) => $.evolve({ copiedKey: null }),
       OpenedShowCard: ($, { target }) => $.evolve({ showCard: target, settingsTab: null, languagePickerSlot: null }),
       ClosedShowCard: ($) => $.evolve({ showCard: null }),
+      SetOnboardingStep: ($, { step }) => $.evolve({ onboardingStep: step }),
+      SelectedOnboardingPack: ($, { pack }) => $.evolve({ onboardingPack: pack }),
+      DismissedOnboarding: ($) => {
+        const next = { ...$.model, onboardingDismissed: true, announcement: 'Setup complete' }
+        return $.set(next).run(saveHistoryCommand(next))
+      },
     },
     subscriptions: appSubscriptions,
     view: renderAppShell,

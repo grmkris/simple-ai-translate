@@ -1,8 +1,8 @@
 import type { Html } from '@effect/ui/html'
 import { AppMessage } from './AppModel.ts'
-import type { AppModel, OfflinePackKind, SettingsTab } from './AppModel.ts'
+import type { AppModel, OfflinePackKind, OnboardingPack, OnboardingStep, SettingsTab } from './AppModel.ts'
 import type { LocalLlmId } from './chat/LocalLlmCatalog.ts'
-import { activeLanguagesOf } from './AppReducers.ts'
+import { activeLanguagesOf, shouldShowOnboarding } from './AppReducers.ts'
 import { renderHeader, renderShowCardModal, renderThread } from './AppViews.ts'
 import { renderComposer } from './ComposerView.ts'
 import { renderLanguagePickerSheet } from './LanguagePickerSheetView.ts'
@@ -59,6 +59,34 @@ const headerHandlers = {
   onClear: AppMessage.ClickedClearChat(),
 } as const
 
+const onboardingHandlers = {
+  onPickNative: AppMessage.OpenedLanguagePicker({ slot: 'native' }),
+  onPickTarget: AppMessage.OpenedLanguagePicker({ slot: 'target' }),
+  onSwapLanguages: AppMessage.ClickedSwapLanguages(),
+  onNextStep: (step: OnboardingStep) => AppMessage.SetOnboardingStep({ step }),
+  onSelectPack: (pack: OnboardingPack) => AppMessage.SelectedOnboardingPack({ pack }),
+  onDownloadPack: (pack: OnboardingPack) => AppMessage.ClickedDownloadPack({ pack }),
+  onDownloadWhisper: AppMessage.ClickedDownloadPack({ pack: 'whisper' }),
+  onEnableChromeAi: AppMessage.ClickedEnableLocalAi(),
+  onDismiss: AppMessage.DismissedOnboarding(),
+} as const
+
+const buildOnboardingProps = (model: AppModel, activeLanguages: ReadonlyArray<AppModel['targetLanguage']>) =>
+  shouldShowOnboarding(model)
+    ? {
+        step: model.onboardingStep,
+        selectedPack: model.onboardingPack,
+        nativeLanguage: model.nativeLanguage,
+        targetLanguage: model.targetLanguage,
+        activeLanguages,
+        localStatus: model.localAiStatus,
+        whisperCached: model.whisperCached,
+        busyModelId: model.busyModelId,
+        downloadPercent: model.downloadPercent,
+        handlers: onboardingHandlers,
+      }
+    : null
+
 export const renderAppShell = (h: Html.H<typeof AppMessage.Type>, model: AppModel) => {
   const activeLanguages = activeLanguagesOf(model)
   const loadedCount =
@@ -91,6 +119,7 @@ export const renderAppShell = (h: Html.H<typeof AppMessage.Type>, model: AppMode
           model.localAiStatus !== 'ready' && !model.fastTranslateCached && model.cachedLocalLlms.length === 0,
         downloadingOfflineLlm: model.busyModelId === 'pack:fast-translate',
         downloadPercent: model.downloadPercent,
+        onboarding: buildOnboardingProps(model, activeLanguages),
         onPickStarter: (prompt) => AppMessage.SelectedStarterPrompt({ prompt }),
         onSpeak: (messageId, text, language) => AppMessage.ClickedSpeak({ messageId, text, language }),
         onStopSpeak: AppMessage.ClickedStopSpeak(),
