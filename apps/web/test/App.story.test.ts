@@ -7,9 +7,8 @@ import {
   CancelHoldVoice,
   CheckLocalAi,
   CheckVoiceSupport,
-  DownloadOfflineLlm,
+  DownloadOfflinePack,
   DownloadVoicePack,
-  DownloadWhisperPack,
   EnableLocalAi,
   LoadHistory,
   LoadModelInventory,
@@ -34,7 +33,12 @@ describe('App story', () => {
           .expectExact(CheckLocalAi, CheckVoiceSupport, LoadModelInventory, LoadHistory)
           .resolve(CheckLocalAi, 'ready')
           .resolve(CheckVoiceSupport, true)
-          .resolve(LoadModelInventory, { cachedVoices: ['en'], whisperCached: false, offlineLlmCached: false })
+          .resolve(LoadModelInventory, {
+            cachedVoices: ['en'],
+            whisperCached: false,
+            fastTranslateCached: false,
+            offlineLlmCached: false,
+          })
           .resolve(LoadHistory, null)
           .expectExact(PrimeLocalAi)
           .resolve(PrimeLocalAi, Component.noop)
@@ -79,7 +83,12 @@ describe('App story', () => {
         .expectExact(CheckLocalAi, CheckVoiceSupport, LoadModelInventory, LoadHistory)
         .resolve(CheckLocalAi, 'downloadable')
         .resolve(CheckVoiceSupport, true)
-        .resolve(LoadModelInventory, { cachedVoices: [], whisperCached: false, offlineLlmCached: false })
+        .resolve(LoadModelInventory, {
+          cachedVoices: [],
+          whisperCached: false,
+          fastTranslateCached: false,
+          offlineLlmCached: false,
+        })
         .resolve(LoadHistory, {
           nativeLanguage: 'en',
           targetLanguage: 'sl',
@@ -93,16 +102,16 @@ describe('App story', () => {
         .send(AppMessage.ClickedDownloadVoice({ language: 'sl' }))
         .expectExact(DownloadVoicePack)
         .resolve(DownloadVoicePack, 'sl')
-        .send(AppMessage.ClickedDownloadWhisper())
-        .expectExact(DownloadWhisperPack)
-        .keepPending(DownloadWhisperPack)
+        .send(AppMessage.ClickedDownloadPack({ pack: 'whisper' }))
+        .expectExact(DownloadOfflinePack)
+        .keepPending(DownloadOfflinePack)
         .send(AppMessage.ReceivedDownloadProgress({ percent: 45 }))
-        .resolve(DownloadWhisperPack, Component.noop)
-        .send(AppMessage.ClickedDownloadOfflineLlm())
-        .expectExact(DownloadOfflineLlm)
-        .keepPending(DownloadOfflineLlm)
+        .resolve(DownloadOfflinePack, 'whisper')
+        .send(AppMessage.ClickedDownloadPack({ pack: 'fast-translate' }))
+        .expectExact(DownloadOfflinePack)
+        .keepPending(DownloadOfflinePack)
         .send(AppMessage.ReceivedDownloadProgress({ percent: 80 }))
-        .resolve(DownloadOfflineLlm, Component.noop)
+        .resolve(DownloadOfflinePack, 'fast-translate')
         .send(AppMessage.ClickedEnableLocalAi())
         .expectExact(EnableLocalAi)
         .resolve(EnableLocalAi, 'ready')

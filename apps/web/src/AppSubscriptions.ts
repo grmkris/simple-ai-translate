@@ -76,9 +76,9 @@ export const appSubscriptions = ({ model }: { readonly model: AppModel }) => {
       'window-paste-files',
       windowPasteFilesStream().pipe(Stream.map((files) => AppMessage.PickedFiles({ files }))),
     ),
-    model.busyModelId === 'llm:qwen' &&
+    (model.busyModelId === 'pack:fast-translate' || model.busyModelId === 'pack:qwen-llm') &&
       Subscription.make(
-        'download-progress-llm',
+        `download-progress-${model.busyModelId}`,
         Stream.unwrap(
           Effect.gen(function* () {
             const transport = yield* ChatTransport
@@ -88,7 +88,7 @@ export const appSubscriptions = ({ model }: { readonly model: AppModel }) => {
           }),
         ),
       ),
-    model.busyModelId === 'stt:whisper' &&
+    model.busyModelId === 'pack:whisper' &&
       Subscription.make(
         'download-progress-whisper',
         Stream.unwrap(

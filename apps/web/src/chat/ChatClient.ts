@@ -8,6 +8,7 @@ import {
 } from '@simple-ai-translate/protocol'
 import { Context, Effect, Layer, Queue, Schema, Stream } from 'effect'
 import { browserTranslatorApi, streamWithBrowserTranslator, type BrowserTranslatorApi } from './BrowserTranslatorApi.ts'
+import { makeBrowserFastTranslateClient, type FastTranslateClient } from './FastTranslateClient.ts'
 import { makeBrowserLocalLlmClient, type LocalLlmClient } from './LocalLlmClient.ts'
 import {
   browserPromptApi,
@@ -23,8 +24,11 @@ export type LocalAiStatus = typeof LocalAiStatus.Type
 
 export interface ChatTransportService {
   readonly checkLocalAvailability: () => Effect.Effect<LocalAiStatus>
+  readonly checkFastTranslateCached: () => Effect.Effect<boolean>
   readonly checkOfflineLlmCached: () => Effect.Effect<boolean>
   readonly enableLocalModel: () => Effect.Effect<LocalAiStatus>
+  readonly downloadFastTranslate: () => Effect.Effect<void, ProviderUnavailable>
+  readonly removeFastTranslate: () => Effect.Effect<void, ProviderUnavailable>
   readonly downloadOfflineLlm: () => Effect.Effect<void, ProviderUnavailable>
   readonly removeOfflineLlm: () => Effect.Effect<void, ProviderUnavailable>
   readonly downloadProgressStream: () => Stream.Stream<number>
@@ -43,12 +47,20 @@ const mapAvailability = (availability: string): LocalAiStatus => {
   return 'unavailable'
 }
 
+const runPackEffect = (action: () => Promise<void>, fallbackMessage: string) =>
+  Effect.tryPromise({
+    try: action,
+    catch: (error) => new ProviderUnavailable({ reason: error instanceof Error ? error.message : fallbackMessage }),
+  })
+
 export const makeLocalTransport = (options: {
   readonly promptApi: () => PromptApi | undefined
   readonly translatorApi?: () => BrowserTranslatorApi | undefined
+  readonly fastTranslate?: FastTranslateClient
   readonly localLlm?: LocalLlmClient
 }): ChatTransportService => {
   const translatorApi = options.translatorApi ?? browserTranslatorApi
+  const fastTranslate = options.fastTranslate ?? makeBrowserFastTranslateClient()
   const localLlm = options.localLlm ?? makeBrowserLocalLlmClient()
   const progressListeners = new Set<(percent: number) => void>()
   const emitProgress = (percent: number) => {
@@ -57,25 +69,16 @@ export const makeLocalTransport = (options: {
 
   return {
     checkLocalAvailability: () => checkPromptAvailability(options.promptApi()).pipe(Effect.map(mapAvailability)),
+    checkFastTranslateCached: () => Effect.promise(() => fastTranslate.checkCached()),
     checkOfflineLlmCached: () => Effect.promise(() => localLlm.checkCached()),
     enableLocalModel: () =>
       enablePromptApi(options.promptApi()).pipe(Effect.map((ready) => (ready ? 'ready' : 'unavailable'))),
+    downloadFastTranslate: () =>
+      runPackEffect(() => fastTranslate.download(emitProgress), 'Could not download fast translator.'),
+    removeFastTranslate: () => runPackEffect(() => fastTranslate.remove(), 'Could not remove fast translator.'),
     downloadOfflineLlm: () =>
-      Effect.tryPromise({
-        try: () => localLlm.download(emitProgress),
-        catch: (error) =>
-          new ProviderUnavailable({
-            reason: error instanceof Error ? error.message : 'Could not download offline translator model.',
-          }),
-      }),
-    removeOfflineLlm: () =>
-      Effect.tryPromise({
-        try: () => localLlm.remove(),
-        catch: (error) =>
-          new ProviderUnavailable({
-            reason: error instanceof Error ? error.message : 'Could not remove offline translator model.',
-          }),
-      }),
+      runPackEffect(() => localLlm.download(emitProgress), 'Could not download Qwen3 Smart AI.'),
+    removeOfflineLlm: () => runPackEffect(() => localLlm.remove(), 'Could not remove Qwen3 Smart AI.'),
     downloadProgressStream: () =>
       Stream.callback<number>((queue) => {
         const listener = (percent: number) => {
@@ -104,11 +107,19 @@ export const makeLocalTransport = (options: {
         }),
       )
     },
-    stream: (request) =>
-      streamWithBrowserTranslator(translatorApi(), request).pipe(
+    stream: (request) => {
+      if (request.intent === 'draft') {
+        return streamWithPromptApi(options.promptApi(), request).pipe(
+          Stream.catch(() => localLlm.stream(request)),
+          Stream.catch(() => fastTranslate.stream(request)),
+        )
+      }
+      return streamWithBrowserTranslator(translatorApi(), request).pipe(
+        Stream.catch(() => fastTranslate.stream(request)),
         Stream.catch(() => streamWithPromptApi(options.promptApi(), request)),
         Stream.catch(() => localLlm.stream(request)),
-      ),
+      )
+    },
   }
 }
 
@@ -121,14 +132,25 @@ export class ChatTransport extends Context.Service<ChatTransport, ChatTransportS
     events: ReadonlyArray<ChatStreamEvent>,
     localStatus: LocalAiStatus = 'unavailable',
     initialOfflineLlmCached = false,
+    initialFastTranslateCached = false,
   ) => {
     let offlineLlmCached = initialOfflineLlmCached
+    let fastTranslateCached = initialFastTranslateCached
     return Layer.succeed(
       ChatTransport,
       ChatTransport.of({
         checkLocalAvailability: () => Effect.succeed(localStatus),
+        checkFastTranslateCached: () => Effect.sync(() => fastTranslateCached),
         checkOfflineLlmCached: () => Effect.sync(() => offlineLlmCached),
         enableLocalModel: () => Effect.succeed('ready'),
+        downloadFastTranslate: () =>
+          Effect.sync(() => {
+            fastTranslateCached = true
+          }),
+        removeFastTranslate: () =>
+          Effect.sync(() => {
+            fastTranslateCached = false
+          }),
         downloadOfflineLlm: () =>
           Effect.sync(() => {
             offlineLlmCached = true

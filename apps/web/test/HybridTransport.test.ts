@@ -3,6 +3,7 @@ import { ProviderUnavailable, parseTranslationParts, type ChatRequest } from '@s
 import { Effect, Stream } from 'effect'
 import type { BrowserTranslatorApi } from '../src/chat/BrowserTranslatorApi.ts'
 import { makeLocalTransport } from '../src/chat/ChatClient.ts'
+import type { FastTranslateClient } from '../src/chat/FastTranslateClient.ts'
 import type { LocalLlmClient } from '../src/chat/LocalLlmClient.ts'
 import type { PromptApi, PromptSession } from '../src/chat/PromptApi.ts'
 
@@ -29,8 +30,15 @@ const unusedLocalLlm = (): LocalLlmClient => ({
   stream: () => Stream.fail(new ProviderUnavailable({ reason: 'offline model not called' })),
 })
 
+const unusedFastTranslate = (): FastTranslateClient => ({
+  checkCached: async () => false,
+  download: async () => undefined,
+  remove: async () => undefined,
+  stream: () => Stream.fail(new ProviderUnavailable({ reason: 'fast translator not downloaded' })),
+})
+
 describe('Local-only transport and parser', () => {
-  it.effect('fast-paths direct translations through Chrome Translator API before Prompt API or Qwen3', () =>
+  it.effect('fast-paths direct translations through Chrome Translator API before Fast Translate or Prompt API', () =>
     Effect.gen(function* () {
       let promptCalls = 0
       const translatorApi: BrowserTranslatorApi = {
@@ -50,6 +58,7 @@ describe('Local-only transport and parser', () => {
       const transport = makeLocalTransport({
         translatorApi: () => translatorApi,
         promptApi: () => promptApi,
+        fastTranslate: unusedFastTranslate(),
         localLlm: unusedLocalLlm(),
       })
 
@@ -60,6 +69,52 @@ describe('Local-only transport and parser', () => {
         {
           _tag: 'Done',
           model: 'browser-translator',
+          source: 'local',
+          speakText: 'Dos cafés, por favor.',
+          pronunciation: '',
+          speakLanguage: 'es',
+        },
+      ])
+    }),
+  )
+
+  it.effect('uses Fast Offline Translator (~106 MB) for direct translation before heavier Qwen3 Smart AI', () =>
+    Effect.gen(function* () {
+      let fastCalls = 0
+      const fastTranslate: FastTranslateClient = {
+        checkCached: async () => true,
+        download: async () => undefined,
+        remove: async () => undefined,
+        stream: () => {
+          fastCalls += 1
+          return Stream.fromIterable([
+            { _tag: 'Delta' as const, text: 'Dos cafés, por favor.' },
+            {
+              _tag: 'Done' as const,
+              model: 'opus-mt-fast',
+              source: 'local' as const,
+              speakText: 'Dos cafés, por favor.',
+              pronunciation: '',
+              speakLanguage: 'es' as const,
+            },
+          ])
+        },
+      }
+      const transport = makeLocalTransport({
+        translatorApi: () => undefined,
+        promptApi: () => undefined,
+        fastTranslate,
+        localLlm: unusedLocalLlm(),
+      })
+
+      expect(yield* transport.checkFastTranslateCached()).toBe(true)
+      const events = yield* Stream.runCollect(transport.stream(sampleRequest('translate')))
+      expect(fastCalls).toBe(1)
+      expect(events).toEqual([
+        { _tag: 'Delta', text: 'Dos cafés, por favor.' },
+        {
+          _tag: 'Done',
+          model: 'opus-mt-fast',
           source: 'local',
           speakText: 'Dos cafés, por favor.',
           pronunciation: '',
@@ -83,6 +138,7 @@ describe('Local-only transport and parser', () => {
       const transport = makeLocalTransport({
         translatorApi: () => undefined,
         promptApi: () => fakeApi,
+        fastTranslate: unusedFastTranslate(),
         localLlm: unusedLocalLlm(),
       })
 
@@ -127,6 +183,7 @@ describe('Local-only transport and parser', () => {
       const transport = makeLocalTransport({
         translatorApi: () => undefined,
         promptApi: () => undefined,
+        fastTranslate: unusedFastTranslate(),
         localLlm,
       })
 

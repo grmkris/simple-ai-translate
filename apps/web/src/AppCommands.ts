@@ -1,7 +1,7 @@
 import { Command, Component } from '@effect/ui'
 import { LanguageCode, localVoicePackOf } from '@simple-ai-translate/protocol'
 import { Effect, Layer, Schema } from 'effect'
-import { PersistedSession } from './AppModel.ts'
+import { OfflinePackKind, PersistedSession } from './AppModel.ts'
 import { ChatTransport, LocalAiStatus } from './chat/ChatClient.ts'
 import { HistoryStore } from './storage/HistoryStore.ts'
 import { SpeechSynthesizer, TtsEngineKind, TtsFailure } from './tts/TtsService.ts'
@@ -10,6 +10,7 @@ import { SpeechInput, SpeechInputFailure, VoiceTranscription } from './voice/Spe
 export const ModelInventory = Schema.Struct({
   cachedVoices: Schema.Array(LanguageCode),
   whisperCached: Schema.Boolean,
+  fastTranslateCached: Schema.Boolean,
   offlineLlmCached: Schema.Boolean,
 })
 
@@ -83,44 +84,60 @@ export class LoadModelInventory extends Command.Service<LoadModelInventory>()('L
         Effect.all({
           cachedVoices: tts.listCachedVoices(),
           whisperCached: voice.checkWhisperCached(),
+          fastTranslateCached: transport.checkFastTranslateCached(),
           offlineLlmCached: transport.checkOfflineLlmCached(),
         })
     }),
   )
 }
 
-export class DownloadOfflineLlm extends Command.Service<DownloadOfflineLlm>()('DownloadOfflineLlm', {
-  args: {},
-  success: Component.Noop,
-  error: ModelPackFailure,
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const transport = yield* ChatTransport
-      return () =>
-        transport.downloadOfflineLlm().pipe(
-          Effect.mapError((err) => new ModelPackFailure({ reason: err.reason })),
-          Effect.as(Component.noop),
-        )
-    }),
-  )
+const mapPackError = <A, E extends { readonly reason: string }>(
+  effect: Effect.Effect<A, E>,
+): Effect.Effect<A, ModelPackFailure> =>
+  effect.pipe(Effect.mapError((err) => new ModelPackFailure({ reason: err.reason })))
+
+const runOfflinePackAction = (
+  action: 'download' | 'remove',
+  pack: OfflinePackKind,
+  services: {
+    readonly transport: typeof ChatTransport.Service
+    readonly voice: typeof SpeechInput.Service
+  },
+): Effect.Effect<OfflinePackKind, ModelPackFailure> => {
+  if (pack === 'whisper') {
+    const task = action === 'download' ? services.voice.downloadWhisper() : services.voice.removeWhisper()
+    return mapPackError(task).pipe(Effect.as(pack))
+  }
+  if (pack === 'fast-translate') {
+    const task =
+      action === 'download' ? services.transport.downloadFastTranslate() : services.transport.removeFastTranslate()
+    return mapPackError(task).pipe(Effect.as(pack))
+  }
+  const task = action === 'download' ? services.transport.downloadOfflineLlm() : services.transport.removeOfflineLlm()
+  return mapPackError(task).pipe(Effect.as(pack))
 }
 
-export class RemoveOfflineLlm extends Command.Service<RemoveOfflineLlm>()('RemoveOfflineLlm', {
-  args: {},
-  success: Component.Noop,
+const offlinePackHandler = (action: 'download' | 'remove') =>
+  Effect.gen(function* () {
+    const transport = yield* ChatTransport
+    const voice = yield* SpeechInput
+    return ({ pack }: { readonly pack: OfflinePackKind }) => runOfflinePackAction(action, pack, { transport, voice })
+  })
+
+export class DownloadOfflinePack extends Command.Service<DownloadOfflinePack>()('DownloadOfflinePack', {
+  args: { pack: OfflinePackKind },
+  success: OfflinePackKind,
   error: ModelPackFailure,
 }) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const transport = yield* ChatTransport
-      return () =>
-        transport.removeOfflineLlm().pipe(
-          Effect.mapError((err) => new ModelPackFailure({ reason: err.reason })),
-          Effect.as(Component.noop),
-        )
-    }),
-  )
+  static readonly layer = this.toLayer(offlinePackHandler('download'))
+}
+
+export class RemoveOfflinePack extends Command.Service<RemoveOfflinePack>()('RemoveOfflinePack', {
+  args: { pack: OfflinePackKind },
+  success: OfflinePackKind,
+  error: ModelPackFailure,
+}) {
+  static readonly layer = this.toLayer(offlinePackHandler('remove'))
 }
 
 const voicePackHandler = (action: 'download' | 'remove') =>
@@ -146,34 +163,22 @@ export class RemoveVoicePack extends Command.Service<RemoveVoicePack>()('RemoveV
   static readonly layer = this.toLayer(voicePackHandler('remove'))
 }
 
-export class DownloadWhisperPack extends Command.Service<DownloadWhisperPack>()('DownloadWhisperPack', {
-  args: {},
-  success: Component.Noop,
-  error: SpeechInputFailure,
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const voice = yield* SpeechInput
-      return () => voice.downloadWhisper().pipe(Effect.as(Component.noop))
-    }),
+const downloadTripVoices = (
+  tts: typeof SpeechSynthesizer.Service,
+  languages: ReadonlyArray<LanguageCode>,
+): Effect.Effect<void, ModelPackFailure> =>
+  Effect.forEach(
+    languages.filter((code) => localVoicePackOf(code) !== undefined),
+    (code) => mapPackError(tts.downloadVoice(code)),
+    { discard: true },
   )
-}
-
-export class RemoveWhisperPack extends Command.Service<RemoveWhisperPack>()('RemoveWhisperPack', {
-  args: {},
-  success: Component.Noop,
-  error: SpeechInputFailure,
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const voice = yield* SpeechInput
-      return () => voice.removeWhisper().pipe(Effect.as(Component.noop))
-    }),
-  )
-}
 
 export class DownloadTripPack extends Command.Service<DownloadTripPack>()('DownloadTripPack', {
-  args: { languages: Schema.Array(LanguageCode), includeWhisper: Schema.Boolean },
+  args: {
+    languages: Schema.Array(LanguageCode),
+    includeWhisper: Schema.Boolean,
+    includeFastTranslate: Schema.Boolean,
+  },
   success: ModelInventory,
   error: ModelPackFailure,
 }) {
@@ -182,22 +187,17 @@ export class DownloadTripPack extends Command.Service<DownloadTripPack>()('Downl
       const tts = yield* SpeechSynthesizer
       const voice = yield* SpeechInput
       const transport = yield* ChatTransport
-      return ({ languages, includeWhisper }) =>
+      return ({ languages, includeWhisper, includeFastTranslate }) =>
         Effect.gen(function* () {
-          for (const language of languages) {
-            if (localVoicePackOf(language) !== undefined) {
-              yield* tts
-                .downloadVoice(language)
-                .pipe(Effect.mapError((err) => new ModelPackFailure({ reason: err.reason })))
-            }
-          }
-          if (includeWhisper) {
-            yield* voice.downloadWhisper().pipe(Effect.mapError((err) => new ModelPackFailure({ reason: err.reason })))
-          }
-          const cachedVoices = yield* tts.listCachedVoices()
-          const whisperCached = yield* voice.checkWhisperCached()
-          const offlineLlmCached = yield* transport.checkOfflineLlmCached()
-          return { cachedVoices, whisperCached, offlineLlmCached }
+          if (includeFastTranslate) yield* mapPackError(transport.downloadFastTranslate())
+          yield* downloadTripVoices(tts, languages)
+          if (includeWhisper) yield* mapPackError(voice.downloadWhisper())
+          return yield* Effect.all({
+            cachedVoices: tts.listCachedVoices(),
+            whisperCached: voice.checkWhisperCached(),
+            fastTranslateCached: transport.checkFastTranslateCached(),
+            offlineLlmCached: transport.checkOfflineLlmCached(),
+          })
         })
     }),
   )
@@ -340,14 +340,12 @@ export const AppCommandsLayer = Layer.mergeAll(
   PrimeLocalAi.layer,
   CheckVoiceSupport.layer,
   LoadModelInventory.layer,
-  DownloadOfflineLlm.layer,
-  RemoveOfflineLlm.layer,
+  DownloadOfflinePack.layer,
+  RemoveOfflinePack.layer,
   LoadHistory.layer,
   SaveHistory.layer,
   DownloadVoicePack.layer,
   RemoveVoicePack.layer,
-  DownloadWhisperPack.layer,
-  RemoveWhisperPack.layer,
   DownloadTripPack.layer,
   StartHoldVoice.layer,
   ReleaseHoldVoice.layer,

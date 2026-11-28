@@ -42,7 +42,7 @@ describe('App play', () => {
           yield* play.click(HtmlLocator.role('button', { name: 'Settings and offline models' }))
           yield* play.click(HtmlLocator.role('switch', { name: 'Auto-speak translations', hidden: true }))
           yield* play.click(HtmlLocator.role('tab', { name: 'Offline models (2)', hidden: true }))
-          yield* play.click(HtmlLocator.role('button', { name: 'Download offline translator model', hidden: true }))
+          yield* play.click(HtmlLocator.role('button', { name: 'Download fast offline translator', hidden: true }))
           yield* play.expect(HtmlLocator.role('tab', { name: 'Offline models (3)', hidden: true })).toExist()
           yield* play.click(HtmlLocator.role('button', { name: 'Download Spanish voice', hidden: true }))
           yield* play.expect(HtmlLocator.role('tab', { name: 'Offline models (4)', hidden: true })).toExist()

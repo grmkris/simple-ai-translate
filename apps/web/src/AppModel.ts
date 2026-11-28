@@ -18,6 +18,9 @@ export type VoicePhase = typeof VoicePhase.Type
 export const VoiceReleaseMode = Schema.Literals(['send', 'draft', 'edit', 'cancel'])
 export type VoiceReleaseMode = typeof VoiceReleaseMode.Type
 
+export const OfflinePackKind = Schema.Literals(['fast-translate', 'qwen-llm', 'whisper'])
+export type OfflinePackKind = typeof OfflinePackKind.Type
+
 export const SettingsTab = Schema.Literals(['general', 'models'])
 export type SettingsTab = typeof SettingsTab.Type
 
@@ -93,6 +96,7 @@ export const AppModel = Schema.Struct({
   lastVoiceEngine: Schema.NullOr(VoiceEngineKind),
   cachedVoices: Schema.Array(LanguageCode),
   whisperCached: Schema.Boolean,
+  fastTranslateCached: Schema.Boolean,
   offlineLlmCached: Schema.Boolean,
   busyModelId: Schema.NullOr(Schema.String),
   downloadPercent: Schema.NullOr(Schema.Number),
@@ -122,6 +126,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   CompletedLoadModelInventory: {
     cachedVoices: Schema.Array(LanguageCode),
     whisperCached: Schema.Boolean,
+    fastTranslateCached: Schema.Boolean,
     offlineLlmCached: Schema.Boolean,
   },
   CompletedLoadHistory: { session: Schema.NullOr(PersistedSession) },
@@ -137,19 +142,16 @@ export const AppMessage = UiSchema.TaggedEnum({
   CompletedDownloadVoice: { language: LanguageCode },
   ClickedRemoveVoice: { language: LanguageCode },
   CompletedRemoveVoice: { language: LanguageCode },
-  ClickedDownloadWhisper: {},
-  CompletedDownloadWhisper: {},
-  ClickedRemoveWhisper: {},
-  CompletedRemoveWhisper: {},
-  ClickedDownloadOfflineLlm: {},
-  CompletedDownloadOfflineLlm: {},
-  ClickedRemoveOfflineLlm: {},
-  CompletedRemoveOfflineLlm: {},
+  ClickedDownloadPack: { pack: OfflinePackKind },
+  CompletedDownloadPack: { pack: OfflinePackKind },
+  ClickedRemovePack: { pack: OfflinePackKind },
+  CompletedRemovePack: { pack: OfflinePackKind },
   ReceivedDownloadProgress: { percent: Schema.Number },
   ClickedDownloadTripPack: {},
   CompletedDownloadTripPack: {
     cachedVoices: Schema.Array(LanguageCode),
     whisperCached: Schema.Boolean,
+    fastTranslateCached: Schema.Boolean,
     offlineLlmCached: Schema.Boolean,
   },
   FailedModelAction: { reason: Schema.String },
@@ -230,6 +232,7 @@ export const INITIAL_APP_MODEL: AppModel = {
   lastVoiceEngine: null,
   cachedVoices: [],
   whisperCached: false,
+  fastTranslateCached: false,
   offlineLlmCached: false,
   busyModelId: null,
   downloadPercent: null,

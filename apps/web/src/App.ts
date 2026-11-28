@@ -10,18 +10,16 @@ import {
   CheckVoiceSupport,
   ClearCopyDelay,
   CopyClipboard,
-  DownloadOfflineLlm,
+  DownloadOfflinePack,
   DownloadTripPack,
   DownloadVoicePack,
-  DownloadWhisperPack,
   EnableLocalAi,
   LoadHistory,
   LoadModelInventory,
   PrimeLocalAi,
   ReleaseHoldVoice,
-  RemoveOfflineLlm,
+  RemoveOfflinePack,
   RemoveVoicePack,
-  RemoveWhisperPack,
   SaveHistory,
   SpeakTranslation,
   StartHoldVoice,
@@ -142,8 +140,8 @@ export const App = Html.component({
           : next
       },
       CompletedCheckVoice: ($, { supported }) => $.evolve({ voiceSupported: supported }),
-      CompletedLoadModelInventory: ($, { cachedVoices, whisperCached, offlineLlmCached }) =>
-        $.evolve({ cachedVoices: [...cachedVoices], whisperCached, offlineLlmCached }),
+      CompletedLoadModelInventory: ($, { cachedVoices, whisperCached, fastTranslateCached, offlineLlmCached }) =>
+        $.evolve({ cachedVoices: [...cachedVoices], whisperCached, fastTranslateCached, offlineLlmCached }),
       CompletedLoadHistory: ($, { session }) => {
         const next = applyPersistedSession($.model, session)
         const updated = $.set(next)
@@ -199,69 +197,64 @@ export const App = Html.component({
           cachedVoices: $.model.cachedVoices.filter((code) => code !== language),
           announcement: `${LANGUAGE_LABELS[language]} voice removed`,
         }),
-      ClickedDownloadWhisper: ($) =>
-        $.evolve({ busyModelId: 'stt:whisper', downloadPercent: 0, errorBanner: null }).run(
-          DownloadWhisperPack.make({}).pipe(
-            Command.match({ onSuccess: () => AppMessage.CompletedDownloadWhisper(), onFailure: failModel }),
+      ClickedDownloadPack: ($, { pack }) =>
+        $.evolve({ busyModelId: `pack:${pack}`, downloadPercent: 0, errorBanner: null }).run(
+          DownloadOfflinePack.make({ pack }).pipe(
+            Command.match({
+              onSuccess: (done) => AppMessage.CompletedDownloadPack({ pack: done }),
+              onFailure: failModel,
+            }),
           ),
         ),
-      CompletedDownloadWhisper: ($) =>
+      CompletedDownloadPack: ($, { pack }) =>
         $.evolve({
           busyModelId: null,
           downloadPercent: null,
-          whisperCached: true,
-          voiceSupported: true,
-          announcement: 'Whisper Base downloaded',
+          ...(pack === 'whisper'
+            ? { whisperCached: true, voiceSupported: true, announcement: 'Whisper Base downloaded' }
+            : pack === 'fast-translate'
+              ? { fastTranslateCached: true, announcement: 'Fast translator ready' }
+              : { offlineLlmCached: true, announcement: 'Qwen3 Smart AI ready' }),
         }),
-      ClickedRemoveWhisper: ($) =>
-        $.evolve({ busyModelId: 'stt:whisper', downloadPercent: null, errorBanner: null }).run(
-          RemoveWhisperPack.make({}).pipe(
-            Command.match({ onSuccess: () => AppMessage.CompletedRemoveWhisper(), onFailure: failModel }),
+      ClickedRemovePack: ($, { pack }) =>
+        $.evolve({ busyModelId: `pack:${pack}`, downloadPercent: null, errorBanner: null }).run(
+          RemoveOfflinePack.make({ pack }).pipe(
+            Command.match({
+              onSuccess: (done) => AppMessage.CompletedRemovePack({ pack: done }),
+              onFailure: failModel,
+            }),
           ),
         ),
-      CompletedRemoveWhisper: ($) =>
-        $.evolve({ busyModelId: null, downloadPercent: null, whisperCached: false, announcement: 'Whisper removed' }),
-      ClickedDownloadOfflineLlm: ($) =>
-        $.evolve({ busyModelId: 'llm:qwen', downloadPercent: 0, errorBanner: null }).run(
-          DownloadOfflineLlm.make({}).pipe(
-            Command.match({ onSuccess: () => AppMessage.CompletedDownloadOfflineLlm(), onFailure: failModel }),
-          ),
-        ),
-      CompletedDownloadOfflineLlm: ($) =>
+      CompletedRemovePack: ($, { pack }) =>
         $.evolve({
           busyModelId: null,
           downloadPercent: null,
-          offlineLlmCached: true,
-          announcement: 'Offline AI ready',
-        }),
-      ClickedRemoveOfflineLlm: ($) =>
-        $.evolve({ busyModelId: 'llm:qwen', downloadPercent: null, errorBanner: null }).run(
-          RemoveOfflineLlm.make({}).pipe(
-            Command.match({ onSuccess: () => AppMessage.CompletedRemoveOfflineLlm(), onFailure: failModel }),
-          ),
-        ),
-      CompletedRemoveOfflineLlm: ($) =>
-        $.evolve({
-          busyModelId: null,
-          downloadPercent: null,
-          offlineLlmCached: false,
-          announcement: 'Offline AI removed',
+          ...(pack === 'whisper'
+            ? { whisperCached: false, announcement: 'Whisper removed' }
+            : pack === 'fast-translate'
+              ? { fastTranslateCached: false, announcement: 'Fast translator removed' }
+              : { offlineLlmCached: false, announcement: 'Qwen3 Smart AI removed' }),
         }),
       ReceivedDownloadProgress: ($, { percent }) => $.evolve({ downloadPercent: percent }),
       ClickedDownloadTripPack: ($) => {
         const missingLanguages = activeLanguagesOf($.model).filter((code) => !$.model.cachedVoices.includes(code))
         return $.evolve({ busyModelId: 'pack:trip', downloadPercent: null, errorBanner: null }).run(
-          DownloadTripPack.make({ languages: missingLanguages, includeWhisper: !$.model.whisperCached }).pipe(
+          DownloadTripPack.make({
+            languages: missingLanguages,
+            includeWhisper: !$.model.whisperCached,
+            includeFastTranslate: !$.model.fastTranslateCached,
+          }).pipe(
             Command.match({ onSuccess: (inv) => AppMessage.CompletedDownloadTripPack(inv), onFailure: failModel }),
           ),
         )
       },
-      CompletedDownloadTripPack: ($, { cachedVoices, whisperCached, offlineLlmCached }) =>
+      CompletedDownloadTripPack: ($, { cachedVoices, whisperCached, fastTranslateCached, offlineLlmCached }) =>
         $.evolve({
           busyModelId: null,
           downloadPercent: null,
           cachedVoices: [...cachedVoices],
           whisperCached,
+          fastTranslateCached,
           offlineLlmCached,
           voiceSupported: whisperCached ? true : $.model.voiceSupported,
           announcement: 'Offline pack ready',

@@ -146,6 +146,7 @@ type SettingsSheetModel = Pick<
   | 'extraTargetLanguages'
   | 'cachedVoices'
   | 'whisperCached'
+  | 'fastTranslateCached'
   | 'offlineLlmCached'
   | 'busyModelId'
   | 'downloadPercent'
@@ -204,6 +205,7 @@ export const renderSettingsSheet = <Msg>(
             activeLanguages: props.activeLanguages,
             cachedVoices: props.cachedVoices,
             whisperCached: props.whisperCached,
+            fastTranslateCached: props.fastTranslateCached,
             offlineLlmCached: props.offlineLlmCached,
             localStatus: props.localStatus,
             busyModelId: props.busyModelId,

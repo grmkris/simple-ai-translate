@@ -5,6 +5,7 @@ import {
   handleWorkerCacheMeta,
   hasCacheEntry,
   hasWebGpu,
+  makeWorkerProgressReporter,
   postWorkerMessage,
 } from '../workers/webgpu.ts'
 
@@ -69,41 +70,14 @@ const stripThinkingTags = (chunk: string, state: { inThink: boolean }): string =
   return output
 }
 
-const makeProgressReporter = (id: string) => {
-  const progressMap = new Map<string, { loaded: number; total: number }>()
-  return (info: { status?: string; file?: string; loaded?: number; total?: number; progress?: number }) => {
-    if (
-      info.file !== undefined &&
-      typeof info.loaded === 'number' &&
-      typeof info.total === 'number' &&
-      info.total > 0
-    ) {
-      progressMap.set(info.file, { loaded: info.loaded, total: info.total })
-      let sumLoaded = 0
-      let sumTotal = 0
-      for (const entry of progressMap.values()) {
-        sumLoaded += entry.loaded
-        sumTotal += entry.total
-      }
-      if (sumTotal > 0) {
-        postWorkerMessage({ _tag: 'Progress', id, percent: Math.min(99, Math.round((sumLoaded / sumTotal) * 100)) })
-      }
-      return
-    }
-    if (info.status === 'progress' && typeof info.progress === 'number') {
-      postWorkerMessage({ _tag: 'Progress', id, percent: Math.min(99, Math.round(info.progress)) })
-    }
-  }
-}
-
 const loadLlm = async (id: string): Promise<LoadedLlm> => {
   const { TextStreamer, pipeline } = await import('@huggingface/transformers')
   const preferWebGpu = await hasWebGpu()
   const backend: LocalLlmBackend = preferWebGpu ? 'webgpu' : 'wasm'
-  const onProgress = makeProgressReporter(id)
+  const onProgress = makeWorkerProgressReporter(id)
 
   const loadOn = async (device: LocalLlmBackend): Promise<LoadedLlm> => {
-    const dtype = device === 'webgpu' ? 'q4f16' : 'q4'
+    const dtype = device === 'webgpu' ? 'q4f16' : 'int8'
     const generator = await pipeline('text-generation', MODEL_ID, {
       device,
       dtype,

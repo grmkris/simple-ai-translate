@@ -1,4 +1,4 @@
-import { Match, Option, Schema } from 'effect'
+import { Effect, Match, Option, Schema } from 'effect'
 
 const WorkerAckEvent = Schema.Union([
   Schema.TaggedStruct('Downloaded', { id: Schema.String }),
@@ -69,8 +69,101 @@ export const sendWorkerAck = (
     onProgress,
   ).then(() => undefined)
 
+export interface LazyModelWorker {
+  readonly nextId: (prefix: string) => string
+  readonly ensureWorker: () => Worker
+  readonly checkCached: () => Promise<boolean>
+  readonly isReady: () => Promise<boolean>
+  readonly download: (onProgress?: (percent: number) => void) => Promise<void>
+  readonly remove: () => Promise<void>
+}
+
+export const makeLazyModelWorker = (options: {
+  readonly prefix: string
+  readonly spawn: () => Worker
+  readonly checkCache: () => Promise<boolean>
+}): LazyModelWorker => {
+  let worker: Worker | undefined
+  let cached = false
+  let sequence = 0
+
+  const nextId = (prefix: string) => {
+    sequence += 1
+    return `${prefix}-${String(sequence)}`
+  }
+
+  const ensureWorker = (): Worker => {
+    if (typeof Worker === 'undefined') throw new Error('Web Workers are unavailable in this browser.')
+    worker ??= options.spawn()
+    return worker
+  }
+
+  const checkCached = async (): Promise<boolean> => {
+    cached = await options.checkCache()
+    return cached
+  }
+
+  return {
+    nextId,
+    ensureWorker,
+    checkCached,
+    isReady: async () => cached || checkCached(),
+    download: async (onProgress) => {
+      const id = nextId(`dl-${options.prefix}`)
+      await sendWorkerAck(ensureWorker(), id, { _tag: 'Download', id }, onProgress)
+      cached = true
+    },
+    remove: async () => {
+      if (typeof Worker === 'undefined') return
+      const id = nextId(`rm-${options.prefix}`)
+      await sendWorkerAck(ensureWorker(), id, { _tag: 'Remove', id })
+      cached = false
+    },
+  }
+}
+
+export const acquireReadyWorker = (
+  handle: LazyModelWorker,
+  options: { readonly hasImages: boolean; readonly notReadyReason: string; readonly imageReason: string },
+): Effect.Effect<Worker, string> =>
+  Effect.gen(function* () {
+    if (!(yield* Effect.promise(handle.isReady))) return yield* Effect.fail(options.notReadyReason)
+    if (options.hasImages) return yield* Effect.fail(options.imageReason)
+    return yield* Effect.try({
+      try: handle.ensureWorker,
+      catch: () => 'Web Workers are unavailable in this browser.',
+    })
+  })
+
 export const postWorkerMessage = (message: unknown) => {
   globalThis.postMessage(message, { transfer: [] })
+}
+
+export const makeWorkerProgressReporter = (id: string) => {
+  const progressMap = new Map<string, { loaded: number; total: number }>()
+  return (info: { status?: string; file?: string; loaded?: number; total?: number; progress?: number }) => {
+    if (
+      info.file !== undefined &&
+      typeof info.loaded === 'number' &&
+      typeof info.total === 'number' &&
+      info.total > 0
+    ) {
+      progressMap.set(info.file, { loaded: info.loaded, total: info.total })
+      let sumLoaded = 0
+      let sumTotal = 0
+      for (const entry of progressMap.values()) {
+        sumLoaded += entry.loaded
+        sumTotal += entry.total
+      }
+      if (sumTotal > 0) {
+        postWorkerMessage({ _tag: 'Progress', id, percent: Math.min(99, Math.round((sumLoaded / sumTotal) * 100)) })
+      }
+      return
+    }
+    if (info.status === 'progress' && typeof info.progress === 'number') {
+      postWorkerMessage({ _tag: 'Progress', id, percent: Math.min(99, Math.round(info.progress)) })
+    }
+  }
 }
 
 export type WorkerCacheMetaRequest =

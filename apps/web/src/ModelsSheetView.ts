@@ -2,6 +2,7 @@ import { Button } from '@effect/ui-kit'
 import type { Html } from '@effect/ui/html'
 import { LANGUAGES, SUPPORTED_LANGUAGES, localVoicePackOf } from '@simple-ai-translate/protocol'
 import type { LanguageCode } from '@simple-ai-translate/protocol'
+import type { OfflinePackKind } from './AppModel.ts'
 import type { LocalAiStatus } from './chat/ChatClient.ts'
 import { checkIcon, downloadIcon, trashIcon } from './Icons.ts'
 import { ui } from './ui.ts'
@@ -9,16 +10,15 @@ import { ui } from './ui.ts'
 export interface ModelsPanelHandlers<Msg> {
   readonly onDownloadVoice: (language: LanguageCode) => Msg
   readonly onRemoveVoice: (language: LanguageCode) => Msg
-  readonly onDownloadWhisper: Msg
-  readonly onRemoveWhisper: Msg
-  readonly onDownloadOfflineLlm: Msg
-  readonly onRemoveOfflineLlm: Msg
+  readonly onDownloadPack: (pack: OfflinePackKind) => Msg
+  readonly onRemovePack: (pack: OfflinePackKind) => Msg
   readonly onDownloadTripPack: Msg
   readonly onEnableLocalAi: Msg
 }
 
 const WHISPER_SIZE_MB = 75
-const OFFLINE_LLM_SIZE_MB = 450
+const FAST_TRANSLATE_SIZE_MB = 106
+const OFFLINE_LLM_SIZE_MB = 550
 
 const progressLabel = (isBusy: boolean, percent: number | null): string => {
   if (!isBusy) return 'Download'
@@ -141,26 +141,39 @@ const renderLlmRows = <Msg>(
   h: Html.H<Msg>,
   props: {
     readonly localStatus: LocalAiStatus
+    readonly fastTranslateCached: boolean
     readonly offlineLlmCached: boolean
     readonly busyModelId: string | null
     readonly downloadPercent: number | null
     readonly onEnableLocalAi: Msg
-    readonly onDownloadOfflineLlm: Msg
-    readonly onRemoveOfflineLlm: Msg
+    readonly onDownloadPack: (pack: OfflinePackKind) => Msg
+    readonly onRemovePack: (pack: OfflinePackKind) => Msg
   },
 ) =>
   h.div.class('grid gap-2').children(
     renderDownloadablePackRow(h, {
-      title: 'Qwen3 0.6B (Offline LLM)',
-      subtitle: `~${String(OFFLINE_LLM_SIZE_MB)} MB, works on iOS Safari, Android, Firefox & Desktop`,
-      isCached: props.offlineLlmCached,
-      isBusy: props.busyModelId === 'llm:qwen',
+      title: 'Fast Translator (29 languages)',
+      subtitle: `~${String(FAST_TRANSLATE_SIZE_MB)} MB, instant direct translation on iOS, Android & Desktop`,
+      isCached: props.fastTranslateCached,
+      isBusy: props.busyModelId === 'pack:fast-translate' || props.busyModelId === 'pack:trip',
       anyBusy: props.busyModelId !== null,
-      downloadPercent: props.busyModelId === 'llm:qwen' ? props.downloadPercent : null,
-      downloadAriaLabel: 'Download offline translator model',
-      removeAriaLabel: 'Remove offline translator model',
-      onDownload: props.onDownloadOfflineLlm,
-      onRemove: props.onRemoveOfflineLlm,
+      downloadPercent: props.busyModelId === 'pack:fast-translate' ? props.downloadPercent : null,
+      downloadAriaLabel: 'Download fast offline translator',
+      removeAriaLabel: 'Remove fast offline translator',
+      onDownload: props.onDownloadPack('fast-translate'),
+      onRemove: props.onRemovePack('fast-translate'),
+    }),
+    renderDownloadablePackRow(h, {
+      title: 'Qwen3 0.6B (Smart Drafting AI)',
+      subtitle: `~${String(OFFLINE_LLM_SIZE_MB)} MB, optional for situational drafting & tone rewrites`,
+      isCached: props.offlineLlmCached,
+      isBusy: props.busyModelId === 'pack:qwen-llm',
+      anyBusy: props.busyModelId !== null,
+      downloadPercent: props.busyModelId === 'pack:qwen-llm' ? props.downloadPercent : null,
+      downloadAriaLabel: 'Download Qwen3 Smart AI',
+      removeAriaLabel: 'Remove Qwen3 Smart AI',
+      onDownload: props.onDownloadPack('qwen-llm'),
+      onRemove: props.onRemovePack('qwen-llm'),
     }),
     props.localStatus !== 'unavailable' &&
       h.div
@@ -221,6 +234,7 @@ export const renderModelsContent = <Msg>(
     readonly activeLanguages: ReadonlyArray<LanguageCode>
     readonly cachedVoices: ReadonlyArray<LanguageCode>
     readonly whisperCached: boolean
+    readonly fastTranslateCached: boolean
     readonly offlineLlmCached: boolean
     readonly localStatus: LocalAiStatus
     readonly busyModelId: string | null
@@ -233,8 +247,9 @@ export const renderModelsContent = <Msg>(
   )
   const missingMb =
     missingVoicePacks.reduce((sum, code) => sum + (localVoicePackOf(code)?.sizeMb ?? 0), 0) +
-    (props.whisperCached ? 0 : WHISPER_SIZE_MB)
-  const missingCount = missingVoicePacks.length + (props.whisperCached ? 0 : 1)
+    (props.whisperCached ? 0 : WHISPER_SIZE_MB) +
+    (props.fastTranslateCached ? 0 : FAST_TRANSLATE_SIZE_MB)
+  const missingCount = missingVoicePacks.length + (props.whisperCached ? 0 : 1) + (props.fastTranslateCached ? 0 : 1)
 
   return h.div.class('grid gap-4').children(
     renderTripPackBanner(h, {
@@ -247,12 +262,13 @@ export const renderModelsContent = <Msg>(
       h.span.class(ui.sheetSectionLabel).children('Offline translator'),
       renderLlmRows(h, {
         localStatus: props.localStatus,
+        fastTranslateCached: props.fastTranslateCached,
         offlineLlmCached: props.offlineLlmCached,
         busyModelId: props.busyModelId,
         downloadPercent: props.downloadPercent,
         onEnableLocalAi: props.handlers.onEnableLocalAi,
-        onDownloadOfflineLlm: props.handlers.onDownloadOfflineLlm,
-        onRemoveOfflineLlm: props.handlers.onRemoveOfflineLlm,
+        onDownloadPack: props.handlers.onDownloadPack,
+        onRemovePack: props.handlers.onRemovePack,
       }),
     ),
     h.div.class(ui.sheetSection).children(
@@ -261,13 +277,13 @@ export const renderModelsContent = <Msg>(
         title: 'Whisper Base (Multilingual)',
         subtitle: `~${String(WHISPER_SIZE_MB)} MB, offline hold-to-talk for all ${String(SUPPORTED_LANGUAGES.length)} languages`,
         isCached: props.whisperCached,
-        isBusy: props.busyModelId === 'stt:whisper' || props.busyModelId === 'pack:trip',
+        isBusy: props.busyModelId === 'pack:whisper' || props.busyModelId === 'pack:trip',
         anyBusy: props.busyModelId !== null,
-        downloadPercent: props.busyModelId === 'stt:whisper' ? props.downloadPercent : null,
+        downloadPercent: props.busyModelId === 'pack:whisper' ? props.downloadPercent : null,
         downloadAriaLabel: 'Download Whisper voice input',
         removeAriaLabel: 'Remove Whisper voice input',
-        onDownload: props.handlers.onDownloadWhisper,
-        onRemove: props.handlers.onRemoveWhisper,
+        onDownload: props.handlers.onDownloadPack('whisper'),
+        onRemove: props.handlers.onRemovePack('whisper'),
       }),
     ),
     h.div.class(ui.sheetSection).children(

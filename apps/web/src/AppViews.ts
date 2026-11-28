@@ -257,7 +257,7 @@ const renderCardBody = <Msg>(
     ? options.downloadPercent !== null
       ? `Downloading… ${String(options.downloadPercent)}%`
       : 'Downloading…'
-    : 'Download offline translator (~450 MB)'
+    : 'Download fast translator (~106 MB)'
   return h.div.class('grid gap-2.5 justify-items-start').children(
     h.p
       .class('w-full py-2.5 px-3.5 rounded-inner bg-danger-bg text-danger text-[14px] font-medium')

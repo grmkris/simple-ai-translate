@@ -39,10 +39,8 @@ const settingsSheetHandlers = {
   onVoiceAutoSendChange: (enabled: boolean) => AppMessage.ToggledVoiceAutoSend({ enabled }),
   onDownloadVoice: (language: AppModel['targetLanguage']) => AppMessage.ClickedDownloadVoice({ language }),
   onRemoveVoice: (language: AppModel['targetLanguage']) => AppMessage.ClickedRemoveVoice({ language }),
-  onDownloadWhisper: AppMessage.ClickedDownloadWhisper(),
-  onRemoveWhisper: AppMessage.ClickedRemoveWhisper(),
-  onDownloadOfflineLlm: AppMessage.ClickedDownloadOfflineLlm(),
-  onRemoveOfflineLlm: AppMessage.ClickedRemoveOfflineLlm(),
+  onDownloadPack: (pack: 'fast-translate' | 'qwen-llm' | 'whisper') => AppMessage.ClickedDownloadPack({ pack }),
+  onRemovePack: (pack: 'fast-translate' | 'qwen-llm' | 'whisper') => AppMessage.ClickedRemovePack({ pack }),
   onDownloadTripPack: AppMessage.ClickedDownloadTripPack(),
   onEnableLocalAi: AppMessage.ClickedEnableLocalAi(),
 } as const
@@ -64,6 +62,7 @@ export const renderAppShell = (h: Html.H<typeof AppMessage.Type>, model: AppMode
   const loadedCount =
     activeLanguages.filter((code) => model.cachedVoices.includes(code)).length +
     (model.whisperCached ? 1 : 0) +
+    (model.fastTranslateCached ? 1 : 0) +
     (model.offlineLlmCached ? 1 : 0)
   const hasActiveOptions = model.autoSpeak || !model.voiceAutoSend
 
@@ -86,8 +85,8 @@ export const renderAppShell = (h: Html.H<typeof AppMessage.Type>, model: AppMode
         messages: model.messages,
         speakingMessageId: model.speakingMessageId,
         copiedKey: model.copiedKey,
-        canDownloadOfflineLlm: model.localAiStatus !== 'ready' && !model.offlineLlmCached,
-        downloadingOfflineLlm: model.busyModelId === 'llm:qwen',
+        canDownloadOfflineLlm: model.localAiStatus !== 'ready' && !model.fastTranslateCached && !model.offlineLlmCached,
+        downloadingOfflineLlm: model.busyModelId === 'pack:fast-translate',
         downloadPercent: model.downloadPercent,
         onPickStarter: (prompt) => AppMessage.SelectedStarterPrompt({ prompt }),
         onSpeak: (messageId, text, language) => AppMessage.ClickedSpeak({ messageId, text, language }),
@@ -96,7 +95,7 @@ export const renderAppShell = (h: Html.H<typeof AppMessage.Type>, model: AppMode
         onShowCard: (target) => AppMessage.OpenedShowCard({ target }),
         onRefine: (prompt) => AppMessage.SelectedStarterPrompt({ prompt, intent: 'draft' }),
         onLiteralTranslate: (text, fromLanguage) => AppMessage.ClickedLiteralTranslate({ text, fromLanguage }),
-        onDownloadOfflineLlm: AppMessage.ClickedDownloadOfflineLlm(),
+        onDownloadOfflineLlm: AppMessage.ClickedDownloadPack({ pack: 'fast-translate' }),
       }),
       renderComposer(h, {
         ...model,

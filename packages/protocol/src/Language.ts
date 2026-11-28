@@ -49,6 +49,7 @@ export interface LanguageInfo {
   readonly nativeName: string
   readonly bcp47: string
   readonly whisperLanguage: string
+  readonly opusCode?: string
   readonly nonLatinScript?: boolean
   readonly kokoroVoice?: 'af_heart' | 'bf_emma'
   readonly piperVoice?: PiperVoiceSpec
@@ -69,6 +70,7 @@ export const LANGUAGES: Readonly<Record<LanguageCode, LanguageInfo>> = {
     nativeName: 'Slovenščina',
     bcp47: 'sl-SI',
     whisperLanguage: 'slovenian',
+    opusCode: '>>slv<<',
     piperVoice: { id: 'sl_SI-artur-medium', label: 'Piper Artur (CLARIN.SI)', sizeMb: 63 },
   },
   es: {
@@ -77,6 +79,7 @@ export const LANGUAGES: Readonly<Record<LanguageCode, LanguageInfo>> = {
     nativeName: 'Español',
     bcp47: 'es-ES',
     whisperLanguage: 'spanish',
+    opusCode: '>>spa<<',
     piperVoice: { id: 'es_ES-davefx-medium', label: 'Piper DaveFX', sizeMb: 63 },
   },
   fr: {
@@ -85,6 +88,7 @@ export const LANGUAGES: Readonly<Record<LanguageCode, LanguageInfo>> = {
     nativeName: 'Français',
     bcp47: 'fr-FR',
     whisperLanguage: 'french',
+    opusCode: '>>fra<<',
     piperVoice: { id: 'fr_FR-siwis-medium', label: 'Piper Siwis', sizeMb: 63 },
   },
   de: {
@@ -93,6 +97,7 @@ export const LANGUAGES: Readonly<Record<LanguageCode, LanguageInfo>> = {
     nativeName: 'Deutsch',
     bcp47: 'de-DE',
     whisperLanguage: 'german',
+    opusCode: '>>deu<<',
     piperVoice: { id: 'de_DE-thorsten-medium', label: 'Piper Thorsten', sizeMb: 63 },
   },
   it: {
@@ -101,6 +106,7 @@ export const LANGUAGES: Readonly<Record<LanguageCode, LanguageInfo>> = {
     nativeName: 'Italiano',
     bcp47: 'it-IT',
     whisperLanguage: 'italian',
+    opusCode: '>>ita<<',
     piperVoice: { id: 'it_IT-riccardo-x_low', label: 'Piper Riccardo', sizeMb: 29 },
   },
   pt: {
@@ -109,6 +115,7 @@ export const LANGUAGES: Readonly<Record<LanguageCode, LanguageInfo>> = {
     nativeName: 'Português',
     bcp47: 'pt-PT',
     whisperLanguage: 'portuguese',
+    opusCode: '>>por<<',
     piperVoice: { id: 'pt_BR-faber-medium', label: 'Piper Faber', sizeMb: 63 },
   },
   nl: {
@@ -117,6 +124,7 @@ export const LANGUAGES: Readonly<Record<LanguageCode, LanguageInfo>> = {
     nativeName: 'Nederlands',
     bcp47: 'nl-NL',
     whisperLanguage: 'dutch',
+    opusCode: '>>nld<<',
     piperVoice: { id: 'nl_NL-mls-medium', label: 'Piper MLS', sizeMb: 63 },
   },
   pl: {
@@ -125,6 +133,7 @@ export const LANGUAGES: Readonly<Record<LanguageCode, LanguageInfo>> = {
     nativeName: 'Polski',
     bcp47: 'pl-PL',
     whisperLanguage: 'polish',
+    opusCode: '>>pol<<',
     piperVoice: { id: 'pl_PL-darkman-medium', label: 'Piper Darkman', sizeMb: 63 },
   },
   el: {
@@ -133,6 +142,7 @@ export const LANGUAGES: Readonly<Record<LanguageCode, LanguageInfo>> = {
     nativeName: 'Ελληνικά',
     bcp47: 'el-GR',
     whisperLanguage: 'greek',
+    opusCode: '>>ell<<',
     nonLatinScript: true,
     piperVoice: { id: 'el_GR-rapunzelina-low', label: 'Piper Rapunzelina', sizeMb: 63 },
   },
@@ -142,6 +152,7 @@ export const LANGUAGES: Readonly<Record<LanguageCode, LanguageInfo>> = {
     nativeName: 'Čeština',
     bcp47: 'cs-CZ',
     whisperLanguage: 'czech',
+    opusCode: '>>ces<<',
     piperVoice: { id: 'cs_CZ-jirka-medium', label: 'Piper Jirka', sizeMb: 63 },
   },
   sk: {
@@ -158,6 +169,7 @@ export const LANGUAGES: Readonly<Record<LanguageCode, LanguageInfo>> = {
     nativeName: 'Magyar',
     bcp47: 'hu-HU',
     whisperLanguage: 'hungarian',
+    opusCode: '>>hun<<',
     piperVoice: { id: 'hu_HU-anna-medium', label: 'Piper Anna', sizeMb: 63 },
   },
   ro: {
@@ -166,6 +178,7 @@ export const LANGUAGES: Readonly<Record<LanguageCode, LanguageInfo>> = {
     nativeName: 'Română',
     bcp47: 'ro-RO',
     whisperLanguage: 'romanian',
+    opusCode: '>>ron<<',
     piperVoice: { id: 'ro_RO-mihai-medium', label: 'Piper Mihai', sizeMb: 63 },
   },
   sv: {
@@ -174,6 +187,7 @@ export const LANGUAGES: Readonly<Record<LanguageCode, LanguageInfo>> = {
     nativeName: 'Svenska',
     bcp47: 'sv-SE',
     whisperLanguage: 'swedish',
+    opusCode: '>>swe<<',
     piperVoice: { id: 'sv_SE-nst-medium', label: 'Piper NST', sizeMb: 63 },
   },
   da: {
@@ -182,6 +196,7 @@ export const LANGUAGES: Readonly<Record<LanguageCode, LanguageInfo>> = {
     nativeName: 'Dansk',
     bcp47: 'da-DK',
     whisperLanguage: 'danish',
+    opusCode: '>>dan<<',
     piperVoice: { id: 'da_DK-talesyntese-medium', label: 'Piper Talesyntese', sizeMb: 63 },
   },
   fi: {
@@ -190,6 +205,7 @@ export const LANGUAGES: Readonly<Record<LanguageCode, LanguageInfo>> = {
     nativeName: 'Suomi',
     bcp47: 'fi-FI',
     whisperLanguage: 'finnish',
+    opusCode: '>>fin<<',
     piperVoice: { id: 'fi_FI-harri-medium', label: 'Piper Harri', sizeMb: 63 },
   },
   hr: {
@@ -198,6 +214,7 @@ export const LANGUAGES: Readonly<Record<LanguageCode, LanguageInfo>> = {
     nativeName: 'Hrvatski',
     bcp47: 'hr-HR',
     whisperLanguage: 'croatian',
+    opusCode: '>>hrv<<',
   },
   ca: {
     code: 'ca',
@@ -205,6 +222,7 @@ export const LANGUAGES: Readonly<Record<LanguageCode, LanguageInfo>> = {
     nativeName: 'Català',
     bcp47: 'ca-ES',
     whisperLanguage: 'catalan',
+    opusCode: '>>cat<<',
     piperVoice: { id: 'ca_ES-upc_ona-medium', label: 'Piper Ona', sizeMb: 63 },
   },
   no: {
@@ -213,6 +231,7 @@ export const LANGUAGES: Readonly<Record<LanguageCode, LanguageInfo>> = {
     nativeName: 'Norsk',
     bcp47: 'nb-NO',
     whisperLanguage: 'norwegian',
+    opusCode: '>>nob<<',
     piperVoice: { id: 'no_NO-talesyntese-medium', label: 'Piper Talesyntese', sizeMb: 63 },
   },
   is: {
@@ -221,6 +240,7 @@ export const LANGUAGES: Readonly<Record<LanguageCode, LanguageInfo>> = {
     nativeName: 'Íslenska',
     bcp47: 'is-IS',
     whisperLanguage: 'icelandic',
+    opusCode: '>>isl<<',
     piperVoice: { id: 'is_IS-salka-medium', label: 'Piper Salka', sizeMb: 63 },
   },
   sr: {
@@ -229,6 +249,7 @@ export const LANGUAGES: Readonly<Record<LanguageCode, LanguageInfo>> = {
     nativeName: 'Srpski',
     bcp47: 'sr-RS',
     whisperLanguage: 'serbian',
+    opusCode: '>>srp_Latn<<',
     piperVoice: { id: 'sr_RS-serbski_institut-medium', label: 'Piper Serbski Institut', sizeMb: 63 },
   },
   uk: {
@@ -237,6 +258,7 @@ export const LANGUAGES: Readonly<Record<LanguageCode, LanguageInfo>> = {
     nativeName: 'Українська',
     bcp47: 'uk-UA',
     whisperLanguage: 'ukrainian',
+    opusCode: '>>ukr<<',
     nonLatinScript: true,
     piperVoice: { id: 'uk_UA-ukrainian_tts-medium', label: 'Piper Ukrainian', sizeMb: 63 },
   },
@@ -246,6 +268,7 @@ export const LANGUAGES: Readonly<Record<LanguageCode, LanguageInfo>> = {
     nativeName: 'Русский',
     bcp47: 'ru-RU',
     whisperLanguage: 'russian',
+    opusCode: '>>rus<<',
     nonLatinScript: true,
     piperVoice: { id: 'ru_RU-irina-medium', label: 'Piper Irina', sizeMb: 63 },
   },
@@ -255,6 +278,7 @@ export const LANGUAGES: Readonly<Record<LanguageCode, LanguageInfo>> = {
     nativeName: '中文',
     bcp47: 'zh-CN',
     whisperLanguage: 'chinese',
+    opusCode: '>>cmn_Hans<<',
     nonLatinScript: true,
     piperVoice: { id: 'zh_CN-huayan-medium', label: 'Piper Huayan', sizeMb: 63 },
   },
@@ -264,6 +288,7 @@ export const LANGUAGES: Readonly<Record<LanguageCode, LanguageInfo>> = {
     nativeName: '日本語',
     bcp47: 'ja-JP',
     whisperLanguage: 'japanese',
+    opusCode: '>>jpn<<',
     nonLatinScript: true,
   },
   ko: {
@@ -280,6 +305,7 @@ export const LANGUAGES: Readonly<Record<LanguageCode, LanguageInfo>> = {
     nativeName: 'Türkçe',
     bcp47: 'tr-TR',
     whisperLanguage: 'turkish',
+    opusCode: '>>tur<<',
     piperVoice: { id: 'tr_TR-dfki-medium', label: 'Piper DFKI', sizeMb: 63 },
   },
   ar: {
@@ -288,6 +314,7 @@ export const LANGUAGES: Readonly<Record<LanguageCode, LanguageInfo>> = {
     nativeName: 'العربية',
     bcp47: 'ar-SA',
     whisperLanguage: 'arabic',
+    opusCode: '>>ara<<',
     nonLatinScript: true,
     piperVoice: { id: 'ar_JO-kareem-medium', label: 'Piper Kareem', sizeMb: 63 },
   },
@@ -297,6 +324,7 @@ export const LANGUAGES: Readonly<Record<LanguageCode, LanguageInfo>> = {
     nativeName: 'ไทย',
     bcp47: 'th-TH',
     whisperLanguage: 'thai',
+    opusCode: '>>tha<<',
     nonLatinScript: true,
   },
   vi: {
@@ -305,6 +333,7 @@ export const LANGUAGES: Readonly<Record<LanguageCode, LanguageInfo>> = {
     nativeName: 'Tiếng Việt',
     bcp47: 'vi-VN',
     whisperLanguage: 'vietnamese',
+    opusCode: '>>vie<<',
     piperVoice: { id: 'vi_VN-vais1000-medium', label: 'Piper VAIS 1000', sizeMb: 63 },
   },
 }

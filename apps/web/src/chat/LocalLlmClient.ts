@@ -6,7 +6,7 @@ import {
   type ChatStreamEvent,
 } from '@simple-ai-translate/protocol'
 import { Cause, Effect, Match, Option, Queue, Schema, Stream } from 'effect'
-import { hasCacheEntry, sendWorkerAck } from '../workers/webgpu.ts'
+import { acquireReadyWorker, hasCacheEntry, makeLazyModelWorker } from '../workers/webgpu.ts'
 
 const CACHE_NAME = 'transformers-cache'
 
@@ -70,69 +70,55 @@ const streamWorkerDeltas = (
     )
   })
 
-export const makeBrowserLocalLlmClient = (): LocalLlmClient => {
-  let worker: Worker | undefined
-  let cached = false
-  let sequence = 0
-
-  const nextId = (prefix: string) => {
-    sequence += 1
-    return `${prefix}-${String(sequence)}`
-  }
-
-  const ensureWorker = (): Worker => {
-    if (typeof Worker === 'undefined') {
-      throw new Error('Web Workers are unavailable in this browser.')
-    }
-    worker ??= new Worker(new URL('./localLlm.worker.ts', import.meta.url), { type: 'module' })
-    return worker
-  }
-
-  const checkCached = async (): Promise<boolean> => {
-    cached = await isLocalLlmInCache()
-    return cached
-  }
-
+export const makeTextWorkerClient = (options: {
+  readonly prefix: string
+  readonly spawn: () => Worker
+  readonly checkCache: () => Promise<boolean>
+  readonly notReadyReason: string
+  readonly imageReason: string
+  readonly run: (
+    worker: Worker,
+    nextId: (prefix: string) => string,
+    request: ChatRequest,
+  ) => Effect.Effect<Stream.Stream<ChatStreamEvent, ProviderUnavailable>, ProviderUnavailable>
+}): LocalLlmClient => {
+  const handle = makeLazyModelWorker(options)
   return {
-    checkCached,
-    download: async (onProgress) => {
-      const id = nextId('dl-llm')
-      await sendWorkerAck(ensureWorker(), id, { _tag: 'Download', id }, onProgress)
-      cached = true
-    },
-    remove: async () => {
-      if (typeof Worker === 'undefined') return
-      const id = nextId('rm-llm')
-      await sendWorkerAck(ensureWorker(), id, { _tag: 'Remove', id })
-      cached = false
-    },
+    checkCached: handle.checkCached,
+    download: handle.download,
+    remove: handle.remove,
     stream: (request) =>
       Stream.unwrap(
         Effect.gen(function* () {
-          const isReady = cached || (yield* Effect.promise(checkCached))
-          if (!isReady) {
-            return yield* new ProviderUnavailable({ reason: 'Offline translator model is not downloaded yet.' })
-          }
-          if (request.messages.some((turn) => turn.images.length > 0)) {
-            return yield* new ProviderUnavailable({
-              reason: 'Photo translation requires Chrome on-device AI with image support.',
-            })
-          }
-          const activeWorker = yield* Effect.try({
-            try: ensureWorker,
-            catch: () => new ProviderUnavailable({ reason: 'Web Workers are unavailable in this browser.' }),
-          })
-          const id = nextId('gen-llm')
-          const messages = [
-            { role: 'system' as const, content: buildTranslatorSystemPrompt(request) },
-            ...request.messages.map((turn) => ({ role: turn.role, content: turn.text })),
-          ]
-          return toTranslationEventStream(streamWorkerDeltas(activeWorker, id, messages), {
-            model: 'qwen3-0.6b-onnx',
-            source: 'local',
-            fallbackLanguage: request.targetLanguage,
-          })
+          const activeWorker = yield* acquireReadyWorker(handle, {
+            hasImages: request.messages.some((turn) => turn.images.length > 0),
+            notReadyReason: options.notReadyReason,
+            imageReason: options.imageReason,
+          }).pipe(Effect.mapError((reason) => new ProviderUnavailable({ reason })))
+          return yield* options.run(activeWorker, handle.nextId, request)
         }),
       ),
   }
 }
+
+export const makeBrowserLocalLlmClient = (): LocalLlmClient =>
+  makeTextWorkerClient({
+    prefix: 'llm',
+    spawn: () => new Worker(new URL('./localLlm.worker.ts', import.meta.url), { type: 'module' }),
+    checkCache: isLocalLlmInCache,
+    notReadyReason: 'No offline translator downloaded yet.',
+    imageReason: 'Photo translation requires Chrome on-device AI with image support.',
+    run: (activeWorker, nextId, request) =>
+      Effect.sync(() => {
+        const id = nextId('gen-llm')
+        const messages = [
+          { role: 'system' as const, content: buildTranslatorSystemPrompt(request) },
+          ...request.messages.map((turn) => ({ role: turn.role, content: turn.text })),
+        ]
+        return toTranslationEventStream(streamWorkerDeltas(activeWorker, id, messages), {
+          model: 'qwen3-0.6b-onnx',
+          source: 'local',
+          fallbackLanguage: request.targetLanguage,
+        })
+      }),
+  })
