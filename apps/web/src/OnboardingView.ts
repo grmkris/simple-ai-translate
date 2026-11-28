@@ -5,6 +5,7 @@ import type { OnboardingPack, OnboardingStep } from './AppModel.ts'
 import type { LocalAiStatus } from './chat/ChatClient.ts'
 import { checkIcon, chevronLeftIcon, closeIcon, downloadIcon, morphIcons, plusIcon } from './Icons.ts'
 import { micDotClass } from './ui.ts'
+import { formatDownloadTelemetry, type DownloadProgress } from './workers/webgpu.ts'
 
 export interface OnboardingHandlers<Msg> {
   readonly onAddLanguage: Msg
@@ -22,7 +23,7 @@ export interface OnboardingScreenProps<Msg> {
   readonly activeLanguages: ReadonlyArray<LanguageCode>
   readonly localStatus: LocalAiStatus
   readonly busyModelId: string | null
-  readonly downloadPercent: number | null
+  readonly downloadProgress: DownloadProgress | null
   readonly errorBanner: string | null
   readonly handlers: OnboardingHandlers<Msg>
 }
@@ -174,17 +175,61 @@ const renderPackChoiceRow = <Msg>(
       h.span.class('text-[13px] font-medium text-ink-muted tabular-nums shrink-0').children(choice.size),
     )
 
+const downloadActionLabel = (isDownloading: boolean, size: string, progress: DownloadProgress | null): string => {
+  if (!isDownloading) return `Download · ${size}`
+  if (progress !== null && progress.phase === 'preparing') return 'Preparing…'
+  return progress !== null && progress.percent > 0 ? `Downloading ${String(progress.percent)}%` : 'Downloading…'
+}
+
+const renderDownloadAction = <Msg>(
+  h: Html.H<Msg>,
+  props: {
+    readonly choice: PackChoice
+    readonly isDownloading: boolean
+    readonly anyBusy: boolean
+    readonly progress: DownloadProgress | null
+    readonly localStatus: LocalAiStatus
+    readonly onDownload: Msg
+    readonly onEnableChromeAi: Msg
+  },
+) => {
+  const ratio = props.progress !== null ? Math.max(0.04, Math.min(1, props.progress.percent / 100)) : 0
+  const label = downloadActionLabel(props.isDownloading, props.choice.size, props.progress)
+  return h.div.class('grid gap-2.5 onboard-rise onboard-delay-2').children(
+    Button(h, { props: { disabled: props.anyBusy }, onPress: props.onDownload })
+      .class(
+        'relative overflow-clip w-full min-h-[52px] px-5 rounded-full border-0 bg-accent text-on-accent text-[15px] font-semibold cursor-pointer inline-flex items-center justify-center transition-[background-color,transform] duration-140 ease-standard hover:not-disabled:bg-accent-hover active:scale-[0.96] disabled:cursor-default',
+      )
+      .attr('aria-label', `Download ${props.choice.title}`)
+      .children(
+        props.isDownloading &&
+          h.span
+            .class('onboard-progress-fill')
+            .style({ transform: `scaleX(${String(ratio)})` })
+            .attr('aria-hidden', 'true'),
+        h.span
+          .class('relative z-10 inline-flex items-center gap-2 tabular-nums')
+          .children(!props.isDownloading && downloadIcon(h), label),
+      ),
+    props.progress !== null &&
+      h.p
+        .class('text-[13px] text-ink-muted tabular-nums text-center onboard-rise')
+        .children(formatDownloadTelemetry(props.progress)),
+    props.localStatus === 'downloadable' &&
+      Button(h, { props: { disabled: props.anyBusy }, onPress: props.onEnableChromeAi })
+        .class(
+          'w-full min-h-[44px] px-4 rounded-full border-0 bg-transparent text-ink-muted text-[14px] font-medium cursor-pointer inline-flex items-center justify-center transition-[background-color,color,transform] duration-140 ease-standard hover:bg-surface-muted hover:text-ink active:scale-[0.96] disabled:opacity-45',
+        )
+        .children('Use Chrome built-in AI · 0 MB'),
+  )
+}
+
 const renderDownloadStep = <Msg>(h: Html.H<Msg>, props: OnboardingScreenProps<Msg>) => {
   const isDownloading = props.busyModelId === `pack:${props.selectedPack}`
-  const isEnablingChrome = props.localStatus === 'downloading'
-  const anyBusy = props.busyModelId !== null || isEnablingChrome
+  const anyBusy = props.busyModelId !== null || props.localStatus === 'downloading'
   const activeChoice = PACK_CHOICES.find((entry) => entry.id === props.selectedPack) ?? PACK_CHOICES[0]
-  const progressRatio = isDownloading ? Math.max(0.06, Math.min(1, (props.downloadPercent ?? 0) / 100)) : 0
-  const actionLabel = isDownloading
-    ? props.downloadPercent !== null && props.downloadPercent > 0
-      ? `Downloading ${String(props.downloadPercent)}%`
-      : 'Downloading…'
-    : `Download · ${activeChoice?.size ?? '106 MB'}`
+  if (activeChoice === undefined) return h.div
+  const progress = isDownloading ? props.downloadProgress : null
 
   return h.div
     .key('step-download')
@@ -230,29 +275,15 @@ const renderDownloadStep = <Msg>(h: Html.H<Msg>, props: OnboardingScreenProps<Ms
               .attr('role', 'alert')
               .children(props.errorBanner),
         ),
-      h.div.class('grid gap-2.5 onboard-rise onboard-delay-2').children(
-        Button(h, { props: { disabled: anyBusy }, onPress: props.handlers.onDownloadPack(props.selectedPack) })
-          .class(
-            'relative overflow-clip w-full min-h-[52px] px-5 rounded-full border-0 bg-accent text-on-accent text-[15px] font-semibold cursor-pointer inline-flex items-center justify-center transition-[background-color,transform] duration-140 ease-standard hover:not-disabled:bg-accent-hover active:scale-[0.96] disabled:cursor-default',
-          )
-          .attr('aria-label', `Download ${activeChoice?.title ?? 'offline model'}`)
-          .children(
-            isDownloading &&
-              h.span
-                .class('onboard-progress-fill')
-                .style({ transform: `scaleX(${String(progressRatio)})` })
-                .attr('aria-hidden', 'true'),
-            h.span
-              .class('relative z-10 inline-flex items-center gap-2 tabular-nums')
-              .children(!isDownloading && downloadIcon(h), actionLabel),
-          ),
-        props.localStatus === 'downloadable' &&
-          Button(h, { props: { disabled: anyBusy }, onPress: props.handlers.onEnableChromeAi })
-            .class(
-              'w-full min-h-[44px] px-4 rounded-full border-0 bg-transparent text-ink-muted text-[14px] font-medium cursor-pointer inline-flex items-center justify-center transition-[background-color,color,transform] duration-140 ease-standard hover:bg-surface-muted hover:text-ink active:scale-[0.96] disabled:opacity-45',
-            )
-            .children('Use Chrome built-in AI · 0 MB'),
-      ),
+      renderDownloadAction(h, {
+        choice: activeChoice,
+        isDownloading,
+        anyBusy,
+        progress,
+        localStatus: props.localStatus,
+        onDownload: props.handlers.onDownloadPack(props.selectedPack),
+        onEnableChromeAi: props.handlers.onEnableChromeAi,
+      }),
     )
 }
 

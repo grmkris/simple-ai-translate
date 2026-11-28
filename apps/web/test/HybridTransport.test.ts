@@ -12,7 +12,7 @@ import {
 } from '../src/chat/LocalLlmCatalog.ts'
 import type { LocalLlmClient } from '../src/chat/LocalLlmClient.ts'
 import type { PromptApi, PromptSession } from '../src/chat/PromptApi.ts'
-import { createByteProgressTracker } from '../src/workers/webgpu.ts'
+import { createByteProgressTracker, formatDownloadTelemetry } from '../src/workers/webgpu.ts'
 
 const textStream = (chunks: ReadonlyArray<string>): ReadableStream<string> =>
   new ReadableStream({
@@ -249,18 +249,35 @@ describe('Local-only transport and parser', () => {
     }),
   )
 
-  it.effect('tracks real multi-file byte progress monotonically without jumping to 99% on small config files', () =>
+  it.effect('tracks real multi-file byte progress monotonically with MB/s and ETA telemetry', () =>
     Effect.sync(() => {
-      const track = createByteProgressTracker(330_000_000)
-      expect(track({ status: 'progress', file: 'tokenizer.json', loaded: 3_300_000, total: 3_300_000 })).toBe(1)
+      let now = 1_000
+      const track = createByteProgressTracker(330_000_000, () => now)
+      const first = track({ status: 'progress', file: 'tokenizer.json', loaded: 3_300_000, total: 3_300_000 })
+      expect(first?.percent).toBe(1)
+      expect(first?.phase).toBe('downloading')
       expect(track({ status: 'progress_total', loaded: 3_300_000, total: 3_300_000, progress: 100 })).toBeNull()
       expect(track({ status: 'progress', file: 'onnx/model_q4.onnx', loaded: 200_000, total: 200_000 })).toBeNull()
-      expect(
-        track({ status: 'progress', file: 'onnx/model_q4.onnx_data', loaded: 165_000_000, total: 323_000_000 }),
-      ).toBe(51)
-      expect(
-        track({ status: 'progress', file: 'onnx/model_q4.onnx_data', loaded: 323_000_000, total: 323_000_000 }),
-      ).toBe(99)
+      now = 2_000
+      const mid = track({
+        status: 'progress',
+        file: 'onnx/model_q4.onnx_data',
+        loaded: 165_000_000,
+        total: 323_000_000,
+      })
+      expect(mid?.percent).toBe(51)
+      expect(mid?.bytesPerSec).toBeGreaterThan(100_000_000)
+      if (mid !== null) expect(formatDownloadTelemetry(mid)).toContain('MB/s')
+      now = 3_000
+      const end = track({
+        status: 'progress',
+        file: 'onnx/model_q4.onnx_data',
+        loaded: 323_000_000,
+        total: 323_000_000,
+      })
+      expect(end?.percent).toBe(99)
+      expect(end?.phase).toBe('preparing')
+      if (end !== null) expect(formatDownloadTelemetry(end)).toBe('Preparing model on device…')
     }),
   )
 })

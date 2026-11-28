@@ -12,6 +12,7 @@ import { LocalAiStatus } from './chat/ChatClient.ts'
 import { DEFAULT_LOCAL_LLM_ID, LocalLlmId } from './chat/LocalLlmCatalog.ts'
 import { TtsEngineKind } from './tts/TtsService.ts'
 import { VoiceEngineKind } from './voice/SpeechInput.ts'
+import { DownloadProgress } from './workers/webgpu.ts'
 
 export const VoicePhase = Schema.Literals(['idle', 'recording', 'transcribing'])
 export type VoicePhase = typeof VoicePhase.Type
@@ -121,7 +122,7 @@ export const AppModel = Schema.Struct({
   onboardingStep: OnboardingStep,
   onboardingPack: OnboardingPack,
   busyModelId: Schema.NullOr(Schema.String),
-  downloadPercent: Schema.NullOr(Schema.Number),
+  downloadProgress: Schema.NullOr(DownloadProgress),
   settingsTab: Schema.NullOr(SettingsTab),
   languagePickerSlot: Schema.NullOr(LanguagePickerSlot),
   languageQuery: Schema.String,
@@ -169,7 +170,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedRemovePack: { pack: OfflinePackKind },
   CompletedRemovePack: { pack: OfflinePackKind },
   SelectedLocalLlm: { modelId: LocalLlmId },
-  ReceivedDownloadProgress: { percent: Schema.Number },
+  ReceivedDownloadProgress: { progress: DownloadProgress },
   ClickedDownloadTripPack: {},
   CompletedDownloadTripPack: {
     cachedVoices: Schema.Array(LanguageCode),
@@ -266,7 +267,7 @@ export const INITIAL_APP_MODEL: AppModel = {
   onboardingStep: 'welcome',
   onboardingPack: 'fast-translate',
   busyModelId: null,
-  downloadPercent: null,
+  downloadProgress: null,
   settingsTab: null,
   languagePickerSlot: null,
   languageQuery: '',

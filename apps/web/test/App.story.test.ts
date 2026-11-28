@@ -105,19 +105,49 @@ describe('App story', () => {
         .send(AppMessage.ClickedDownloadPack({ pack: 'whisper' }))
         .expectExact(DownloadOfflinePack)
         .keepPending(DownloadOfflinePack)
-        .send(AppMessage.ReceivedDownloadProgress({ percent: 45 }))
+        .send(
+          AppMessage.ReceivedDownloadProgress({
+            progress: {
+              percent: 45,
+              loadedBytes: 35_000_000,
+              totalBytes: 78_000_000,
+              bytesPerSec: 12_000_000,
+              phase: 'downloading',
+            },
+          }),
+        )
         .resolve(DownloadOfflinePack, 'whisper')
         .send(AppMessage.ClickedDownloadPack({ pack: 'fast-translate' }))
         .expectExact(DownloadOfflinePack)
         .keepPending(DownloadOfflinePack)
-        .send(AppMessage.ReceivedDownloadProgress({ percent: 80 }))
+        .send(
+          AppMessage.ReceivedDownloadProgress({
+            progress: {
+              percent: 80,
+              loadedBytes: 86_000_000,
+              totalBytes: 108_000_000,
+              bytesPerSec: 14_000_000,
+              phase: 'downloading',
+            },
+          }),
+        )
         .resolve(DownloadOfflinePack, 'fast-translate')
         .expectExact(SaveHistory)
         .resolve(SaveHistory, Component.noop)
         .send(AppMessage.ClickedDownloadPack({ pack: 'gemma-3-270m' }))
         .expectExact(DownloadOfflinePack)
         .keepPending(DownloadOfflinePack)
-        .send(AppMessage.ReceivedDownloadProgress({ percent: 60 }))
+        .send(
+          AppMessage.ReceivedDownloadProgress({
+            progress: {
+              percent: 60,
+              loadedBytes: 168_000_000,
+              totalBytes: 280_000_000,
+              bytesPerSec: 16_000_000,
+              phase: 'downloading',
+            },
+          }),
+        )
         .resolve(DownloadOfflinePack, 'gemma-3-270m')
         .expectExact(SaveHistory)
         .resolve(SaveHistory, Component.noop)

@@ -24,6 +24,7 @@ import {
   trashIcon,
 } from './Icons.ts'
 import { micDotClass, renderDrawerSheet, ui } from './ui.ts'
+import type { DownloadProgress } from './workers/webgpu.ts'
 
 export const StickToBottom = Mount.make(
   'StickToBottom',
@@ -93,7 +94,7 @@ export interface MessageHandlers<Msg> {
   readonly copiedKey: string | null
   readonly canDownloadOfflineLlm: boolean
   readonly downloadingOfflineLlm: boolean
-  readonly downloadPercent: number | null
+  readonly downloadProgress: DownloadProgress | null
   readonly onSpeak: (messageId: string, text: string, language: LanguageCode) => Msg
   readonly onStopSpeak: Msg
   readonly onCopy: (key: string, text: string) => Msg
@@ -254,9 +255,11 @@ const renderCardBody = <Msg>(
       .children(bodyText)
   }
   const dlLabel = options.downloadingOfflineLlm
-    ? options.downloadPercent !== null
-      ? `Downloading… ${String(options.downloadPercent)}%`
-      : 'Downloading…'
+    ? options.downloadProgress !== null && options.downloadProgress.phase === 'preparing'
+      ? 'Preparing…'
+      : options.downloadProgress !== null && options.downloadProgress.percent > 0
+        ? `Downloading ${String(options.downloadProgress.percent)}%`
+        : 'Downloading…'
     : 'Download fast translator (~106 MB)'
   return h.div.class('grid gap-2.5 justify-items-start').children(
     h.p

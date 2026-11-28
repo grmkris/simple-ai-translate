@@ -204,7 +204,7 @@ export const shouldShowOnboarding = (model: AppModel): boolean => {
 }
 
 export const applyDownloadedPack = (model: AppModel, pack: OfflinePackKind): AppModel => {
-  const base = { ...model, busyModelId: null, downloadPercent: null }
+  const base = { ...model, busyModelId: null, downloadProgress: null }
   if (pack === 'whisper') {
     return { ...base, whisperCached: true, voiceSupported: true, announcement: 'Whisper Base downloaded' }
   }
@@ -225,7 +225,7 @@ export const applyDownloadedPack = (model: AppModel, pack: OfflinePackKind): App
 }
 
 export const applyRemovedPack = (model: AppModel, pack: OfflinePackKind): AppModel => {
-  const base = { ...model, busyModelId: null, downloadPercent: null }
+  const base = { ...model, busyModelId: null, downloadProgress: null }
   if (pack === 'whisper') return { ...base, whisperCached: false, announcement: 'Whisper removed' }
   if (pack === 'fast-translate') {
     return { ...base, fastTranslateCached: false, announcement: 'Fast translator removed' }

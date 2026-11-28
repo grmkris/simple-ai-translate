@@ -5,7 +5,14 @@ import {
   transcribeAudioWithPromptApi,
   type PromptApi,
 } from '../chat/PromptApi.ts'
-import { hasCacheEntry, hasWebGpu, makeListenerStream, requestWorker, sendWorkerAck } from '../workers/webgpu.ts'
+import {
+  hasCacheEntry,
+  hasWebGpu,
+  makeListenerStream,
+  requestWorker,
+  sendWorkerAck,
+  type DownloadProgress,
+} from '../workers/webgpu.ts'
 import { startPcmCapture, type PcmCaptureSession } from './pcmCapture.ts'
 import {
   abortSpeechSession,
@@ -39,7 +46,7 @@ export interface SpeechInputService {
   readonly checkWhisperCached: () => Effect.Effect<boolean>
   readonly downloadWhisper: () => Effect.Effect<void, SpeechInputFailure>
   readonly removeWhisper: () => Effect.Effect<void, SpeechInputFailure>
-  readonly downloadProgressStream: () => Stream.Stream<number>
+  readonly downloadProgressStream: () => Stream.Stream<DownloadProgress>
   readonly interimStream: () => Stream.Stream<string>
   readonly startHold: (options: HoldVoiceOptions) => Effect.Effect<void, SpeechInputFailure>
   readonly releaseAndTranscribe: () => Effect.Effect<VoiceTranscription, SpeechInputFailure>
@@ -91,7 +98,7 @@ interface BrowserSpeechState {
   whisperCached: boolean
   sequence: number
   readonly interimListeners: Set<(text: string) => void>
-  readonly progressListeners: Set<(percent: number) => void>
+  readonly progressListeners: Set<(progress: DownloadProgress) => void>
 }
 
 const stopTracks = (stream: MediaStream) => {
@@ -104,8 +111,8 @@ const emitInterim = (state: BrowserSpeechState, text: string) => {
   for (const listener of state.interimListeners) listener(clean)
 }
 
-const emitProgress = (state: BrowserSpeechState, percent: number) => {
-  for (const listener of state.progressListeners) listener(percent)
+const emitProgress = (state: BrowserSpeechState, progress: DownloadProgress) => {
+  for (const listener of state.progressListeners) listener(progress)
 }
 
 const nextVoiceId = (state: BrowserSpeechState, prefix: string): string => {

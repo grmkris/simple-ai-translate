@@ -150,7 +150,7 @@ type SettingsSheetModel = Pick<
   | 'cachedLocalLlms'
   | 'selectedLocalLlm'
   | 'busyModelId'
-  | 'downloadPercent'
+  | 'downloadProgress'
   | 'autoSpeak'
   | 'voiceAutoSend'
 >
@@ -211,7 +211,7 @@ export const renderSettingsSheet = <Msg>(
             selectedLocalLlm: props.selectedLocalLlm,
             localStatus: props.localStatus,
             busyModelId: props.busyModelId,
-            downloadPercent: props.downloadPercent,
+            downloadProgress: props.downloadProgress,
             handlers: props.handlers,
           }),
   })

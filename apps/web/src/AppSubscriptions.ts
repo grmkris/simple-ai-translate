@@ -50,7 +50,7 @@ const downloadProgressSub = (busyModelId: string | null) => {
           const transport = yield* ChatTransport
           return transport
             .downloadProgressStream()
-            .pipe(Stream.map((percent) => AppMessage.ReceivedDownloadProgress({ percent })))
+            .pipe(Stream.map((progress) => AppMessage.ReceivedDownloadProgress({ progress })))
         }),
       ),
     )
@@ -63,7 +63,7 @@ const downloadProgressSub = (busyModelId: string | null) => {
           const voice = yield* SpeechInput
           return voice
             .downloadProgressStream()
-            .pipe(Stream.map((percent) => AppMessage.ReceivedDownloadProgress({ percent })))
+            .pipe(Stream.map((progress) => AppMessage.ReceivedDownloadProgress({ progress })))
         }),
       ),
     )

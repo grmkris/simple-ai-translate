@@ -7,6 +7,7 @@ import {
   type LanguageCode,
 } from '@simple-ai-translate/protocol'
 import { Context, Effect, Layer, Queue, Schema, Stream } from 'effect'
+import type { DownloadProgress } from '../workers/webgpu.ts'
 import { browserTranslatorApi, streamWithBrowserTranslator, type BrowserTranslatorApi } from './BrowserTranslatorApi.ts'
 import { makeBrowserFastTranslateClient, type FastTranslateClient } from './FastTranslateClient.ts'
 import { DEFAULT_LOCAL_LLM_ID, LOCAL_LLM_SPECS, type LocalLlmId } from './LocalLlmCatalog.ts'
@@ -32,7 +33,7 @@ export interface ChatTransportService {
   readonly removeFastTranslate: () => Effect.Effect<void, ProviderUnavailable>
   readonly downloadLocalLlm: (modelId: LocalLlmId) => Effect.Effect<void, ProviderUnavailable>
   readonly removeLocalLlm: (modelId: LocalLlmId) => Effect.Effect<void, ProviderUnavailable>
-  readonly downloadProgressStream: () => Stream.Stream<number>
+  readonly downloadProgressStream: () => Stream.Stream<DownloadProgress>
   readonly primeLocalModel: (
     nativeLanguage: LanguageCode,
     targetLanguage: LanguageCode,
@@ -63,9 +64,9 @@ export const makeLocalTransport = (options: {
   const translatorApi = options.translatorApi ?? browserTranslatorApi
   const fastTranslate = options.fastTranslate ?? makeBrowserFastTranslateClient()
   const localLlm = options.localLlm ?? makeBrowserLocalLlmClient()
-  const progressListeners = new Set<(percent: number) => void>()
-  const emitProgress = (percent: number) => {
-    for (const listener of progressListeners) listener(percent)
+  const progressListeners = new Set<(progress: DownloadProgress) => void>()
+  const emitProgress = (progress: DownloadProgress) => {
+    for (const listener of progressListeners) listener(progress)
   }
 
   return {
@@ -85,9 +86,9 @@ export const makeLocalTransport = (options: {
     removeLocalLlm: (modelId) =>
       runPackEffect(() => localLlm.remove(modelId), `Could not remove ${LOCAL_LLM_SPECS[modelId].label}.`),
     downloadProgressStream: () =>
-      Stream.callback<number>((queue) => {
-        const listener = (percent: number) => {
-          Queue.offerUnsafe(queue, percent)
+      Stream.callback<DownloadProgress>((queue) => {
+        const listener = (progress: DownloadProgress) => {
+          Queue.offerUnsafe(queue, progress)
         }
         return Effect.acquireRelease(
           Effect.sync(() => {

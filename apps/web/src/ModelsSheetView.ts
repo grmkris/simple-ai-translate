@@ -7,6 +7,7 @@ import type { LocalAiStatus } from './chat/ChatClient.ts'
 import { LOCAL_LLM_IDS, LOCAL_LLM_SPECS, resolveActiveLocalLlm, type LocalLlmId } from './chat/LocalLlmCatalog.ts'
 import { checkIcon, downloadIcon, trashIcon } from './Icons.ts'
 import { ui } from './ui.ts'
+import { formatDownloadTelemetry, type DownloadProgress } from './workers/webgpu.ts'
 
 export interface ModelsPanelHandlers<Msg> {
   readonly onDownloadVoice: (language: LanguageCode) => Msg
@@ -21,20 +22,26 @@ export interface ModelsPanelHandlers<Msg> {
 const WHISPER_SIZE_MB = 75
 const FAST_TRANSLATE_SIZE_MB = 106
 
-const progressLabel = (isBusy: boolean, percent: number | null): string => {
+const progressLabel = (isBusy: boolean, progress: DownloadProgress | null): string => {
   if (!isBusy) return 'Download'
-  return percent !== null && percent > 0 ? `${String(percent)}%` : 'Downloading…'
+  if (progress !== null && progress.phase === 'preparing') return 'Preparing…'
+  return progress !== null && progress.percent > 0 ? `${String(progress.percent)}%` : 'Downloading…'
 }
 
-const renderProgressBar = <Msg>(h: Html.H<Msg>, isBusy: boolean, percent: number | null) =>
+const renderProgressBar = <Msg>(h: Html.H<Msg>, isBusy: boolean, progress: DownloadProgress | null) =>
   isBusy &&
-  percent !== null &&
+  progress !== null &&
   h.div
-    .class('w-full h-1.5 rounded-full bg-surface overflow-clip')
+    .class('w-full grid gap-1.5 pt-1')
     .children(
       h.div
-        .class('h-full rounded-full bg-cobalt transition-[width] duration-200 ease-standard')
-        .style({ width: `${String(Math.max(4, Math.min(100, percent)))}%` }),
+        .class('w-full h-1.5 rounded-full bg-surface overflow-clip')
+        .children(
+          h.div
+            .class('h-full w-full origin-left rounded-full bg-cobalt transition-transform duration-180 linear')
+            .style({ transform: `scaleX(${String(Math.max(0.04, Math.min(1, progress.percent / 100)))})` }),
+        ),
+      h.span.class('text-[12px] text-ink-muted tabular-nums').children(formatDownloadTelemetry(progress)),
     )
 
 const renderDownloadablePackRow = <Msg>(
@@ -49,7 +56,7 @@ const renderDownloadablePackRow = <Msg>(
     readonly isActive?: boolean
     readonly isBusy: boolean
     readonly anyBusy: boolean
-    readonly downloadPercent: number | null
+    readonly downloadProgress: DownloadProgress | null
     readonly downloadAriaLabel: string
     readonly removeAriaLabel: string
     readonly onSelect?: Msg
@@ -97,9 +104,9 @@ const renderDownloadablePackRow = <Msg>(
         : Button(h, { props: { disabled: props.anyBusy }, onPress: props.onDownload })
             .class(ui.primaryPill)
             .attr('aria-label', props.downloadAriaLabel)
-            .children(downloadIcon(h), progressLabel(props.isBusy, props.downloadPercent)),
+            .children(downloadIcon(h), progressLabel(props.isBusy, props.downloadProgress)),
     ),
-    renderProgressBar(h, props.isBusy, props.downloadPercent),
+    renderProgressBar(h, props.isBusy, props.downloadProgress),
   )
 }
 
@@ -124,7 +131,7 @@ const renderVoiceRow = <Msg>(
       isCached: props.isCached,
       isBusy: props.busyModelId === `voice:${props.code}` || props.busyModelId === 'pack:trip',
       anyBusy: props.busyModelId !== null,
-      downloadPercent: null,
+      downloadProgress: null,
       downloadAriaLabel: `Download ${info.label} voice`,
       removeAriaLabel: `Remove ${info.label} voice`,
       onDownload: props.onDownload,
@@ -158,7 +165,7 @@ const renderTranslatorRows = <Msg>(
     readonly localStatus: LocalAiStatus
     readonly fastTranslateCached: boolean
     readonly busyModelId: string | null
-    readonly downloadPercent: number | null
+    readonly downloadProgress: DownloadProgress | null
     readonly onEnableLocalAi: Msg
     readonly onDownloadPack: (pack: OfflinePackKind) => Msg
     readonly onRemovePack: (pack: OfflinePackKind) => Msg
@@ -171,7 +178,7 @@ const renderTranslatorRows = <Msg>(
       isCached: props.fastTranslateCached,
       isBusy: props.busyModelId === 'pack:fast-translate' || props.busyModelId === 'pack:trip',
       anyBusy: props.busyModelId !== null,
-      downloadPercent: props.busyModelId === 'pack:fast-translate' ? props.downloadPercent : null,
+      downloadProgress: props.busyModelId === 'pack:fast-translate' ? props.downloadProgress : null,
       downloadAriaLabel: 'Download fast offline translator',
       removeAriaLabel: 'Remove fast offline translator',
       onDownload: props.onDownloadPack('fast-translate'),
@@ -210,7 +217,7 @@ const renderLocalLlmRows = <Msg>(
     readonly cachedLocalLlms: ReadonlyArray<LocalLlmId>
     readonly selectedLocalLlm: LocalLlmId
     readonly busyModelId: string | null
-    readonly downloadPercent: number | null
+    readonly downloadProgress: DownloadProgress | null
     readonly onDownloadPack: (pack: OfflinePackKind) => Msg
     readonly onRemovePack: (pack: OfflinePackKind) => Msg
     readonly onSelectLocalLlm: (modelId: LocalLlmId) => Msg
@@ -230,7 +237,7 @@ const renderLocalLlmRows = <Msg>(
         isActive: activeId === modelId,
         isBusy: props.busyModelId === busyKey,
         anyBusy: props.busyModelId !== null,
-        downloadPercent: props.busyModelId === busyKey ? props.downloadPercent : null,
+        downloadProgress: props.busyModelId === busyKey ? props.downloadProgress : null,
         downloadAriaLabel: `Download ${spec.label}`,
         removeAriaLabel: `Remove ${spec.label}`,
         selectAriaLabel: `Use ${spec.label}`,
@@ -275,7 +282,7 @@ const renderVoiceSections = <Msg>(
     readonly cachedVoices: ReadonlyArray<LanguageCode>
     readonly whisperCached: boolean
     readonly busyModelId: string | null
-    readonly downloadPercent: number | null
+    readonly downloadProgress: DownloadProgress | null
     readonly handlers: ModelsPanelHandlers<Msg>
   },
 ) => [
@@ -287,7 +294,7 @@ const renderVoiceSections = <Msg>(
       isCached: props.whisperCached,
       isBusy: props.busyModelId === 'pack:whisper' || props.busyModelId === 'pack:trip',
       anyBusy: props.busyModelId !== null,
-      downloadPercent: props.busyModelId === 'pack:whisper' ? props.downloadPercent : null,
+      downloadProgress: props.busyModelId === 'pack:whisper' ? props.downloadProgress : null,
       downloadAriaLabel: 'Download Whisper voice input',
       removeAriaLabel: 'Remove Whisper voice input',
       onDownload: props.handlers.onDownloadPack('whisper'),
@@ -321,7 +328,7 @@ export const renderModelsContent = <Msg>(
     readonly selectedLocalLlm: LocalLlmId
     readonly localStatus: LocalAiStatus
     readonly busyModelId: string | null
-    readonly downloadPercent: number | null
+    readonly downloadProgress: DownloadProgress | null
     readonly handlers: ModelsPanelHandlers<Msg>
   },
 ) => {
@@ -347,7 +354,7 @@ export const renderModelsContent = <Msg>(
         localStatus: props.localStatus,
         fastTranslateCached: props.fastTranslateCached,
         busyModelId: props.busyModelId,
-        downloadPercent: props.downloadPercent,
+        downloadProgress: props.downloadProgress,
         onEnableLocalAi: props.handlers.onEnableLocalAi,
         onDownloadPack: props.handlers.onDownloadPack,
         onRemovePack: props.handlers.onRemovePack,
@@ -359,7 +366,7 @@ export const renderModelsContent = <Msg>(
         cachedLocalLlms: props.cachedLocalLlms,
         selectedLocalLlm: props.selectedLocalLlm,
         busyModelId: props.busyModelId,
-        downloadPercent: props.downloadPercent,
+        downloadProgress: props.downloadProgress,
         onDownloadPack: props.handlers.onDownloadPack,
         onRemovePack: props.handlers.onRemovePack,
         onSelectLocalLlm: props.handlers.onSelectLocalLlm,

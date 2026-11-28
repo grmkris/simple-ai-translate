@@ -83,7 +83,7 @@ const renderOnboardingShell = (
       activeLanguages,
       localStatus: model.localAiStatus,
       busyModelId: model.busyModelId,
-      downloadPercent: model.downloadPercent,
+      downloadProgress: model.downloadProgress,
       errorBanner: model.errorBanner,
       handlers: onboardingHandlers,
     }),
@@ -129,7 +129,7 @@ export const renderAppShell = (h: Html.H<typeof AppMessage.Type>, model: AppMode
         canDownloadOfflineLlm:
           model.localAiStatus !== 'ready' && !model.fastTranslateCached && model.cachedLocalLlms.length === 0,
         downloadingOfflineLlm: model.busyModelId === 'pack:fast-translate',
-        downloadPercent: model.downloadPercent,
+        downloadProgress: model.downloadProgress,
         onPickStarter: (prompt) => AppMessage.SelectedStarterPrompt({ prompt }),
         onSpeak: (messageId, text, language) => AppMessage.ClickedSpeak({ messageId, text, language }),
         onStopSpeak: AppMessage.ClickedStopSpeak(),

@@ -12,9 +12,33 @@ const WorkerErrorEvent = Schema.TaggedStruct('Error', {
 })
 const decodeWorkerError = Schema.decodeUnknownOption(WorkerErrorEvent)
 
+export const DownloadPhase = Schema.Literals(['starting', 'downloading', 'preparing'])
+export type DownloadPhase = typeof DownloadPhase.Type
+
+export const DownloadProgress = Schema.Struct({
+  percent: Schema.Number,
+  loadedBytes: Schema.Number,
+  totalBytes: Schema.Number,
+  bytesPerSec: Schema.Number,
+  phase: DownloadPhase,
+})
+export type DownloadProgress = typeof DownloadProgress.Type
+
+export const STARTING_DOWNLOAD_PROGRESS: DownloadProgress = {
+  percent: 0,
+  loadedBytes: 0,
+  totalBytes: 0,
+  bytesPerSec: 0,
+  phase: 'starting',
+}
+
 const WorkerProgressEvent = Schema.TaggedStruct('Progress', {
   id: Schema.String,
   percent: Schema.Number,
+  loadedBytes: Schema.Number,
+  totalBytes: Schema.Number,
+  bytesPerSec: Schema.Number,
+  phase: DownloadPhase,
 })
 const decodeWorkerProgress = Schema.decodeUnknownOption(WorkerProgressEvent)
 
@@ -24,14 +48,20 @@ export const requestWorker = <T>(
   message: unknown,
   match: (data: unknown) => T | undefined,
   transfer: Transferable[] = [],
-  onProgress?: (percent: number) => void,
+  onProgress?: (progress: DownloadProgress) => void,
 ): Promise<T> =>
   new Promise((resolve, reject) => {
     const handleMessage = (event: MessageEvent<unknown>) => {
       if (onProgress !== undefined) {
         const progress = decodeWorkerProgress(event.data)
         if (Option.isSome(progress) && progress.value.id === id) {
-          onProgress(progress.value.percent)
+          onProgress({
+            percent: progress.value.percent,
+            loadedBytes: progress.value.loadedBytes,
+            totalBytes: progress.value.totalBytes,
+            bytesPerSec: progress.value.bytesPerSec,
+            phase: progress.value.phase,
+          })
           return
         }
       }
@@ -55,7 +85,7 @@ export const sendWorkerAck = (
   worker: Worker,
   id: string,
   message: unknown,
-  onProgress?: (percent: number) => void,
+  onProgress?: (progress: DownloadProgress) => void,
 ): Promise<void> =>
   requestWorker(
     worker,
@@ -74,7 +104,7 @@ export interface LazyModelWorker {
   readonly ensureWorker: () => Worker
   readonly checkCached: () => Promise<boolean>
   readonly isReady: () => Promise<boolean>
-  readonly download: (onProgress?: (percent: number) => void) => Promise<void>
+  readonly download: (onProgress?: (progress: DownloadProgress) => void) => Promise<void>
   readonly remove: () => Promise<void>
 }
 
@@ -183,38 +213,83 @@ const sumProgressEntries = (entries: Iterable<{ readonly loaded: number; readonl
   return { loaded, total }
 }
 
-export const createByteProgressTracker = (expectedBytes = 0) => {
+const formatMb = (bytes: number): string => {
+  const mb = bytes / 1_000_000
+  return mb >= 100 ? String(Math.round(mb)) : mb.toFixed(1)
+}
+
+const formatEta = (seconds: number): string => {
+  const rounded = Math.max(1, Math.round(seconds))
+  if (rounded < 60) return `~${String(rounded)}s left`
+  const mins = Math.floor(rounded / 60)
+  const rem = rounded % 60
+  return rem > 0 ? `~${String(mins)}m ${String(rem)}s left` : `~${String(mins)}m left`
+}
+
+export const formatDownloadTelemetry = (progress: DownloadProgress): string => {
+  if (progress.phase === 'preparing') return 'Preparing model on device…'
+  if (progress.phase === 'starting' || progress.totalBytes <= 0) return 'Connecting…'
+  const sizePart = `${formatMb(progress.loadedBytes)} / ${formatMb(progress.totalBytes)} MB`
+  if (progress.bytesPerSec < 50_000) return sizePart
+  const speedPart = `${(progress.bytesPerSec / 1_000_000).toFixed(1)} MB/s`
+  const remaining = Math.max(0, progress.totalBytes - progress.loadedBytes)
+  const etaPart = remaining > 0 ? formatEta(remaining / progress.bytesPerSec) : null
+  return etaPart !== null ? `${sizePart} · ${speedPart} · ${etaPart}` : `${sizePart} · ${speedPart}`
+}
+
+export const createByteProgressTracker = (expectedBytes = 0, nowFn: () => number = () => Date.now()) => {
   const progressMap = new Map<string, { loaded: number; total: number }>()
   let lastPercent = -1
+  let lastEmitAt = 0
+  let lastLoaded = 0
+  let lastSampleAt = 0
+  let smoothedBps = 0
 
-  const emitMonotonic = (raw: number): number | null => {
-    const next = Math.min(99, Math.max(lastPercent, Math.round(raw)))
-    if (next === lastPercent) return null
-    lastPercent = next
-    return next
+  const sampleSpeed = (loaded: number, now: number) => {
+    if (lastSampleAt === 0) {
+      lastSampleAt = now
+      lastLoaded = loaded
+      return
+    }
+    const dtMs = now - lastSampleAt
+    const dBytes = loaded - lastLoaded
+    if (dtMs < 180 || dBytes <= 0) return
+    const instant = (dBytes * 1000) / dtMs
+    smoothedBps = smoothedBps === 0 ? instant : smoothedBps * 0.72 + instant * 0.28
+    lastSampleAt = now
+    lastLoaded = loaded
   }
 
-  return (info: ProgressInfo): number | null => {
-    if (info.status === 'progress_total') return null
-    if (hasByteCounts(info)) {
-      progressMap.set(info.file, { loaded: Math.min(info.loaded, info.total), total: info.total })
-      const { loaded, total } = sumProgressEntries(progressMap.values())
-      const denominator = Math.max(total, expectedBytes)
-      return denominator > 0 ? emitMonotonic((loaded / denominator) * 100) : null
+  return (info: ProgressInfo): DownloadProgress | null => {
+    if (info.status === 'progress_total' || !hasByteCounts(info)) return null
+    progressMap.set(info.file, { loaded: Math.min(info.loaded, info.total), total: info.total })
+    const { loaded, total } = sumProgressEntries(progressMap.values())
+    const denominator = Math.max(total, expectedBytes)
+    if (denominator <= 0) return null
+    const now = nowFn()
+    sampleSpeed(loaded, now)
+    const percent = Math.min(99, Math.max(lastPercent, Math.round((loaded / denominator) * 100)))
+    const phase: DownloadPhase = loaded >= denominator * 0.995 || percent >= 99 ? 'preparing' : 'downloading'
+    const shouldEmit = percent !== lastPercent || phase === 'preparing' || now - lastEmitAt >= 240
+    if (!shouldEmit) return null
+    lastPercent = percent
+    lastEmitAt = now
+    return {
+      percent,
+      loadedBytes: Math.min(loaded, denominator),
+      totalBytes: denominator,
+      bytesPerSec: Math.round(smoothedBps),
+      phase,
     }
-    if (expectedBytes === 0 && info.status === 'progress' && typeof info.progress === 'number') {
-      return emitMonotonic(info.progress)
-    }
-    return null
   }
 }
 
 export const makeWorkerProgressReporter = (id: string, expectedBytes = 0) => {
   const track = createByteProgressTracker(expectedBytes)
   return (info: ProgressInfo) => {
-    const percent = track(info)
-    if (percent !== null) {
-      postWorkerMessage({ _tag: 'Progress', id, percent })
+    const progress = track(info)
+    if (progress !== null) {
+      postWorkerMessage({ _tag: 'Progress', id, ...progress })
     }
   }
 }

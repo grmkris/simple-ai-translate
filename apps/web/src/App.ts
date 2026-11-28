@@ -51,6 +51,7 @@ import { renderAppShell } from './AppShellView.ts'
 import { appSubscriptions } from './AppSubscriptions.ts'
 import { LOCAL_LLM_SPECS } from './chat/LocalLlmCatalog.ts'
 import { defaultVoiceReleaseMode, isQuickMouseTap, resolveVoiceReleaseMode } from './voice/voiceGesture.ts'
+import { STARTING_DOWNLOAD_PROGRESS } from './workers/webgpu.ts'
 
 export const App = Html.component({
   name: 'App',
@@ -142,7 +143,9 @@ export const App = Html.component({
           announcement: `${LANGUAGE_LABELS[language]} voice removed`,
         }),
       ClickedDownloadPack: ($, { pack }) =>
-        $.evolve({ busyModelId: `pack:${pack}`, downloadPercent: 0, errorBanner: null }).run(downloadPackCommand(pack)),
+        $.evolve({ busyModelId: `pack:${pack}`, downloadProgress: STARTING_DOWNLOAD_PROGRESS, errorBanner: null }).run(
+          downloadPackCommand(pack),
+        ),
       CompletedDownloadPack: ($, { pack }) => {
         const next = applyDownloadedPack($.model, pack)
         const shouldSave =
@@ -150,7 +153,7 @@ export const App = Html.component({
         return shouldSave ? $.set(next).run(saveHistoryCommand(next)) : $.set(next)
       },
       ClickedRemovePack: ($, { pack }) =>
-        $.evolve({ busyModelId: `pack:${pack}`, downloadPercent: null, errorBanner: null }).run(
+        $.evolve({ busyModelId: `pack:${pack}`, downloadProgress: null, errorBanner: null }).run(
           removePackCommand(pack),
         ),
       CompletedRemovePack: ($, { pack }) => {
@@ -167,10 +170,10 @@ export const App = Html.component({
         }
         return $.set(next).run(saveHistoryCommand(next))
       },
-      ReceivedDownloadProgress: ($, { percent }) => $.evolve({ downloadPercent: percent }),
+      ReceivedDownloadProgress: ($, { progress }) => $.evolve({ downloadProgress: progress }),
       ClickedDownloadTripPack: ($) => {
         const missingLanguages = activeLanguagesOf($.model).filter((code) => !$.model.cachedVoices.includes(code))
-        return $.evolve({ busyModelId: 'pack:trip', downloadPercent: null, errorBanner: null }).run(
+        return $.evolve({ busyModelId: 'pack:trip', downloadProgress: null, errorBanner: null }).run(
           DownloadTripPack.make({
             languages: missingLanguages,
             includeWhisper: !$.model.whisperCached,
@@ -183,7 +186,7 @@ export const App = Html.component({
       CompletedDownloadTripPack: ($, { cachedVoices, whisperCached, fastTranslateCached, cachedLocalLlms }) =>
         $.evolve({
           busyModelId: null,
-          downloadPercent: null,
+          downloadProgress: null,
           cachedVoices: [...cachedVoices],
           whisperCached,
           fastTranslateCached,
@@ -191,7 +194,8 @@ export const App = Html.component({
           voiceSupported: whisperCached ? true : $.model.voiceSupported,
           announcement: 'Offline pack ready',
         }),
-      FailedModelAction: ($, { reason }) => $.evolve({ busyModelId: null, downloadPercent: null, errorBanner: reason }),
+      FailedModelAction: ($, { reason }) =>
+        $.evolve({ busyModelId: null, downloadProgress: null, errorBanner: reason }),
       RemovedExtraLanguage: ($, { language }) => {
         const next = {
           ...$.model,

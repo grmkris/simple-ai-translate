@@ -12,6 +12,7 @@ import {
   makeLazyModelWorker,
   makeWorkerHandle,
   sendWorkerAck,
+  type DownloadProgress,
 } from '../workers/webgpu.ts'
 import {
   LOCAL_LLM_IDS,
@@ -32,7 +33,7 @@ const decodeStreamEvent = Schema.decodeUnknownOption(WorkerStreamEvent)
 
 export interface LocalLlmClient {
   readonly listCached: () => Promise<ReadonlyArray<LocalLlmId>>
-  readonly download: (modelId: LocalLlmId, onProgress?: (percent: number) => void) => Promise<void>
+  readonly download: (modelId: LocalLlmId, onProgress?: (progress: DownloadProgress) => void) => Promise<void>
   readonly remove: (modelId: LocalLlmId) => Promise<void>
   readonly stream: (
     request: ChatRequest,
@@ -102,7 +103,7 @@ const streamWorkerDeltas = (
 
 export interface SingleWorkerClient {
   readonly checkCached: () => Promise<boolean>
-  readonly download: (onProgress?: (percent: number) => void) => Promise<void>
+  readonly download: (onProgress?: (progress: DownloadProgress) => void) => Promise<void>
   readonly remove: () => Promise<void>
   readonly stream: (request: ChatRequest) => Stream.Stream<ChatStreamEvent, ProviderUnavailable>
 }
