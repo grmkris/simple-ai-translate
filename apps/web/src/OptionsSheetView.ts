@@ -6,9 +6,10 @@ import type { AppModel, SettingsTab } from './AppModel.ts'
 import type { LocalAiStatus } from './chat/ChatClient.ts'
 import { renderExtraLangChip } from './ComposerView.ts'
 import { renderModelsContent, type ModelsPanelHandlers } from './ModelsSheetView.ts'
+import { renderNearbyContent, type NearbyPanelHandlers } from './NearbySheetView.ts'
 import { renderDrawerSheet, ui } from './ui.ts'
 
-export interface SettingsSheetHandlers<Msg> extends ModelsPanelHandlers<Msg> {
+export interface SettingsSheetHandlers<Msg> extends ModelsPanelHandlers<Msg>, NearbyPanelHandlers<Msg> {
   readonly onClose: Msg
   readonly onSelectTab: (tab: SettingsTab) => Msg
   readonly onOpenExtraLanguagePicker: Msg
@@ -99,7 +100,7 @@ const renderTabBar = <Msg>(
   onSelectTab: (next: SettingsTab) => Msg,
 ) =>
   h.div
-    .class('grid grid-cols-2 p-1 rounded-full bg-surface-muted')
+    .class('grid grid-cols-3 p-1 rounded-full bg-surface-muted')
     .attr('role', 'tablist')
     .attr('aria-label', 'Settings sections')
     .children(
@@ -114,8 +115,13 @@ const renderTabBar = <Msg>(
         .attr('aria-selected', tab === 'models' ? 'true' : 'false')
         .children(
           h.span.class(loadedCount > 0 ? ui.dotReady : ui.dotMuted).attr('aria-hidden', 'true'),
-          loadedCount > 0 ? `Offline models (${String(loadedCount)})` : 'Offline models',
+          loadedCount > 0 ? `Models (${String(loadedCount)})` : 'Models',
         ),
+      Button(h, { onPress: onSelectTab('nearby') })
+        .class(tabClass(tab === 'nearby'))
+        .attr('role', 'tab')
+        .attr('aria-selected', tab === 'nearby' ? 'true' : 'false')
+        .children('Nearby'),
     )
 
 const renderShortcutsHint = <Msg>(h: Html.H<Msg>) =>
@@ -152,6 +158,12 @@ type SettingsSheetModel = Pick<
   | 'downloadPercent'
   | 'autoSpeak'
   | 'voiceAutoSend'
+  | 'nearby'
+  | 'nearbyMode'
+  | 'nearbySelectedPacks'
+  | 'nearbyQueuedFiles'
+  | 'nearbyJoinCode'
+  | 'copiedKey'
 >
 
 export const renderSettingsSheet = <Msg>(
@@ -201,16 +213,30 @@ export const renderSettingsSheet = <Msg>(
             ),
             renderShortcutsHint(h),
           )
-        : renderModelsContent(h, {
-            activeLanguages: props.activeLanguages,
-            cachedVoices: props.cachedVoices,
-            whisperCached: props.whisperCached,
-            fastTranslateCached: props.fastTranslateCached,
-            offlineLlmCached: props.offlineLlmCached,
-            localStatus: props.localStatus,
-            busyModelId: props.busyModelId,
-            downloadPercent: props.downloadPercent,
-            handlers: props.handlers,
-          }),
+        : activeTab === 'models'
+          ? renderModelsContent(h, {
+              activeLanguages: props.activeLanguages,
+              cachedVoices: props.cachedVoices,
+              whisperCached: props.whisperCached,
+              fastTranslateCached: props.fastTranslateCached,
+              offlineLlmCached: props.offlineLlmCached,
+              localStatus: props.localStatus,
+              busyModelId: props.busyModelId,
+              downloadPercent: props.downloadPercent,
+              handlers: props.handlers,
+            })
+          : renderNearbyContent(h, {
+              mode: props.nearbyMode,
+              nearby: props.nearby,
+              fastTranslateCached: props.fastTranslateCached,
+              offlineLlmCached: props.offlineLlmCached,
+              whisperCached: props.whisperCached,
+              hasVoices: props.cachedVoices.length > 0,
+              selectedPacks: props.nearbySelectedPacks,
+              queuedFiles: props.nearbyQueuedFiles,
+              joinCode: props.nearbyJoinCode,
+              copiedCode: props.copiedKey === 'nearby-code',
+              handlers: props.handlers,
+            }),
   })
 }

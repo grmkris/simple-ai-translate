@@ -5,6 +5,7 @@ import { Effect, Match, Stream } from 'effect'
 import { AppMessage } from './AppModel.ts'
 import type { AppModel } from './AppModel.ts'
 import { ChatTransport } from './chat/ChatClient.ts'
+import { NearbyShare } from './share/WebRtcShare.ts'
 import { SpeechInput } from './voice/SpeechInput.ts'
 import {
   type DesktopShortcut,
@@ -33,6 +34,36 @@ const mapDesktopShortcut = Match.type<DesktopShortcut>().pipe(
   Match.tag('FinishVoice', () => AppMessage.ToggledHandsFreeVoice()),
   Match.exhaustive,
 )
+
+const downloadProgressSub = (busyModelId: string | null) => {
+  if (busyModelId === 'pack:fast-translate' || busyModelId === 'pack:qwen-llm') {
+    return Subscription.make(
+      `download-progress-${busyModelId}`,
+      Stream.unwrap(
+        Effect.gen(function* () {
+          const transport = yield* ChatTransport
+          return transport
+            .downloadProgressStream()
+            .pipe(Stream.map((percent) => AppMessage.ReceivedDownloadProgress({ percent })))
+        }),
+      ),
+    )
+  }
+  if (busyModelId === 'pack:whisper') {
+    return Subscription.make(
+      'download-progress-whisper',
+      Stream.unwrap(
+        Effect.gen(function* () {
+          const voice = yield* SpeechInput
+          return voice
+            .downloadProgressStream()
+            .pipe(Stream.map((percent) => AppMessage.ReceivedDownloadProgress({ percent })))
+        }),
+      ),
+    )
+  }
+  return false as const
+}
 
 export const appSubscriptions = ({ model }: { readonly model: AppModel }) => {
   const active = model.activeStream
@@ -76,27 +107,14 @@ export const appSubscriptions = ({ model }: { readonly model: AppModel }) => {
       'window-paste-files',
       windowPasteFilesStream().pipe(Stream.map((files) => AppMessage.PickedFiles({ files }))),
     ),
-    (model.busyModelId === 'pack:fast-translate' || model.busyModelId === 'pack:qwen-llm') &&
+    downloadProgressSub(model.busyModelId),
+    (model.settingsTab === 'nearby' || model.nearby.phase !== 'idle') &&
       Subscription.make(
-        `download-progress-${model.busyModelId}`,
+        'nearby-share-updates',
         Stream.unwrap(
           Effect.gen(function* () {
-            const transport = yield* ChatTransport
-            return transport
-              .downloadProgressStream()
-              .pipe(Stream.map((percent) => AppMessage.ReceivedDownloadProgress({ percent })))
-          }),
-        ),
-      ),
-    model.busyModelId === 'pack:whisper' &&
-      Subscription.make(
-        'download-progress-whisper',
-        Stream.unwrap(
-          Effect.gen(function* () {
-            const voice = yield* SpeechInput
-            return voice
-              .downloadProgressStream()
-              .pipe(Stream.map((percent) => AppMessage.ReceivedDownloadProgress({ percent })))
+            const nearby = yield* NearbyShare
+            return nearby.stateStream().pipe(Stream.map((snapshot) => AppMessage.ReceivedNearbyUpdate({ snapshot })))
           }),
         ),
       ),

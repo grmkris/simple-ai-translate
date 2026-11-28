@@ -1,12 +1,23 @@
 import { Command, Component } from '@effect/ui'
 import { Html } from '@effect/ui/html'
-import { LANGUAGES, LANGUAGE_LABELS, MAX_IMAGES_PER_MESSAGE } from '@simple-ai-translate/protocol'
-import type { LanguageCode } from '@simple-ai-translate/protocol'
-import { Effect, Match, Schema } from 'effect'
+import { LANGUAGE_LABELS, MAX_IMAGES_PER_MESSAGE } from '@simple-ai-translate/protocol'
 import {
+  PrepareAttachment,
+  failModel,
+  primeIfReady,
+  releaseVoiceCommand,
+  saveAndPrimeCommands,
+  saveHistoryCommand,
+  speakCommand,
+  startVoiceCommand,
+} from './AppCommandHelpers.ts'
+import {
+  AddNearbyFiles,
   AppCommandsLayer,
   CancelHoldVoice,
+  CancelNearbyShare,
   CheckLocalAi,
+  CheckShareLink,
   CheckVoiceSupport,
   ClearCopyDelay,
   CopyClipboard,
@@ -16,13 +27,12 @@ import {
   EnableLocalAi,
   LoadHistory,
   LoadModelInventory,
-  PrimeLocalAi,
-  ReleaseHoldVoice,
+  LoadReceivedNearbyFile,
+  RemoveNearbyFile,
   RemoveOfflinePack,
   RemoveVoicePack,
-  SaveHistory,
-  SpeakTranslation,
-  StartHoldVoice,
+  StartNearbyReceive,
+  StartNearbySend,
   StopSpeaking,
   WarmupKokoro,
 } from './AppCommands.ts'
@@ -38,73 +48,13 @@ import {
   selectAttachableFiles,
   startSubmit,
   swapLanguagePair,
-  toPersistedSession,
   toggleMicLanguage,
   transcribingVoicePatch,
   updateMessage,
 } from './AppReducers.ts'
 import { renderAppShell } from './AppShellView.ts'
 import { appSubscriptions } from './AppSubscriptions.ts'
-import { prepareFileAttachment } from './chat/ImageAttachment.ts'
 import { defaultVoiceReleaseMode, isQuickMouseTap, resolveVoiceReleaseMode } from './voice/voiceGesture.ts'
-
-const PrepareAttachment = Command.make(
-  'PrepareAttachment',
-  { args: { file: Schema.instanceOf(File) }, mode: 'concurrent' },
-  ({ file }) =>
-    prepareFileAttachment(file).pipe(
-      Effect.match({
-        onSuccess: (prepared) =>
-          Match.value(prepared).pipe(
-            Match.tag('Image', ({ image }) => AppMessage.AttachedImage({ image })),
-            Match.tag('Text', ({ name, text }) => AppMessage.AttachedTextFile({ name, text })),
-            Match.exhaustive,
-          ),
-        onFailure: (error) => AppMessage.FailedAttachImage({ reason: error.reason }),
-      }),
-    ),
-)
-
-const speakCommand = (messageId: string, text: string, language: LanguageCode) =>
-  SpeakTranslation.make({ messageId, text, language }).pipe(
-    Command.match({
-      onSuccess: (engine) => AppMessage.CompletedSpeak({ messageId, language, engine }),
-      onFailure: (error) => AppMessage.FailedSpeak({ reason: error.reason }),
-    }),
-  )
-
-const failModel = (error: { readonly reason: string }) => AppMessage.FailedModelAction({ reason: error.reason })
-
-const primeIfReady = (
-  nativeLanguage: LanguageCode,
-  targetLanguage: LanguageCode,
-  extraTargetLanguages: ReadonlyArray<LanguageCode>,
-) => PrimeLocalAi.make({ nativeLanguage, targetLanguage, extraTargetLanguages: [...extraTargetLanguages] })
-
-const saveHistoryCommand = (model: AppModel) => SaveHistory.make({ session: toPersistedSession(model) })
-
-const saveAndPrimeCommands = (model: AppModel) =>
-  model.localAiStatus === 'ready'
-    ? [saveHistoryCommand(model), primeIfReady(model.nativeLanguage, model.targetLanguage, model.extraTargetLanguages)]
-    : [saveHistoryCommand(model)]
-
-const startVoiceCommand = (language: LanguageCode) => {
-  const { bcp47, label: languageLabel, whisperLanguage } = LANGUAGES[language]
-  return StartHoldVoice.make({ bcp47, languageLabel, whisperLanguage }).pipe(
-    Command.match({
-      onSuccess: () => Component.noop,
-      onFailure: (error) => AppMessage.FailedVoiceInput({ reason: error.reason }),
-    }),
-  )
-}
-
-const releaseVoiceCommand = () =>
-  ReleaseHoldVoice.make({}).pipe(
-    Command.match({
-      onSuccess: ({ transcript, engine }) => AppMessage.CompletedVoiceTranscription({ transcript, engine }),
-      onFailure: (error) => AppMessage.FailedVoiceInput({ reason: error.reason }),
-    }),
-  )
 
 export const App = Html.component({
   name: 'App',
@@ -118,6 +68,7 @@ export const App = Html.component({
         CheckVoiceSupport.make({}).pipe(Command.map((supported) => AppMessage.CompletedCheckVoice({ supported }))),
         LoadModelInventory.make({}).pipe(Command.map((inv) => AppMessage.CompletedLoadModelInventory(inv))),
         LoadHistory.make({}).pipe(Command.map((session) => AppMessage.CompletedLoadHistory({ session }))),
+        CheckShareLink.make({}).pipe(Command.map((code) => AppMessage.CompletedCheckShareLink({ code }))),
       ),
     update: {
       CompletedCheckLocalAi: ($, { status }) => {
@@ -487,6 +438,62 @@ export const App = Html.component({
       ClearedCopyIndicator: ($) => $.evolve({ copiedKey: null }),
       OpenedShowCard: ($, { target }) => $.evolve({ showCard: target, settingsTab: null, languagePickerSlot: null }),
       ClosedShowCard: ($) => $.evolve({ showCard: null }),
+      CompletedCheckShareLink: ($, { code }) =>
+        code === null
+          ? $.model
+          : $.evolve({ settingsTab: 'nearby', nearbyMode: 'receive', nearbyJoinCode: code }).run(
+              StartNearbyReceive.make({ code }).pipe(
+                Command.match({ onSuccess: () => Component.noop, onFailure: failModel }),
+              ),
+            ),
+      SelectedNearbyMode: ($, { mode }) => $.evolve({ nearbyMode: mode }),
+      ToggledNearbyPack: ($, { pack }) =>
+        $.evolve({
+          nearbySelectedPacks: $.model.nearbySelectedPacks.includes(pack)
+            ? $.model.nearbySelectedPacks.filter((item) => item !== pack)
+            : [...$.model.nearbySelectedPacks, pack],
+        }),
+      PickedNearbyFiles: ($, { files }) =>
+        $.run(
+          AddNearbyFiles.make({ files: [...files] }).pipe(
+            Command.map((queued) => AppMessage.UpdatedNearbyQueuedFiles({ files: [...queued] })),
+          ),
+        ),
+      RemovedNearbyFile: ($, { id }) =>
+        $.run(
+          RemoveNearbyFile.make({ id }).pipe(
+            Command.map((queued) => AppMessage.UpdatedNearbyQueuedFiles({ files: [...queued] })),
+          ),
+        ),
+      UpdatedNearbyQueuedFiles: ($, { files }) => $.evolve({ nearbyQueuedFiles: [...files] }),
+      ClickedStartNearbySend: ($) =>
+        $.run(
+          StartNearbySend.make({ packs: [...$.model.nearbySelectedPacks] }).pipe(
+            Command.match({ onSuccess: () => Component.noop, onFailure: failModel }),
+          ),
+        ),
+      UpdatedNearbyJoinCode: ($, { code }) => $.evolve({ nearbyJoinCode: code.slice(0, 6) }),
+      ClickedStartNearbyReceive: ($) =>
+        $.run(
+          StartNearbyReceive.make({ code: $.model.nearbyJoinCode }).pipe(
+            Command.match({ onSuccess: () => Component.noop, onFailure: failModel }),
+          ),
+        ),
+      ClickedCancelNearby: ($) => $.run(CancelNearbyShare.make({})),
+      ReceivedNearbyUpdate: ($, { snapshot }) => {
+        const next = $.evolve({ nearby: snapshot })
+        return snapshot.phase === 'done' && snapshot.installedModels
+          ? next.run(
+              LoadModelInventory.make({}).pipe(Command.map((inv) => AppMessage.CompletedLoadModelInventory(inv))),
+            )
+          : next
+      },
+      ClickedTranslateNearbyFile: ($, { id }) =>
+        $.evolve({ settingsTab: null, keyboardOpen: true }).run(
+          LoadReceivedNearbyFile.make({ id }).pipe(
+            Command.map((file) => (file !== null ? AppMessage.PickedFiles({ files: [file] }) : Component.noop)),
+          ),
+        ),
     },
     subscriptions: appSubscriptions,
     view: renderAppShell,

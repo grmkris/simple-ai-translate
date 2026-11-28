@@ -4,6 +4,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { Effect, Layer } from 'effect'
 import { App } from '../src/App.ts'
 import { ChatTransport } from '../src/chat/ChatClient.ts'
+import { NearbyShare } from '../src/share/WebRtcShare.ts'
 import { HistoryStore } from '../src/storage/HistoryStore.ts'
 import { SpeechSynthesizer, type SpeakRequest } from '../src/tts/TtsService.ts'
 import { SpeechInput } from '../src/voice/SpeechInput.ts'
@@ -18,6 +19,7 @@ describe('App play', () => {
         const testLayer = Layer.mergeAll(
           TestHost.layer(),
           historyLayer,
+          NearbyShare.layerTest(),
           ChatTransport.layerTest(
             [
               { _tag: 'Delta', text: 'Dos espressos, por favor.\n~~~\ndohs eh-SPREH-sohs\n---\nNatural café order.' },
@@ -41,11 +43,11 @@ describe('App play', () => {
           const play = yield* HtmlPlay.make(App, {})
           yield* play.click(HtmlLocator.role('button', { name: 'Settings and offline models' }))
           yield* play.click(HtmlLocator.role('switch', { name: 'Auto-speak translations', hidden: true }))
-          yield* play.click(HtmlLocator.role('tab', { name: 'Offline models (2)', hidden: true }))
+          yield* play.click(HtmlLocator.role('tab', { name: 'Models (2)', hidden: true }))
           yield* play.click(HtmlLocator.role('button', { name: 'Download fast offline translator', hidden: true }))
-          yield* play.expect(HtmlLocator.role('tab', { name: 'Offline models (3)', hidden: true })).toExist()
+          yield* play.expect(HtmlLocator.role('tab', { name: 'Models (3)', hidden: true })).toExist()
           yield* play.click(HtmlLocator.role('button', { name: 'Download Spanish voice', hidden: true }))
-          yield* play.expect(HtmlLocator.role('tab', { name: 'Offline models (4)', hidden: true })).toExist()
+          yield* play.expect(HtmlLocator.role('tab', { name: 'Models (4)', hidden: true })).toExist()
           yield* play.keydown('document', 'Escape')
           yield* play.expect(HtmlLocator.role('button', { name: 'Turn off auto-speak' })).toExist()
           yield* play.click(HtmlLocator.role('button', { name: 'Hold to speak English' }))

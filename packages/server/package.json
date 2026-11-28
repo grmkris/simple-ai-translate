@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "catalog:",
+    "@simple-ai-translate/protocol": "workspace:*",
     "alchemy": "catalog:",
     "effect": "catalog:"
   }

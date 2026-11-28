@@ -4,7 +4,7 @@ import { LANGUAGES, SUPPORTED_LANGUAGES, localVoicePackOf } from '@simple-ai-tra
 import type { LanguageCode } from '@simple-ai-translate/protocol'
 import type { OfflinePackKind } from './AppModel.ts'
 import type { LocalAiStatus } from './chat/ChatClient.ts'
-import { checkIcon, downloadIcon, trashIcon } from './Icons.ts'
+import { checkIcon, downloadIcon, shareIcon, trashIcon } from './Icons.ts'
 import { ui } from './ui.ts'
 
 export interface ModelsPanelHandlers<Msg> {
@@ -14,6 +14,7 @@ export interface ModelsPanelHandlers<Msg> {
   readonly onRemovePack: (pack: OfflinePackKind) => Msg
   readonly onDownloadTripPack: Msg
   readonly onEnableLocalAi: Msg
+  readonly onOpenNearby: Msg
 }
 
 const WHISPER_SIZE_MB = 75
@@ -228,6 +229,20 @@ const renderTripPackBanner = <Msg>(
       .children(downloadIcon(h), props.busyModelId === 'pack:trip' ? 'Downloading…' : 'Download all'),
   )
 
+const renderShareBanner = <Msg>(h: Html.H<Msg>, visible: boolean, onOpenNearby: Msg) =>
+  visible &&
+  h.div
+    .class('flex items-center justify-between gap-3 py-2.5 px-3.5 rounded-inner bg-surface-muted')
+    .children(
+      h.div
+        .class('grid gap-0.5 min-w-0')
+        .children(
+          h.span.class('text-[14px] font-semibold text-ink').children('Beam to a nearby phone'),
+          h.span.class(ui.modelMeta).children('Share cached models over local Wi-Fi via QR'),
+        ),
+      Button(h, { onPress: onOpenNearby }).class(ui.statusPillButton).children(shareIcon(h), 'Share'),
+    )
+
 export const renderModelsContent = <Msg>(
   h: Html.H<Msg>,
   props: {
@@ -250,8 +265,11 @@ export const renderModelsContent = <Msg>(
     (props.whisperCached ? 0 : WHISPER_SIZE_MB) +
     (props.fastTranslateCached ? 0 : FAST_TRANSLATE_SIZE_MB)
   const missingCount = missingVoicePacks.length + (props.whisperCached ? 0 : 1) + (props.fastTranslateCached ? 0 : 1)
+  const hasAnyLocalPack =
+    props.fastTranslateCached || props.offlineLlmCached || props.whisperCached || props.cachedVoices.length > 0
 
   return h.div.class('grid gap-4').children(
+    renderShareBanner(h, hasAnyLocalPack, props.handlers.onOpenNearby),
     renderTripPackBanner(h, {
       missingCount,
       missingMb,

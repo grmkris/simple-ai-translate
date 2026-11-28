@@ -75,6 +75,49 @@ native.test(
 
     const missingApiResponse = yield* client.get(`${url}/api/unknown`)
     expect(missingApiResponse.status).toBe(404)
+
+    const createRoom = yield* client.execute(
+      HttpClientRequest.post(`${url}/api/share/rooms`).pipe(
+        HttpClientRequest.bodyJsonUnsafe({ offer: 'v=0\r\noffer-sdp', ice: ['candidate:host-1'] }),
+      ),
+    )
+    expect(createRoom.status).toBe(201)
+    const created: unknown = yield* createRoom.json
+    expect(typeof created === 'object' && created !== null && 'code' in created).toBe(true)
+    const code = typeof created === 'object' && created !== null && 'code' in created ? String(created.code) : ''
+    expect(code).toMatch(/^[A-Z2-9]{6}$/u)
+
+    const fetched = yield* client.get(`${url}/api/share/rooms/${code}`)
+    expect(fetched.status).toBe(200)
+    expect(yield* fetched.json).toMatchObject({
+      offer: 'v=0\r\noffer-sdp',
+      answer: null,
+      hostIce: ['candidate:host-1'],
+      peerIce: [],
+    })
+
+    const answered = yield* client.execute(
+      HttpClientRequest.post(`${url}/api/share/rooms/${code}/answer`).pipe(
+        HttpClientRequest.bodyJsonUnsafe({ answer: 'v=0\r\nanswer-sdp', ice: ['candidate:peer-1'] }),
+      ),
+    )
+    expect(answered.status).toBe(200)
+    expect(yield* answered.json).toMatchObject({
+      offer: 'v=0\r\noffer-sdp',
+      answer: 'v=0\r\nanswer-sdp',
+      hostIce: ['candidate:host-1'],
+      peerIce: ['candidate:peer-1'],
+    })
+
+    const iceResp = yield* client.execute(
+      HttpClientRequest.post(`${url}/api/share/rooms/${code}/ice`).pipe(
+        HttpClientRequest.bodyJsonUnsafe({ role: 'host', candidates: ['candidate:host-2'] }),
+      ),
+    )
+    expect(iceResp.status).toBe(200)
+    expect(yield* iceResp.json).toMatchObject({
+      hostIce: ['candidate:host-1', 'candidate:host-2'],
+    })
   }).pipe(Effect.provide(FetchHttpClient.layer)),
   { timeout: 60_000 },
 )

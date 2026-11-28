@@ -1,4 +1,4 @@
-import { Effect, Match, Option, Schema } from 'effect'
+import { Effect, Match, Option, Queue, Schema, Stream } from 'effect'
 
 const WorkerAckEvent = Schema.Union([
   Schema.TaggedStruct('Downloaded', { id: Schema.String }),
@@ -133,6 +133,23 @@ export const acquireReadyWorker = (
       try: handle.ensureWorker,
       catch: () => 'Web Workers are unavailable in this browser.',
     })
+  })
+
+export const makeListenerStream = <T>(listeners: Set<(value: T) => void>): Stream.Stream<T> =>
+  Stream.callback<T>((queue) => {
+    const listener = (value: T) => {
+      Queue.offerUnsafe(queue, value)
+    }
+    return Effect.acquireRelease(
+      Effect.sync(() => {
+        listeners.add(listener)
+        return listener
+      }),
+      (registered) =>
+        Effect.sync(() => {
+          listeners.delete(registered)
+        }),
+    )
   })
 
 export const postWorkerMessage = (message: unknown) => {

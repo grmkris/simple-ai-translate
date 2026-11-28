@@ -9,6 +9,8 @@ import {
 } from '@simple-ai-translate/protocol'
 import { Schema } from 'effect'
 import { LocalAiStatus } from './chat/ChatClient.ts'
+import { SharePackId } from './share/ModelPacker.ts'
+import { INITIAL_NEARBY_SNAPSHOT, NearbyRole, NearbySnapshot, QueuedShareFile } from './share/WebRtcShare.ts'
 import { TtsEngineKind } from './tts/TtsService.ts'
 import { VoiceEngineKind } from './voice/SpeechInput.ts'
 
@@ -21,7 +23,7 @@ export type VoiceReleaseMode = typeof VoiceReleaseMode.Type
 export const OfflinePackKind = Schema.Literals(['fast-translate', 'qwen-llm', 'whisper'])
 export type OfflinePackKind = typeof OfflinePackKind.Type
 
-export const SettingsTab = Schema.Literals(['general', 'models'])
+export const SettingsTab = Schema.Literals(['general', 'models', 'nearby'])
 export type SettingsTab = typeof SettingsTab.Type
 
 export const LanguagePickerSlot = Schema.Literals(['native', 'target', 'extra', 'mics'])
@@ -112,6 +114,11 @@ export const AppModel = Schema.Struct({
   showCard: Schema.NullOr(ShowCardTarget),
   lastEngine: Schema.NullOr(TtsEngineKind),
   copiedKey: Schema.NullOr(Schema.String),
+  nearby: NearbySnapshot,
+  nearbyMode: NearbyRole,
+  nearbySelectedPacks: Schema.Array(SharePackId),
+  nearbyQueuedFiles: Schema.Array(QueuedShareFile),
+  nearbyJoinCode: Schema.String,
   announcement: Schema.String,
   errorBanner: Schema.NullOr(Schema.String),
   sequence: Schema.Int,
@@ -209,6 +216,18 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClearedCopyIndicator: {},
   OpenedShowCard: { target: ShowCardTarget },
   ClosedShowCard: {},
+  CompletedCheckShareLink: { code: Schema.NullOr(Schema.String) },
+  SelectedNearbyMode: { mode: NearbyRole },
+  ToggledNearbyPack: { pack: SharePackId },
+  PickedNearbyFiles: { files: Schema.Array(Schema.instanceOf(File)) },
+  RemovedNearbyFile: { id: Schema.String },
+  UpdatedNearbyQueuedFiles: { files: Schema.Array(QueuedShareFile) },
+  ClickedStartNearbySend: {},
+  UpdatedNearbyJoinCode: { code: Schema.String },
+  ClickedStartNearbyReceive: {},
+  ClickedCancelNearby: {},
+  ReceivedNearbyUpdate: { snapshot: NearbySnapshot },
+  ClickedTranslateNearbyFile: { id: Schema.String },
 })
 
 export const INITIAL_APP_MODEL: AppModel = {
@@ -248,6 +267,11 @@ export const INITIAL_APP_MODEL: AppModel = {
   showCard: null,
   lastEngine: null,
   copiedKey: null,
+  nearby: INITIAL_NEARBY_SNAPSHOT,
+  nearbyMode: 'send',
+  nearbySelectedPacks: ['fast-translate', 'whisper', 'voices'],
+  nearbyQueuedFiles: [],
+  nearbyJoinCode: '',
   announcement: '',
   errorBanner: null,
   sequence: 0,

@@ -1,11 +1,11 @@
-import { Context, Effect, Layer, Option, Queue, Schema, Stream } from 'effect'
+import { Context, Effect, Layer, Option, Schema, Stream } from 'effect'
 import {
   browserPromptApi,
   supportsLocalAudioPrompt,
   transcribeAudioWithPromptApi,
   type PromptApi,
 } from '../chat/PromptApi.ts'
-import { hasCacheEntry, hasWebGpu, requestWorker, sendWorkerAck } from '../workers/webgpu.ts'
+import { hasCacheEntry, hasWebGpu, makeListenerStream, requestWorker, sendWorkerAck } from '../workers/webgpu.ts'
 import { startPcmCapture, type PcmCaptureSession } from './pcmCapture.ts'
 import {
   abortSpeechSession,
@@ -272,23 +272,6 @@ const beginHoldSession = async (
   }
   throw new Error('Download Whisper Base in Offline models for voice input on this device.')
 }
-
-const makeListenerStream = <T>(listeners: Set<(value: T) => void>): Stream.Stream<T> =>
-  Stream.callback<T>((queue) => {
-    const listener = (value: T) => {
-      Queue.offerUnsafe(queue, value)
-    }
-    return Effect.acquireRelease(
-      Effect.sync(() => {
-        listeners.add(listener)
-        return listener
-      }),
-      (registered) =>
-        Effect.sync(() => {
-          listeners.delete(registered)
-        }),
-    )
-  })
 
 const makeBrowserSpeechInput = (getApi: () => PromptApi | undefined): SpeechInputService => {
   const state: BrowserSpeechState = {

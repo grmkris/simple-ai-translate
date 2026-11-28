@@ -23,6 +23,10 @@ Complete and verified:
   - Replaced `MediaRecorder` chunk decoding (which breaks on iOS Safari/PWA `audio/mp4`) with raw 16 kHz Float32 PCM capture via inline-Blob `AudioWorkletNode` + `ScriptProcessorNode` fallback (`pcmCapture.ts`).
   - Upgraded offline STT worker to lightweight **`onnx-community/whisper-base`** (~75 MB `q8`, iOS RAM-safe, all 31 languages) with live `%` download progress bar and WebGPU-gated mid-hold previews.
   - Hardened Web Speech API (`webSpeech.ts`) to accumulate committed transcript segments and auto-restart across early iOS silence `end` events while still holding the mic.
+- **Fast Offline Translator (~106 MB) + Qwen3 WASM Optimization**:
+  - Added lightweight `Xenova/opus-mt-en-mul` / `Xenova/opus-mt-mul-en` (`q8`, ~106 MB) covering 29 languages for fast direct translation on mobile CPU, keeping `Qwen3-0.6B-ONNX` as an optional Smart Drafting tier and fixing its WASM `dtype` (`int8` ~589 MB instead of `q4` 876 MB).
+- **QR-Code Local Wi-Fi WebRTC Nearby Share (`ShareRoom` DO + `WebRtcShare.ts` + `NearbySheetView.ts`)**:
+  - Added an ephemeral Alchemy v2 Cloudflare Durable Object (`ShareRoom`) for SDP/ICE signaling under `/api/share/rooms` (verified in real `workerd` native tests) and a WebRTC `RTCDataChannel` streaming engine (`64 KB` chunks) to beam cached offline models AND photos/files directly phone-to-phone over local Wi-Fi via QR code (`/?share=XXXXXX`).
 - **Verification & Live Deploy**: Full `heavy --wait bun run check` gate + Playwright mobile (`390×844`) & desktop (`1280×800`) verification + live Cloudflare Workers `dev` and `prod` (`https://t.kris.gg`) deploys.
 
 ## Next

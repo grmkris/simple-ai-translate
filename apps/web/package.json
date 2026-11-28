@@ -18,7 +18,8 @@
     "@mintplex-labs/piper-tts-web": "catalog:",
     "@simple-ai-translate/protocol": "workspace:*",
     "effect": "catalog:",
-    "kokoro-js": "catalog:"
+    "kokoro-js": "catalog:",
+    "uqr": "catalog:"
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",
