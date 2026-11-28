@@ -61,9 +61,9 @@ const headerHandlers = {
 } as const
 
 const onboardingHandlers = {
-  onPickNative: AppMessage.OpenedLanguagePicker({ slot: 'native' }),
-  onPickTarget: AppMessage.OpenedLanguagePicker({ slot: 'target' }),
-  onSwapLanguages: AppMessage.ClickedSwapLanguages(),
+  onAddLanguage: AppMessage.OpenedLanguagePicker({ slot: 'mics' }),
+  onReplaceLanguage: (slot: 'native' | 'target') => AppMessage.OpenedLanguagePicker({ slot }),
+  onRemoveLanguage: (language: AppModel['targetLanguage']) => AppMessage.ToggledMicLanguage({ language }),
   onSetStep: (step: OnboardingStep) => AppMessage.SetOnboardingStep({ step }),
   onSelectPack: (pack: OnboardingPack) => AppMessage.SelectedOnboardingPack({ pack }),
   onDownloadPack: (pack: OnboardingPack) => AppMessage.ClickedDownloadPack({ pack }),
@@ -80,10 +80,7 @@ const renderOnboardingShell = (
     renderOnboardingScreen(h, {
       step: model.onboardingStep,
       selectedPack: model.onboardingPack,
-      nativeLanguage: model.nativeLanguage,
-      targetLanguage: model.targetLanguage,
       activeLanguages,
-      swapFlipped: model.swapFlipped,
       localStatus: model.localAiStatus,
       busyModelId: model.busyModelId,
       downloadPercent: model.downloadPercent,

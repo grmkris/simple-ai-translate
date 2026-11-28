@@ -1,15 +1,15 @@
 import { Button } from '@effect/ui-kit'
 import type { Html } from '@effect/ui/html'
-import { LANGUAGES, type LanguageCode } from '@simple-ai-translate/protocol'
+import { LANGUAGES, MAX_EXTRA_TARGET_LANGUAGES, type LanguageCode } from '@simple-ai-translate/protocol'
 import type { OnboardingPack, OnboardingStep } from './AppModel.ts'
 import type { LocalAiStatus } from './chat/ChatClient.ts'
-import { checkIcon, chevronLeftIcon, downloadIcon, morphIcons, swapIcon } from './Icons.ts'
+import { checkIcon, chevronLeftIcon, closeIcon, downloadIcon, morphIcons, plusIcon } from './Icons.ts'
 import { micDotClass } from './ui.ts'
 
 export interface OnboardingHandlers<Msg> {
-  readonly onPickNative: Msg
-  readonly onPickTarget: Msg
-  readonly onSwapLanguages: Msg
+  readonly onAddLanguage: Msg
+  readonly onReplaceLanguage: (slot: 'native' | 'target') => Msg
+  readonly onRemoveLanguage: (language: LanguageCode) => Msg
   readonly onSetStep: (step: OnboardingStep) => Msg
   readonly onSelectPack: (pack: OnboardingPack) => Msg
   readonly onDownloadPack: (pack: OnboardingPack) => Msg
@@ -19,10 +19,7 @@ export interface OnboardingHandlers<Msg> {
 export interface OnboardingScreenProps<Msg> {
   readonly step: OnboardingStep
   readonly selectedPack: OnboardingPack
-  readonly nativeLanguage: LanguageCode
-  readonly targetLanguage: LanguageCode
   readonly activeLanguages: ReadonlyArray<LanguageCode>
-  readonly swapFlipped: boolean
   readonly localStatus: LocalAiStatus
   readonly busyModelId: string | null
   readonly downloadPercent: number | null
@@ -43,14 +40,57 @@ const PACK_CHOICES: ReadonlyArray<PackChoice> = [
   { id: 'qwen3-0.6b', title: 'Qwen3 0.6B', tag: 'Translate & reply · 31 languages', size: '550 MB' },
 ]
 
+const MAX_ACTIVE_LANGUAGES = 2 + MAX_EXTRA_TARGET_LANGUAGES
+
 const renderBrandMark = <Msg>(h: Html.H<Msg>) =>
   h.div
     .class('onboard-mark onboard-rise')
     .attr('aria-hidden', 'true')
     .children(h.span.class('onboard-dot bg-cobalt'), h.span.class('onboard-dot onboard-dot-b bg-live'))
 
-const renderWelcomeStep = <Msg>(h: Html.H<Msg>, props: OnboardingScreenProps<Msg>) =>
-  h.div
+const renderSelectedLanguageRow = <Msg>(
+  h: Html.H<Msg>,
+  props: {
+    readonly code: LanguageCode
+    readonly index: number
+    readonly activeLanguages: ReadonlyArray<LanguageCode>
+    readonly handlers: OnboardingHandlers<Msg>
+  },
+) => {
+  const info = LANGUAGES[props.code]
+  const canRemove = props.activeLanguages.length > 2
+  const replaceSlot: 'native' | 'target' | null = props.index === 0 ? 'native' : props.index === 1 ? 'target' : null
+
+  return h.div
+    .key(props.code)
+    .class('min-h-[48px] px-3.5 rounded-[14px] flex items-center justify-between gap-2 bg-surface-muted/70')
+    .children(
+      Button(h, {
+        onPress: replaceSlot !== null ? props.handlers.onReplaceLanguage(replaceSlot) : props.handlers.onAddLanguage,
+      })
+        .class(
+          'flex-1 min-w-0 min-h-[44px] border-0 bg-transparent p-0 flex items-center gap-2.5 text-start cursor-pointer',
+        )
+        .attr('aria-label', `Change ${info.label}`)
+        .children(
+          h.span.class(micDotClass(props.code, props.activeLanguages)).attr('aria-hidden', 'true'),
+          h.span.class('text-[15px] font-medium text-ink truncate').children(info.label),
+          info.nativeName !== info.label &&
+            h.span.class('text-[13px] text-ink-muted truncate').children(info.nativeName),
+        ),
+      canRemove &&
+        Button(h, { onPress: props.handlers.onRemoveLanguage(props.code) })
+          .class(
+            'touch-hit shrink-0 size-[30px] rounded-full border-0 bg-transparent text-ink-muted inline-flex items-center justify-center cursor-pointer transition-[background-color,color,transform] duration-140 ease-standard hover:bg-surface-hover hover:text-ink active:scale-[0.96]',
+          )
+          .attr('aria-label', `Remove ${info.label}`)
+          .children(closeIcon(h)),
+    )
+}
+
+const renderWelcomeStep = <Msg>(h: Html.H<Msg>, props: OnboardingScreenProps<Msg>) => {
+  const canAddMore = props.activeLanguages.length < MAX_ACTIVE_LANGUAGES
+  return h.div
     .key('step-welcome')
     .class('flex-1 flex flex-col justify-between gap-8 w-full max-w-[400px] mx-auto')
     .children(
@@ -64,42 +104,25 @@ const renderWelcomeStep = <Msg>(h: Html.H<Msg>, props: OnboardingScreenProps<Msg
               .children('Your offline travel helper.'),
             h.p
               .class('text-[15px] text-ink-muted leading-[1.45]')
-              .children('Translate, phrase replies, and speak — privately on your device.'),
+              .children('Pick the languages you need for your trip.'),
           ),
         h.div
-          .class(
-            'w-full p-1.5 rounded-[20px] bg-surface shadow-card flex items-center gap-1 onboard-rise onboard-delay-2',
-          )
+          .class('w-full p-1.5 rounded-[20px] bg-surface shadow-card grid gap-1.5 onboard-rise onboard-delay-2')
           .children(
-            Button(h, { onPress: props.handlers.onPickNative })
-              .class(
-                'flex-1 min-w-0 min-h-[46px] px-3 rounded-[14px] border-0 bg-transparent text-ink text-[15px] font-medium flex items-center justify-center gap-2 cursor-pointer transition-[background-color,transform] duration-140 ease-standard hover:bg-surface-muted active:scale-[0.96]',
-              )
-              .attr('aria-label', `Change your language (${LANGUAGES[props.nativeLanguage].label})`)
-              .children(
-                h.span.class(micDotClass(props.nativeLanguage, props.activeLanguages)).attr('aria-hidden', 'true'),
-                h.span.class('truncate').children(LANGUAGES[props.nativeLanguage].label),
-              ),
-            Button(h, { onPress: props.handlers.onSwapLanguages })
-              .class(
-                'touch-hit shrink-0 size-[38px] rounded-[12px] border-0 bg-surface-muted text-ink-muted inline-flex items-center justify-center cursor-pointer transition-[background-color,color,transform] duration-140 ease-standard hover:bg-surface-hover hover:text-ink active:scale-[0.96]',
-              )
-              .attr('aria-label', 'Swap onboarding languages')
-              .children(
-                h.span
-                  .class('swap-spin')
-                  .attr('data-flipped', props.swapFlipped ? 'true' : 'false')
-                  .children(swapIcon(h)),
-              ),
-            Button(h, { onPress: props.handlers.onPickTarget })
-              .class(
-                'flex-1 min-w-0 min-h-[46px] px-3 rounded-[14px] border-0 bg-transparent text-ink text-[15px] font-medium flex items-center justify-center gap-2 cursor-pointer transition-[background-color,transform] duration-140 ease-standard hover:bg-surface-muted active:scale-[0.96]',
-              )
-              .attr('aria-label', `Change target language (${LANGUAGES[props.targetLanguage].label})`)
-              .children(
-                h.span.class(micDotClass(props.targetLanguage, props.activeLanguages)).attr('aria-hidden', 'true'),
-                h.span.class('truncate').children(LANGUAGES[props.targetLanguage].label),
-              ),
+            ...props.activeLanguages.map((code, index) =>
+              renderSelectedLanguageRow(h, {
+                code,
+                index,
+                activeLanguages: props.activeLanguages,
+                handlers: props.handlers,
+              }),
+            ),
+            canAddMore &&
+              Button(h, { onPress: props.handlers.onAddLanguage })
+                .class(
+                  'onboard-option w-full min-h-[48px] px-3.5 rounded-[14px] border-0 bg-transparent text-cobalt text-[15px] font-medium flex items-center gap-2.5 cursor-pointer transition-[background-color,transform] duration-140 ease-standard active:scale-[0.98]',
+                )
+                .children(plusIcon(h), 'Add language'),
           ),
       ),
       h.div.class('grid gap-2 onboard-rise onboard-delay-3').children(
@@ -110,6 +133,7 @@ const renderWelcomeStep = <Msg>(h: Html.H<Msg>, props: OnboardingScreenProps<Msg
           .children('Continue'),
       ),
     )
+}
 
 const renderPackChoiceRow = <Msg>(
   h: Html.H<Msg>,
