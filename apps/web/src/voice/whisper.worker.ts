@@ -1,4 +1,5 @@
 import { Option, Schema } from 'effect'
+import { clearPartialDownloads, installResumableFetch } from '../workers/resumableFetch.ts'
 import {
   deleteCacheEntries,
   handleWorkerCacheMeta,
@@ -43,7 +44,10 @@ const isCachedInStorage = () =>
 
 const clearFromStorage = async (): Promise<void> => {
   loadedPromise = undefined
-  await deleteCacheEntries(CACHE_NAME, (url) => url.includes('whisper-base') || url.includes('whisper-small'))
+  await Promise.all([
+    deleteCacheEntries(CACHE_NAME, (url) => url.includes('whisper-base') || url.includes('whisper-small')),
+    clearPartialDownloads('whisper-base'),
+  ])
 }
 
 const extractText = (value: unknown): string => {
@@ -60,7 +64,8 @@ const extractText = (value: unknown): string => {
 }
 
 const loadWhisper = async (id: string): Promise<LoadedWhisper> => {
-  const { pipeline } = await import('@huggingface/transformers')
+  const { env, pipeline } = await import('@huggingface/transformers')
+  installResumableFetch(env)
   const preferWebGpu = await hasWebGpu()
   const backend: WhisperBackend = preferWebGpu ? 'webgpu' : 'wasm'
   const loadWith = async (device: WhisperBackend): Promise<LoadedWhisper> => {

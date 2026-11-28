@@ -278,6 +278,15 @@ describe('Local-only transport and parser', () => {
       expect(end?.percent).toBe(99)
       expect(end?.phase).toBe('preparing')
       if (end !== null) expect(formatDownloadTelemetry(end)).toBe('Preparing model on device…')
+      expect(
+        formatDownloadTelemetry({
+          percent: 12,
+          loadedBytes: 34_000_000,
+          totalBytes: 280_000_000,
+          bytesPerSec: 420_000,
+          phase: 'downloading',
+        }),
+      ).toContain('420 KB/s')
     }),
   )
 })

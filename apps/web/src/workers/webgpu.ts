@@ -226,12 +226,17 @@ const formatEta = (seconds: number): string => {
   return rem > 0 ? `~${String(mins)}m ${String(rem)}s left` : `~${String(mins)}m left`
 }
 
+const formatSpeed = (bytesPerSec: number): string => {
+  if (bytesPerSec >= 1_000_000) return `${(bytesPerSec / 1_000_000).toFixed(1)} MB/s`
+  return `${String(Math.round(bytesPerSec / 1_000))} KB/s`
+}
+
 export const formatDownloadTelemetry = (progress: DownloadProgress): string => {
   if (progress.phase === 'preparing') return 'Preparing model on device…'
   if (progress.phase === 'starting' || progress.totalBytes <= 0) return 'Connecting…'
   const sizePart = `${formatMb(progress.loadedBytes)} / ${formatMb(progress.totalBytes)} MB`
-  if (progress.bytesPerSec < 50_000) return sizePart
-  const speedPart = `${(progress.bytesPerSec / 1_000_000).toFixed(1)} MB/s`
+  if (progress.bytesPerSec < 1_000) return sizePart
+  const speedPart = formatSpeed(progress.bytesPerSec)
   const remaining = Math.max(0, progress.totalBytes - progress.loadedBytes)
   const etaPart = remaining > 0 ? formatEta(remaining / progress.bytesPerSec) : null
   return etaPart !== null ? `${sizePart} · ${speedPart} · ${etaPart}` : `${sizePart} · ${speedPart}`
@@ -255,7 +260,9 @@ export const createByteProgressTracker = (expectedBytes = 0, nowFn: () => number
     const dBytes = loaded - lastLoaded
     if (dtMs < 180 || dBytes <= 0) return
     const instant = (dBytes * 1000) / dtMs
-    smoothedBps = smoothedBps === 0 ? instant : smoothedBps * 0.72 + instant * 0.28
+    if (instant <= 200_000_000) {
+      smoothedBps = smoothedBps === 0 ? instant : smoothedBps * 0.72 + instant * 0.28
+    }
     lastSampleAt = now
     lastLoaded = loaded
   }

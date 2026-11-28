@@ -1,4 +1,5 @@
 import { Match, Option, Schema } from 'effect'
+import { clearPartialDownloads, installResumableFetch } from '../workers/resumableFetch.ts'
 import {
   bindWorkerHandler,
   deleteCacheEntries,
@@ -57,14 +58,18 @@ const isFastTranslateCached = () =>
 
 const clearFastTranslateCache = async (): Promise<void> => {
   loadedModels.clear()
-  await deleteCacheEntries(CACHE_NAME, (url) => url.includes('opus-mt-'))
+  await Promise.all([
+    deleteCacheEntries(CACHE_NAME, (url) => url.includes('opus-mt-')),
+    clearPartialDownloads('opus-mt-'),
+  ])
 }
 
 const loadDirection = (modelId: string, requestId: string): Promise<RunTranslate> => {
   const existing = loadedModels.get(modelId)
   if (existing !== undefined) return existing
   const promise = (async (): Promise<RunTranslate> => {
-    const { pipeline } = await import('@huggingface/transformers')
+    const { env, pipeline } = await import('@huggingface/transformers')
+    installResumableFetch(env)
     const translator = await pipeline('translation', modelId, {
       dtype: 'q8',
       progress_callback: makeWorkerProgressReporter(requestId, 108_000_000),

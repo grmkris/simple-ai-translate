@@ -1,4 +1,5 @@
 import { Match, Schema } from 'effect'
+import { clearPartialDownloads, installResumableFetch } from '../workers/resumableFetch.ts'
 import {
   bindWorkerHandler,
   deleteCacheEntries,
@@ -73,7 +74,10 @@ const unloadActive = async (): Promise<void> => {
 
 const clearModelFromStorage = async (modelId: LocalLlmId): Promise<void> => {
   if (activeModelId === modelId) await unloadActive()
-  await deleteCacheEntries(CACHE_NAME, (url) => matchesLocalLlmCacheUrl(modelId, url))
+  await Promise.all([
+    deleteCacheEntries(CACHE_NAME, (url) => matchesLocalLlmCacheUrl(modelId, url)),
+    clearPartialDownloads(LOCAL_LLM_SPECS[modelId].cacheMatch),
+  ])
 }
 
 const loadTextGenerationModel = async (
@@ -81,7 +85,8 @@ const loadTextGenerationModel = async (
   device: LocalLlmBackend,
   onProgress: ReturnType<typeof makeWorkerProgressReporter>,
 ): Promise<LoadedLlm> => {
-  const { TextStreamer, pipeline } = await import('@huggingface/transformers')
+  const { TextStreamer, env, pipeline } = await import('@huggingface/transformers')
+  installResumableFetch(env)
   const dtype = device === 'webgpu' ? spec.webgpuDtype : spec.wasmDtype
   const generator = await pipeline('text-generation', spec.repoId, {
     device,
@@ -141,8 +146,9 @@ const loadMultimodalModel = async (
   device: LocalLlmBackend,
   onProgress: ReturnType<typeof makeWorkerProgressReporter>,
 ): Promise<LoadedLlm> => {
-  const { AutoModelForImageTextToText, AutoProcessor, RawImage, TextStreamer } =
+  const { AutoModelForImageTextToText, AutoProcessor, RawImage, TextStreamer, env } =
     await import('@huggingface/transformers')
+  installResumableFetch(env)
   const dtype = device === 'webgpu' ? spec.webgpuDtype : spec.wasmDtype
   const [processor, model] = await Promise.all([
     AutoProcessor.from_pretrained(spec.repoId, { progress_callback: onProgress }),
