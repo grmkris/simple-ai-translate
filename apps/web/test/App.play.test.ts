@@ -4,7 +4,6 @@ import { assert, describe, it } from '@effect/vitest'
 import { Effect, Layer } from 'effect'
 import { App } from '../src/App.ts'
 import { ChatTransport } from '../src/chat/ChatClient.ts'
-import { NearbyShare } from '../src/share/WebRtcShare.ts'
 import { HistoryStore } from '../src/storage/HistoryStore.ts'
 import { SpeechSynthesizer, type SpeakRequest } from '../src/tts/TtsService.ts'
 import { SpeechInput } from '../src/voice/SpeechInput.ts'
@@ -19,7 +18,6 @@ describe('App play', () => {
         const testLayer = Layer.mergeAll(
           TestHost.layer(),
           historyLayer,
-          NearbyShare.layerTest(),
           ChatTransport.layerTest(
             [
               { _tag: 'Delta', text: 'Dos espressos, por favor.\n~~~\ndohs eh-SPREH-sohs\n---\nNatural café order.' },

@@ -23,13 +23,11 @@ Complete and verified:
   - Replaced `MediaRecorder` chunk decoding (which breaks on iOS Safari/PWA `audio/mp4`) with raw 16 kHz Float32 PCM capture via inline-Blob `AudioWorkletNode` + `ScriptProcessorNode` fallback (`pcmCapture.ts`).
   - Upgraded offline STT worker to lightweight **`onnx-community/whisper-base`** (~75 MB `q8`, iOS RAM-safe, all 31 languages) with live `%` download progress bar and WebGPU-gated mid-hold previews.
   - Hardened Web Speech API (`webSpeech.ts`) to accumulate committed transcript segments and auto-restart across early iOS silence `end` events while still holding the mic.
-- **Fast Offline Translator (~106 MB) + Qwen3 WASM Optimization**:
-  - Added lightweight `Xenova/opus-mt-en-mul` / `Xenova/opus-mt-mul-en` (`q8`, ~106 MB) covering 29 languages for fast direct translation on mobile CPU, keeping `Qwen3-0.6B-ONNX` as an optional Smart Drafting tier and fixing its WASM `dtype` (`int8` ~589 MB instead of `q4` 876 MB).
-- **QR-Code Local Wi-Fi WebRTC Nearby Share (`ShareRoom` DO + `WebRtcShare.ts` + `NearbySheetView.ts`)**:
-  - Added an ephemeral Alchemy v2 Cloudflare Durable Object (`ShareRoom`) for SDP/ICE signaling under `/api/share/rooms` (verified in real `workerd` native tests) and a WebRTC `RTCDataChannel` streaming engine (`64 KB` chunks) to beam cached offline models AND photos/files directly phone-to-phone over local Wi-Fi via QR code (`/?share=XXXXXX`).
+- **Fast Offline Translator (~106 MB) + Transformers.js v4.3.2**:
+  - Added lightweight `Xenova/opus-mt-en-mul` / `Xenova/opus-mt-mul-en` (`q8`, ~106 MB) covering 29 languages for fast direct translation on mobile CPU, keeping heavy LLMs optional and fixing Qwen3 WASM `dtype` (`int8` ~589 MB instead of `q4` 876 MB).
   - Upgraded `@huggingface/transformers` to `4.3.2` (unlocking Transformers.js v4 / Gemma 4 / WebGPU improvements) and omitted unreachable bundled `ort-wasm-simd-threaded*.wasm` fallback copies from `apps/web/dist/assets/` (saving ~62 MB of dead Cloudflare Static Assets; ONNX Runtime WASM loads from CDN and caches in `transformers-cache`).
 - **Multi-Model Local AI Catalog (`LocalLlmCatalog.ts` + `localLlm.worker.ts` + `ModelsSheetView.ts`)**:
-  - Added selectable Google Gemma & Qwen3 local AI models (`Gemma 3 270M` ~275 MB Lite, `Qwen3 0.6B` ~550 MB Balanced, `Gemma 3 1B` ~765 MB Quality, and multimodal `Gemma 4 E2B` ~3.2 GB Desktop WebGPU with offline text + photo translation via `AutoProcessor` + `AutoModelForImageTextToText`), persisted in IndexedDB, switchable with 1 tap in `Settings -> Models`, and beamable phone-to-phone via Nearby Share QR.
+  - Added selectable Google Gemma & Qwen3 local AI models (`Gemma 3 270M` ~275 MB Lite, `Qwen3 0.6B` ~550 MB Balanced, `Gemma 3 1B` ~765 MB Quality, and multimodal `Gemma 4 E2B` ~3.2 GB Desktop WebGPU with offline text + photo translation via `AutoProcessor` + `AutoModelForImageTextToText`), persisted in IndexedDB and switchable with 1 tap in `Settings -> Models`.
 - **Verification & Live Deploy**: Full `heavy --wait bun run check` gate + Playwright mobile (`390×844`) & desktop (`1280×800`) verification + live Cloudflare Workers `dev` and `prod` (`https://t.kris.gg`) deploys.
 
 ## Next

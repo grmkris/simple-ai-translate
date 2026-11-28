@@ -6,7 +6,6 @@ import { AppMessage } from './AppModel.ts'
 import type { AppModel } from './AppModel.ts'
 import { ChatTransport } from './chat/ChatClient.ts'
 import { isLocalLlmId } from './chat/LocalLlmCatalog.ts'
-import { NearbyShare } from './share/WebRtcShare.ts'
 import { SpeechInput } from './voice/SpeechInput.ts'
 import {
   type DesktopShortcut,
@@ -115,16 +114,6 @@ export const appSubscriptions = ({ model }: { readonly model: AppModel }) => {
       windowPasteFilesStream().pipe(Stream.map((files) => AppMessage.PickedFiles({ files }))),
     ),
     downloadProgressSub(model.busyModelId),
-    (model.settingsTab === 'nearby' || model.nearby.phase !== 'idle') &&
-      Subscription.make(
-        'nearby-share-updates',
-        Stream.unwrap(
-          Effect.gen(function* () {
-            const nearby = yield* NearbyShare
-            return nearby.stateStream().pipe(Stream.map((snapshot) => AppMessage.ReceivedNearbyUpdate({ snapshot })))
-          }),
-        ),
-      ),
     anySheetOpen &&
       HtmlSubscription.onDocument('keydown', ({ key }) => {
         if (key !== 'Escape') return undefined

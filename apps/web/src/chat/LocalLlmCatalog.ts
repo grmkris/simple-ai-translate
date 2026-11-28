@@ -12,7 +12,6 @@ export interface LocalLlmSpec {
   readonly repoId: string
   readonly cacheMatch: string
   readonly label: string
-  readonly shortLabel: string
   readonly tier: string
   readonly sizeLabel: string
   readonly subtitle: string
@@ -30,7 +29,6 @@ export const LOCAL_LLM_SPECS: Readonly<Record<LocalLlmId, LocalLlmSpec>> = {
     repoId: 'onnx-community/gemma-3-270m-it-ONNX',
     cacheMatch: 'gemma-3-270m-it-ONNX',
     label: 'Gemma 3 270M',
-    shortLabel: 'Gemma 3 270M',
     tier: 'Lite',
     sizeLabel: '~275 MB',
     subtitle: '~275 MB · lightest Google Gemma, fast & safe on iOS',
@@ -46,7 +44,6 @@ export const LOCAL_LLM_SPECS: Readonly<Record<LocalLlmId, LocalLlmSpec>> = {
     repoId: 'onnx-community/Qwen3-0.6B-ONNX',
     cacheMatch: 'Qwen3-0.6B',
     label: 'Qwen3 0.6B',
-    shortLabel: 'Qwen3 0.6B',
     tier: 'Balanced',
     sizeLabel: '~550 MB',
     subtitle: '~550 MB · balanced 31-language translation & reply drafting',
@@ -62,7 +59,6 @@ export const LOCAL_LLM_SPECS: Readonly<Record<LocalLlmId, LocalLlmSpec>> = {
     repoId: 'onnx-community/gemma-3-1b-it-ONNX',
     cacheMatch: 'gemma-3-1b-it-ONNX',
     label: 'Gemma 3 1B',
-    shortLabel: 'Gemma 3 1B',
     tier: 'Quality',
     sizeLabel: '~765 MB',
     subtitle: '~765 MB · stronger European languages & tone (best on WebGPU)',
@@ -78,7 +74,6 @@ export const LOCAL_LLM_SPECS: Readonly<Record<LocalLlmId, LocalLlmSpec>> = {
     repoId: 'onnx-community/gemma-4-E2B-it-ONNX',
     cacheMatch: 'gemma-4-E2B-it-ONNX',
     label: 'Gemma 4 E2B',
-    shortLabel: 'Gemma 4 E2B',
     tier: 'Desktop + Photo',
     sizeLabel: '~3.2 GB',
     subtitle: '~3.2 GB · desktop WebGPU multimodal (text + photo translation)',

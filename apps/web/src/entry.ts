@@ -4,7 +4,6 @@ import { BrowserHost, HtmlHydrate } from '@effect/ui/html'
 import { Effect, Layer, Option, Schema } from 'effect'
 import { App } from './App.ts'
 import { ChatTransport } from './chat/ChatClient.ts'
-import { NearbyShare } from './share/WebRtcShare.ts'
 import { HistoryStore } from './storage/HistoryStore.ts'
 import { SpeechSynthesizer } from './tts/TtsService.ts'
 import { SpeechInput } from './voice/SpeechInput.ts'
@@ -32,7 +31,6 @@ const devToolsLayer = import.meta.env.DEV
 const Services = Layer.mergeAll(
   ChatTransport.layerLive,
   HistoryStore.layerBrowser,
-  NearbyShare.layerBrowser,
   SpeechSynthesizer.layerBrowser,
   SpeechInput.layerBrowser,
   devToolsLayer,

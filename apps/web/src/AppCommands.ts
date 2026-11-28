@@ -4,8 +4,6 @@ import { Effect, Layer, Schema } from 'effect'
 import { OfflinePackKind, PersistedSession } from './AppModel.ts'
 import { ChatTransport, LocalAiStatus } from './chat/ChatClient.ts'
 import { LocalLlmId } from './chat/LocalLlmCatalog.ts'
-import { SharePackId } from './share/ModelPacker.ts'
-import { NearbyShare, NearbyShareFailure, QueuedShareFile } from './share/WebRtcShare.ts'
 import { HistoryStore } from './storage/HistoryStore.ts'
 import { SpeechSynthesizer, TtsEngineKind, TtsFailure } from './tts/TtsService.ts'
 import { SpeechInput, SpeechInputFailure, VoiceTranscription } from './voice/SpeechInput.ts'
@@ -338,92 +336,6 @@ export class SaveHistory extends Command.Service<SaveHistory>()('SaveHistory', {
   )
 }
 
-export class CheckShareLink extends Command.Service<CheckShareLink>()('CheckShareLink', {
-  args: {},
-  success: Schema.NullOr(Schema.String),
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const nearby = yield* NearbyShare
-      return () => nearby.readInitialShareCode()
-    }),
-  )
-}
-
-export class AddNearbyFiles extends Command.Service<AddNearbyFiles>()('AddNearbyFiles', {
-  args: { files: Schema.Array(Schema.instanceOf(File)) },
-  success: Schema.Array(QueuedShareFile),
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const nearby = yield* NearbyShare
-      return ({ files }) => nearby.addSendFiles(files)
-    }),
-  )
-}
-
-export class RemoveNearbyFile extends Command.Service<RemoveNearbyFile>()('RemoveNearbyFile', {
-  args: { id: Schema.String },
-  success: Schema.Array(QueuedShareFile),
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const nearby = yield* NearbyShare
-      return ({ id }) => nearby.removeSendFile(id)
-    }),
-  )
-}
-
-export class StartNearbySend extends Command.Service<StartNearbySend>()('StartNearbySend', {
-  args: { packs: Schema.Array(SharePackId) },
-  success: Component.Noop,
-  error: NearbyShareFailure,
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const nearby = yield* NearbyShare
-      return ({ packs }) => nearby.startSend(packs).pipe(Effect.as(Component.noop))
-    }),
-  )
-}
-
-export class StartNearbyReceive extends Command.Service<StartNearbyReceive>()('StartNearbyReceive', {
-  args: { code: Schema.String },
-  success: Component.Noop,
-  error: NearbyShareFailure,
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const nearby = yield* NearbyShare
-      return ({ code }) => nearby.startReceive(code).pipe(Effect.as(Component.noop))
-    }),
-  )
-}
-
-export class CancelNearbyShare extends Command.Service<CancelNearbyShare>()('CancelNearbyShare', {
-  args: {},
-  success: Component.Noop,
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const nearby = yield* NearbyShare
-      return () => nearby.cancel().pipe(Effect.as(Component.noop))
-    }),
-  )
-}
-
-export class LoadReceivedNearbyFile extends Command.Service<LoadReceivedNearbyFile>()('LoadReceivedNearbyFile', {
-  args: { id: Schema.String },
-  success: Schema.NullOr(Schema.instanceOf(File)),
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const nearby = yield* NearbyShare
-      return ({ id }) => nearby.getReceivedFile(id).pipe(Effect.map((file) => file ?? null))
-    }),
-  )
-}
-
 export const AppCommandsLayer = Layer.mergeAll(
   CheckLocalAi.layer,
   EnableLocalAi.layer,
@@ -434,13 +346,6 @@ export const AppCommandsLayer = Layer.mergeAll(
   RemoveOfflinePack.layer,
   LoadHistory.layer,
   SaveHistory.layer,
-  CheckShareLink.layer,
-  AddNearbyFiles.layer,
-  RemoveNearbyFile.layer,
-  StartNearbySend.layer,
-  StartNearbyReceive.layer,
-  CancelNearbyShare.layer,
-  LoadReceivedNearbyFile.layer,
   DownloadVoicePack.layer,
   RemoveVoicePack.layer,
   DownloadTripPack.layer,

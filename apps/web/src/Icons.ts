@@ -161,9 +161,3 @@ export const closeIcon = <Msg>(h: Html.H<Msg>) =>
     size: 15,
     paths: ['M18 6L6 18', 'M6 6l12 12'],
   })
-
-export const shareIcon = <Msg>(h: Html.H<Msg>) =>
-  iconGlyph(h, {
-    size: 15,
-    paths: ['M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8', 'M16 6l-4-4-4 4', 'M12 2v13'],
-  })

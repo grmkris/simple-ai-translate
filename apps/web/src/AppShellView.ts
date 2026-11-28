@@ -45,17 +45,6 @@ const settingsSheetHandlers = {
   onSelectLocalLlm: (modelId: LocalLlmId) => AppMessage.SelectedLocalLlm({ modelId }),
   onDownloadTripPack: AppMessage.ClickedDownloadTripPack(),
   onEnableLocalAi: AppMessage.ClickedEnableLocalAi(),
-  onOpenNearby: AppMessage.OpenedSettingsSheet({ tab: 'nearby' }),
-  onSelectMode: (mode: AppModel['nearbyMode']) => AppMessage.SelectedNearbyMode({ mode }),
-  onTogglePack: (pack: AppModel['nearbySelectedPacks'][number]) => AppMessage.ToggledNearbyPack({ pack }),
-  onPickShareFiles: (files: ReadonlyArray<File>) => AppMessage.PickedNearbyFiles({ files }),
-  onRemoveShareFile: (id: string) => AppMessage.RemovedNearbyFile({ id }),
-  onStartSend: AppMessage.ClickedStartNearbySend(),
-  onJoinCodeChange: (code: string) => AppMessage.UpdatedNearbyJoinCode({ code }),
-  onStartReceive: AppMessage.ClickedStartNearbyReceive(),
-  onCancel: AppMessage.ClickedCancelNearby(),
-  onCopyCode: (code: string) => AppMessage.ClickedCopy({ key: 'nearby-code', text: code }),
-  onTranslateReceivedFile: (id: string) => AppMessage.ClickedTranslateNearbyFile({ id }),
 } as const
 
 const languagePickerHandlers = {

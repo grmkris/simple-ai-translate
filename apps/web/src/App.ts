@@ -16,12 +16,9 @@ import {
   startVoiceCommand,
 } from './AppCommandHelpers.ts'
 import {
-  AddNearbyFiles,
   AppCommandsLayer,
   CancelHoldVoice,
-  CancelNearbyShare,
   CheckLocalAi,
-  CheckShareLink,
   CheckVoiceSupport,
   ClearCopyDelay,
   CopyClipboard,
@@ -29,10 +26,6 @@ import {
   EnableLocalAi,
   LoadHistory,
   LoadModelInventory,
-  LoadReceivedNearbyFile,
-  RemoveNearbyFile,
-  StartNearbyReceive,
-  StartNearbySend,
   StopSpeaking,
   WarmupKokoro,
 } from './AppCommands.ts'
@@ -71,7 +64,6 @@ export const App = Html.component({
         CheckVoiceSupport.make({}).pipe(Command.map((supported) => AppMessage.CompletedCheckVoice({ supported }))),
         LoadModelInventory.make({}).pipe(Command.map((inv) => AppMessage.CompletedLoadModelInventory(inv))),
         LoadHistory.make({}).pipe(Command.map((session) => AppMessage.CompletedLoadHistory({ session }))),
-        CheckShareLink.make({}).pipe(Command.map((code) => AppMessage.CompletedCheckShareLink({ code }))),
       ),
     update: {
       CompletedCheckLocalAi: ($, { status }) => {
@@ -420,62 +412,6 @@ export const App = Html.component({
       ClearedCopyIndicator: ($) => $.evolve({ copiedKey: null }),
       OpenedShowCard: ($, { target }) => $.evolve({ showCard: target, settingsTab: null, languagePickerSlot: null }),
       ClosedShowCard: ($) => $.evolve({ showCard: null }),
-      CompletedCheckShareLink: ($, { code }) =>
-        code === null
-          ? $.model
-          : $.evolve({ settingsTab: 'nearby', nearbyMode: 'receive', nearbyJoinCode: code }).run(
-              StartNearbyReceive.make({ code }).pipe(
-                Command.match({ onSuccess: () => Component.noop, onFailure: failModel }),
-              ),
-            ),
-      SelectedNearbyMode: ($, { mode }) => $.evolve({ nearbyMode: mode }),
-      ToggledNearbyPack: ($, { pack }) =>
-        $.evolve({
-          nearbySelectedPacks: $.model.nearbySelectedPacks.includes(pack)
-            ? $.model.nearbySelectedPacks.filter((item) => item !== pack)
-            : [...$.model.nearbySelectedPacks, pack],
-        }),
-      PickedNearbyFiles: ($, { files }) =>
-        $.run(
-          AddNearbyFiles.make({ files: [...files] }).pipe(
-            Command.map((queued) => AppMessage.UpdatedNearbyQueuedFiles({ files: [...queued] })),
-          ),
-        ),
-      RemovedNearbyFile: ($, { id }) =>
-        $.run(
-          RemoveNearbyFile.make({ id }).pipe(
-            Command.map((queued) => AppMessage.UpdatedNearbyQueuedFiles({ files: [...queued] })),
-          ),
-        ),
-      UpdatedNearbyQueuedFiles: ($, { files }) => $.evolve({ nearbyQueuedFiles: [...files] }),
-      ClickedStartNearbySend: ($) =>
-        $.run(
-          StartNearbySend.make({ packs: [...$.model.nearbySelectedPacks] }).pipe(
-            Command.match({ onSuccess: () => Component.noop, onFailure: failModel }),
-          ),
-        ),
-      UpdatedNearbyJoinCode: ($, { code }) => $.evolve({ nearbyJoinCode: code.slice(0, 6) }),
-      ClickedStartNearbyReceive: ($) =>
-        $.run(
-          StartNearbyReceive.make({ code: $.model.nearbyJoinCode }).pipe(
-            Command.match({ onSuccess: () => Component.noop, onFailure: failModel }),
-          ),
-        ),
-      ClickedCancelNearby: ($) => $.run(CancelNearbyShare.make({})),
-      ReceivedNearbyUpdate: ($, { snapshot }) => {
-        const next = $.evolve({ nearby: snapshot })
-        return snapshot.phase === 'done' && snapshot.installedModels
-          ? next.run(
-              LoadModelInventory.make({}).pipe(Command.map((inv) => AppMessage.CompletedLoadModelInventory(inv))),
-            )
-          : next
-      },
-      ClickedTranslateNearbyFile: ($, { id }) =>
-        $.evolve({ settingsTab: null, keyboardOpen: true }).run(
-          LoadReceivedNearbyFile.make({ id }).pipe(
-            Command.map((file) => (file !== null ? AppMessage.PickedFiles({ files: [file] }) : Component.noop)),
-          ),
-        ),
     },
     subscriptions: appSubscriptions,
     view: renderAppShell,

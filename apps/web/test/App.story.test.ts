@@ -6,7 +6,6 @@ import { App } from '../src/App.ts'
 import {
   CancelHoldVoice,
   CheckLocalAi,
-  CheckShareLink,
   CheckVoiceSupport,
   DownloadOfflinePack,
   DownloadVoicePack,
@@ -31,7 +30,7 @@ describe('App story', () => {
       Effect.gen(function* () {
         const story = yield* Story.make(App, {})
         story
-          .expectExact(CheckLocalAi, CheckVoiceSupport, LoadModelInventory, LoadHistory, CheckShareLink)
+          .expectExact(CheckLocalAi, CheckVoiceSupport, LoadModelInventory, LoadHistory)
           .resolve(CheckLocalAi, 'ready')
           .resolve(CheckVoiceSupport, true)
           .resolve(LoadModelInventory, {
@@ -41,7 +40,6 @@ describe('App story', () => {
             cachedLocalLlms: [],
           })
           .resolve(LoadHistory, null)
-          .resolve(CheckShareLink, null)
           .expectExact(PrimeLocalAi)
           .resolve(PrimeLocalAi, Component.noop)
           .send(AppMessage.ToggledMicLanguage({ language: 'ja' }))
@@ -82,7 +80,7 @@ describe('App story', () => {
     Effect.gen(function* () {
       const story = yield* Story.make(App, {})
       story
-        .expectExact(CheckLocalAi, CheckVoiceSupport, LoadModelInventory, LoadHistory, CheckShareLink)
+        .expectExact(CheckLocalAi, CheckVoiceSupport, LoadModelInventory, LoadHistory)
         .resolve(CheckLocalAi, 'downloadable')
         .resolve(CheckVoiceSupport, true)
         .resolve(LoadModelInventory, {
@@ -101,7 +99,6 @@ describe('App story', () => {
           messages: [],
           sequence: 0,
         })
-        .resolve(CheckShareLink, null)
         .send(AppMessage.ClickedDownloadVoice({ language: 'sl' }))
         .expectExact(DownloadVoicePack)
         .resolve(DownloadVoicePack, 'sl')
