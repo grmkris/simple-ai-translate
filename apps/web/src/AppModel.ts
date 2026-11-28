@@ -35,7 +35,7 @@ export type SettingsTab = typeof SettingsTab.Type
 export const LanguagePickerSlot = Schema.Literals(['native', 'target', 'extra', 'mics'])
 export type LanguagePickerSlot = typeof LanguagePickerSlot.Type
 
-export const OnboardingStep = Schema.Literals(['welcome', 'download', 'ready'])
+export const OnboardingStep = Schema.Literals(['welcome', 'download'])
 export type OnboardingStep = typeof OnboardingStep.Type
 
 export const OnboardingPack = Schema.Literals(['fast-translate', 'gemma-3-270m', 'qwen3-0.6b'])
@@ -234,7 +234,6 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClosedShowCard: {},
   SetOnboardingStep: { step: OnboardingStep },
   SelectedOnboardingPack: { pack: OnboardingPack },
-  DismissedOnboarding: {},
 })
 
 export const INITIAL_APP_MODEL: AppModel = {

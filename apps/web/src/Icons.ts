@@ -131,6 +131,12 @@ export const chevronRightIcon = <Msg>(h: Html.H<Msg>) =>
     paths: ['M9 18l6-6-6-6'],
   })
 
+export const chevronLeftIcon = <Msg>(h: Html.H<Msg>) =>
+  iconGlyph(h, {
+    size: 15,
+    paths: ['M15 18l-6-6 6-6'],
+  })
+
 export const searchIcon = <Msg>(h: Html.H<Msg>) =>
   iconGlyph(h, {
     size: 16,

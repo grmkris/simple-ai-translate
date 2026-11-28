@@ -200,7 +200,6 @@ export const applyPersistedSession = (model: AppModel, session: PersistedSession
 export const shouldShowOnboarding = (model: AppModel): boolean => {
   if (!model.inventoryLoaded || !model.historyLoaded || model.localAiStatus === 'checking') return false
   if (model.onboardingDismissed || model.messages.length > 0) return false
-  if (model.onboardingStep === 'ready') return true
   return model.localAiStatus !== 'ready' && !model.fastTranslateCached && model.cachedLocalLlms.length === 0
 }
 
@@ -209,10 +208,9 @@ export const applyDownloadedPack = (model: AppModel, pack: OfflinePackKind): App
   if (pack === 'whisper') {
     return { ...base, whisperCached: true, voiceSupported: true, announcement: 'Whisper Base downloaded' }
   }
-  const onboardingStep =
-    !model.onboardingDismissed && model.onboardingStep === 'download' ? ('ready' as const) : model.onboardingStep
+  const onboardingDismissed = true
   if (pack === 'fast-translate') {
-    return { ...base, fastTranslateCached: true, onboardingStep, announcement: 'Fast translator ready' }
+    return { ...base, fastTranslateCached: true, onboardingDismissed, announcement: 'Fast translator ready' }
   }
   const cachedLocalLlms = model.cachedLocalLlms.includes(pack)
     ? model.cachedLocalLlms
@@ -221,7 +219,7 @@ export const applyDownloadedPack = (model: AppModel, pack: OfflinePackKind): App
     ...base,
     cachedLocalLlms,
     selectedLocalLlm: pack,
-    onboardingStep,
+    onboardingDismissed,
     announcement: `${LOCAL_LLM_SPECS[pack].label} ready`,
   }
 }

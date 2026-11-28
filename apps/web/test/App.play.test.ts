@@ -14,7 +14,17 @@ describe('App play', () => {
     () =>
       Effect.gen(function* () {
         const spoken: Array<SpeakRequest> = []
-        const historyLayer = HistoryStore.layerTest()
+        const historyLayer = HistoryStore.layerTest({
+          nativeLanguage: 'en',
+          targetLanguage: 'es',
+          extraTargetLanguages: [],
+          mode: 'instant',
+          autoSpeak: false,
+          voiceAutoSend: true,
+          onboardingDismissed: true,
+          messages: [],
+          sequence: 0,
+        })
         const testLayer = Layer.mergeAll(
           TestHost.layer(),
           historyLayer,
@@ -67,7 +77,7 @@ describe('App play', () => {
       }),
   )
 
-  it.effect('guides first-time users through the 3-step on-device onboarding flow and remembers completion', () =>
+  it.effect('guides first-time users through full-screen non-skippable onboarding and enters app after download', () =>
     Effect.gen(function* () {
       const historyLayer = HistoryStore.layerTest()
       const testLayer = Layer.mergeAll(
@@ -80,18 +90,21 @@ describe('App play', () => {
 
       yield* Effect.gen(function* () {
         const play = yield* HtmlPlay.make(App, {})
-        yield* play.expect(Locator.text('Pocket Translate runs right on your device')).toExist()
-        yield* play.click(HtmlLocator.role('button', { name: 'Next: Choose offline model' }))
-        yield* play.expect(Locator.text('Download your offline model')).toExist()
+        yield* play.expect(Locator.text('On-device translation.')).toExist()
+        yield* play.expect(HtmlLocator.role('button', { name: 'Settings and offline models' })).toBeAbsent()
+        yield* play.expect(HtmlLocator.role('button', { name: 'Hold to speak English' })).toBeAbsent()
+        yield* play.click(HtmlLocator.role('button', { name: 'Continue' }))
+        yield* play.expect(Locator.text('Choose a model.')).toExist()
         yield* play.click(HtmlLocator.role('button', { name: /Gemma 3 270M/u }))
         yield* play.click(HtmlLocator.role('button', { name: 'Download Gemma 3 270M' }))
-        yield* play.expect(Locator.text('You are ready to translate')).toExist()
-        yield* play.click(HtmlLocator.role('button', { name: 'Start translating' }))
+        yield* play.expect(HtmlLocator.role('button', { name: 'Settings and offline models' })).toExist()
+        yield* play.expect(HtmlLocator.role('button', { name: 'Hold to speak English' })).toExist()
         yield* play.expect(Locator.text('Two espressos and still water, please.')).toExist()
       }).pipe(Effect.provide(testLayer))
 
       yield* Effect.gen(function* () {
         const reloaded = yield* HtmlPlay.make(App, {})
+        yield* reloaded.expect(HtmlLocator.role('button', { name: 'Settings and offline models' })).toExist()
         yield* reloaded.expect(Locator.text('Two espressos and still water, please.')).toExist()
       }).pipe(Effect.provide(testLayer))
     }),

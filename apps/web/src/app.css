@@ -457,6 +457,87 @@
   transform: rotate(180deg);
 }
 
+.onboard-rise {
+  animation: onboard-rise 360ms var(--ease-out) both;
+}
+
+.onboard-delay-1 {
+  animation-delay: 55ms;
+}
+
+.onboard-delay-2 {
+  animation-delay: 110ms;
+}
+
+.onboard-delay-3 {
+  animation-delay: 165ms;
+}
+
+.app-enter {
+  animation: onboard-rise 300ms var(--ease-out) both;
+}
+
+@keyframes onboard-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.onboard-mark {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  inline-size: 52px;
+  block-size: 52px;
+  border-radius: 16px;
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.onboard-dot {
+  display: block;
+  inline-size: 10px;
+  block-size: 10px;
+  border-radius: 9999px;
+  animation: onboard-breathe 2.8s var(--ease-out) infinite alternate;
+}
+
+.onboard-dot-b {
+  animation-delay: 320ms;
+}
+
+@keyframes onboard-breathe {
+  from {
+    transform: translateY(1.5px) scale(0.92);
+    opacity: 0.78;
+  }
+  to {
+    transform: translateY(-1.5px) scale(1.06);
+    opacity: 1;
+  }
+}
+
+.onboard-progress-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  background-color: var(--color-cobalt);
+  transition: transform 180ms linear;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .onboard-option:hover:not(:disabled) {
+    background-color: var(--color-surface-muted);
+  }
+}
+
 @media (prefers-reduced-transparency: reduce) {
   .glass-pill,
   .glass-composer,
@@ -478,9 +559,19 @@
   .drawer-backdrop,
   .composer-glow,
   .swap-spin,
-  .icon-morph-layer {
+  .icon-morph-layer,
+  .onboard-progress-fill {
     transition-duration: 120ms;
     animation: none !important;
+  }
+
+  .onboard-rise,
+  .app-enter {
+    animation: onboard-fade 160ms var(--ease-out) both;
+  }
+
+  .onboard-dot {
+    animation: none;
   }
 
   .drawer-popup[data-starting-style],
@@ -492,5 +583,14 @@
   .voice-wave > span {
     animation: none;
     transform: scaleY(0.75);
+  }
+}
+
+@keyframes onboard-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }

@@ -77,17 +77,19 @@ export const App = Html.component({
           EnableLocalAi.make({}).pipe(Command.map((status) => AppMessage.CompletedEnableLocalAi({ status }))),
         ),
       CompletedEnableLocalAi: ($, { status }) => {
-        const next = $.evolve({
+        const nextModel = {
+          ...$.model,
           localAiStatus: status,
-          onboardingStep:
-            status === 'ready' && !$.model.onboardingDismissed && $.model.onboardingStep === 'download'
-              ? 'ready'
-              : $.model.onboardingStep,
-          announcement: status === 'ready' ? 'On-device AI ready' : 'Download offline translator in Settings',
-        })
+          onboardingDismissed: status === 'ready' ? true : $.model.onboardingDismissed,
+          announcement: status === 'ready' ? 'On-device AI ready' : 'Download an offline model to begin',
+        }
+        const updated = $.set(nextModel)
         return status === 'ready'
-          ? next.run(primeIfReady($.model.nativeLanguage, $.model.targetLanguage, $.model.extraTargetLanguages))
-          : next
+          ? updated.run(
+              saveHistoryCommand(nextModel),
+              primeIfReady(nextModel.nativeLanguage, nextModel.targetLanguage, nextModel.extraTargetLanguages),
+            )
+          : updated
       },
       CompletedCheckVoice: ($, { supported }) => $.evolve({ voiceSupported: supported }),
       CompletedLoadModelInventory: ($, { cachedVoices, whisperCached, fastTranslateCached, cachedLocalLlms }) =>
@@ -143,9 +145,9 @@ export const App = Html.component({
         $.evolve({ busyModelId: `pack:${pack}`, downloadPercent: 0, errorBanner: null }).run(downloadPackCommand(pack)),
       CompletedDownloadPack: ($, { pack }) => {
         const next = applyDownloadedPack($.model, pack)
-        return next.selectedLocalLlm !== $.model.selectedLocalLlm
-          ? $.set(next).run(saveHistoryCommand(next))
-          : $.set(next)
+        const shouldSave =
+          next.selectedLocalLlm !== $.model.selectedLocalLlm || next.onboardingDismissed !== $.model.onboardingDismissed
+        return shouldSave ? $.set(next).run(saveHistoryCommand(next)) : $.set(next)
       },
       ClickedRemovePack: ($, { pack }) =>
         $.evolve({ busyModelId: `pack:${pack}`, downloadPercent: null, errorBanner: null }).run(
@@ -417,12 +419,8 @@ export const App = Html.component({
       ClearedCopyIndicator: ($) => $.evolve({ copiedKey: null }),
       OpenedShowCard: ($, { target }) => $.evolve({ showCard: target, settingsTab: null, languagePickerSlot: null }),
       ClosedShowCard: ($) => $.evolve({ showCard: null }),
-      SetOnboardingStep: ($, { step }) => $.evolve({ onboardingStep: step }),
-      SelectedOnboardingPack: ($, { pack }) => $.evolve({ onboardingPack: pack }),
-      DismissedOnboarding: ($) => {
-        const next = { ...$.model, onboardingDismissed: true, announcement: 'Setup complete' }
-        return $.set(next).run(saveHistoryCommand(next))
-      },
+      SetOnboardingStep: ($, { step }) => $.evolve({ onboardingStep: step, errorBanner: null }),
+      SelectedOnboardingPack: ($, { pack }) => $.evolve({ onboardingPack: pack, errorBanner: null }),
     },
     subscriptions: appSubscriptions,
     view: renderAppShell,

@@ -6,6 +6,7 @@ import { activeLanguagesOf, shouldShowOnboarding } from './AppReducers.ts'
 import { renderHeader, renderShowCardModal, renderThread } from './AppViews.ts'
 import { renderComposer } from './ComposerView.ts'
 import { renderLanguagePickerSheet } from './LanguagePickerSheetView.ts'
+import { renderOnboardingScreen } from './OnboardingView.ts'
 import { renderSettingsSheet } from './OptionsSheetView.ts'
 
 const composerHandlers = {
@@ -63,32 +64,45 @@ const onboardingHandlers = {
   onPickNative: AppMessage.OpenedLanguagePicker({ slot: 'native' }),
   onPickTarget: AppMessage.OpenedLanguagePicker({ slot: 'target' }),
   onSwapLanguages: AppMessage.ClickedSwapLanguages(),
-  onNextStep: (step: OnboardingStep) => AppMessage.SetOnboardingStep({ step }),
+  onSetStep: (step: OnboardingStep) => AppMessage.SetOnboardingStep({ step }),
   onSelectPack: (pack: OnboardingPack) => AppMessage.SelectedOnboardingPack({ pack }),
   onDownloadPack: (pack: OnboardingPack) => AppMessage.ClickedDownloadPack({ pack }),
-  onDownloadWhisper: AppMessage.ClickedDownloadPack({ pack: 'whisper' }),
   onEnableChromeAi: AppMessage.ClickedEnableLocalAi(),
-  onDismiss: AppMessage.DismissedOnboarding(),
 } as const
 
-const buildOnboardingProps = (model: AppModel, activeLanguages: ReadonlyArray<AppModel['targetLanguage']>) =>
-  shouldShowOnboarding(model)
-    ? {
-        step: model.onboardingStep,
-        selectedPack: model.onboardingPack,
-        nativeLanguage: model.nativeLanguage,
-        targetLanguage: model.targetLanguage,
-        activeLanguages,
-        localStatus: model.localAiStatus,
-        whisperCached: model.whisperCached,
-        busyModelId: model.busyModelId,
-        downloadPercent: model.downloadPercent,
-        handlers: onboardingHandlers,
-      }
-    : null
+const renderOnboardingShell = (
+  h: Html.H<typeof AppMessage.Type>,
+  model: AppModel,
+  activeLanguages: ReadonlyArray<AppModel['targetLanguage']>,
+) =>
+  h.div.class('fixed inset-0 flex flex-col w-full h-full bg-canvas overflow-clip').children(
+    h.div.class('sr-only').attr('role', 'status').attr('aria-live', 'polite').children(model.announcement),
+    renderOnboardingScreen(h, {
+      step: model.onboardingStep,
+      selectedPack: model.onboardingPack,
+      nativeLanguage: model.nativeLanguage,
+      targetLanguage: model.targetLanguage,
+      activeLanguages,
+      swapFlipped: model.swapFlipped,
+      localStatus: model.localAiStatus,
+      busyModelId: model.busyModelId,
+      downloadPercent: model.downloadPercent,
+      errorBanner: model.errorBanner,
+      handlers: onboardingHandlers,
+    }),
+    renderLanguagePickerSheet(h, {
+      ...model,
+      activeLanguages,
+      slot: model.languagePickerSlot,
+      query: model.languageQuery,
+      handlers: languagePickerHandlers,
+    }),
+  )
 
 export const renderAppShell = (h: Html.H<typeof AppMessage.Type>, model: AppModel) => {
   const activeLanguages = activeLanguagesOf(model)
+  if (shouldShowOnboarding(model)) return renderOnboardingShell(h, model, activeLanguages)
+
   const loadedCount =
     activeLanguages.filter((code) => model.cachedVoices.includes(code)).length +
     (model.whisperCached ? 1 : 0) +
@@ -98,7 +112,7 @@ export const renderAppShell = (h: Html.H<typeof AppMessage.Type>, model: AppMode
 
   return h.div
     .class(
-      'fixed inset-0 grid grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] w-full h-full bg-canvas overflow-clip',
+      'fixed inset-0 grid grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] w-full h-full bg-canvas overflow-clip app-enter',
     )
     .children(
       h.div.class('sr-only').attr('role', 'status').attr('aria-live', 'polite').children(model.announcement),
@@ -119,7 +133,6 @@ export const renderAppShell = (h: Html.H<typeof AppMessage.Type>, model: AppMode
           model.localAiStatus !== 'ready' && !model.fastTranslateCached && model.cachedLocalLlms.length === 0,
         downloadingOfflineLlm: model.busyModelId === 'pack:fast-translate',
         downloadPercent: model.downloadPercent,
-        onboarding: buildOnboardingProps(model, activeLanguages),
         onPickStarter: (prompt) => AppMessage.SelectedStarterPrompt({ prompt }),
         onSpeak: (messageId, text, language) => AppMessage.ClickedSpeak({ messageId, text, language }),
         onStopSpeak: AppMessage.ClickedStopSpeak(),

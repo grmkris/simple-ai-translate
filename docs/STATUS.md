@@ -28,8 +28,8 @@ Complete and verified:
   - Upgraded `@huggingface/transformers` to `4.3.2` (unlocking Transformers.js v4 / Gemma 4 / WebGPU improvements) and omitted unreachable bundled `ort-wasm-simd-threaded*.wasm` fallback copies from `apps/web/dist/assets/` (saving ~62 MB of dead Cloudflare Static Assets; ONNX Runtime WASM loads from CDN and caches in `transformers-cache`).
 - **Multi-Model Local AI Catalog (`LocalLlmCatalog.ts` + `localLlm.worker.ts` + `ModelsSheetView.ts`)**:
   - Added selectable Google Gemma & Qwen3 local AI models (`Gemma 3 270M` ~275 MB Lite, `Qwen3 0.6B` ~550 MB Balanced, `Gemma 3 1B` ~765 MB Quality, and multimodal `Gemma 4 E2B` ~3.2 GB Desktop WebGPU with offline text + photo translation via `AutoProcessor` + `AutoModelForImageTextToText`), persisted in IndexedDB and switchable with 1 tap in `Settings -> Models`.
-- **3-Step First-Run Onboarding (`OnboardingView.ts`)**:
-  - Inline 3-step setup card for first-time users when no local translation engine is ready yet: (1) on-device privacy intro + language pair picker, (2) 1-tap offline model download (`Fast Translator ~106 MB`, `Gemma 3 270M ~275 MB`, `Qwen3 0.6B ~550 MB`, or 0 MB Chrome AI) with live `%` progress, and (3) gesture cheat-sheet + optional Whisper voice + `Start translating` (persisted as `onboardingDismissed` in IndexedDB).
+- **Full-Screen Animated First-Run Onboarding (`OnboardingView.ts`)**:
+  - Full-screen, non-skippable 2-step setup (hiding header settings and bottom mic dock until a model is ready): (1) minimal animated brand mark + language pair picker (`On-device translation.`) and (2) compact grouped model picker (`Fast Translator 106 MB`, `Gemma 3 270M 275 MB`, `Qwen3 0.6B 550 MB`, or `Chrome built-in AI 0 MB`) with GPU-composited `scaleX` progress fill that transitions straight into the app once downloaded (persisted in IndexedDB).
 - **Verification & Live Deploy**: Full `heavy --wait bun run check` gate + Playwright mobile (`390×844`) & desktop (`1280×800`) verification + live Cloudflare Workers `dev` and `prod` (`https://t.kris.gg`) deploys.
 
 ## Next
