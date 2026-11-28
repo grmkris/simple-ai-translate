@@ -1,7 +1,8 @@
-const PARTIALS_ROOT = 'model-partials'
-const CHUNK_SIZE = 4 * 1024 * 1024
+const PARTIALS_CACHE_NAME = 'model-partials-v1'
+const PARTIAL_URL_PREFIX = 'https://model-partial.local/'
+const CHUNK_SIZE = 2 * 1024 * 1024
 const MIN_CHUNKED_BYTES = 12 * 1024 * 1024
-const PARALLEL_CHUNKS = 4
+const PARALLEL_CHUNKS = 3
 const MAX_CHUNK_RETRIES = 2
 
 export type FetchLike = (input: string | URL, init?: RequestInit) => Promise<Response>
@@ -11,26 +12,6 @@ export interface ChunkStore {
   readonly writeChunk: (index: number, data: Uint8Array) => Promise<void>
   readonly clear: () => Promise<void>
 }
-
-interface SyncAccessHandleLike {
-  readonly truncate: (newSize: number) => void
-  readonly write: (buffer: Uint8Array, options?: { readonly at?: number }) => number
-  readonly flush: () => void
-  readonly close: () => void
-}
-
-interface FileHandleWithSync extends FileSystemFileHandle {
-  readonly createSyncAccessHandle?: () => Promise<SyncAccessHandleLike>
-}
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
-
-const hasAsyncEntries = (
-  value: unknown,
-): value is {
-  readonly keys: () => AsyncIterable<string>
-  readonly removeEntry: (name: string, options?: { readonly recursive?: boolean }) => Promise<void>
-} => isRecord(value) && typeof value['keys'] === 'function' && typeof value['removeEntry'] === 'function'
 
 const toSafeDirName = (url: string, totalBytes: number): string => {
   try {
@@ -42,63 +23,44 @@ const toSafeDirName = (url: string, totalBytes: number): string => {
   }
 }
 
-const chunkFileName = (index: number): string => `part-${String(index).padStart(5, '0')}`
+const chunkCacheUrl = (dirName: string, index: number): string =>
+  `${PARTIAL_URL_PREFIX}${dirName}/part-${String(index).padStart(5, '0')}`
 
-const writeFileBytes = async (handle: FileHandleWithSync, data: Uint8Array): Promise<void> => {
-  if (typeof handle.createSyncAccessHandle === 'function') {
-    const access = await handle.createSyncAccessHandle()
-    try {
-      access.truncate(0)
-      access.write(data, { at: 0 })
-      access.flush()
-    } finally {
-      access.close()
-    }
-    return
-  }
-  if (typeof handle.createWritable === 'function') {
-    const writable = await handle.createWritable()
-    const copy = new Uint8Array(data.byteLength)
-    copy.set(data)
-    await writable.write(copy)
-    await writable.close()
-  }
-}
-
-const openOpfsChunkStore = async (dirName: string): Promise<ChunkStore | null> => {
-  if (
-    typeof navigator === 'undefined' ||
-    !('storage' in navigator) ||
-    typeof navigator.storage.getDirectory !== 'function'
-  ) {
-    return null
-  }
+const openCacheChunkStore = async (dirName: string): Promise<ChunkStore | null> => {
+  if (typeof caches === 'undefined') return null
   try {
-    const root = await navigator.storage.getDirectory()
-    const partials = await root.getDirectoryHandle(PARTIALS_ROOT, { create: true })
-    const dir = await partials.getDirectoryHandle(dirName, { create: true })
+    const cache = await caches.open(PARTIALS_CACHE_NAME)
+    const prefix = `${PARTIAL_URL_PREFIX}${dirName}/`
     return {
       readChunk: async (index, expectedLength) => {
         try {
-          const handle = await dir.getFileHandle(chunkFileName(index))
-          const file = await handle.getFile()
-          if (file.size !== expectedLength) return null
-          return new Uint8Array(await file.arrayBuffer())
+          const hit = await cache.match(chunkCacheUrl(dirName, index))
+          if (hit === undefined) return null
+          const bytes = new Uint8Array(await hit.arrayBuffer())
+          return bytes.byteLength === expectedLength ? bytes : null
         } catch {
           return null
         }
       },
       writeChunk: async (index, data) => {
         try {
-          const handle: FileHandleWithSync = await dir.getFileHandle(chunkFileName(index), { create: true })
-          await writeFileBytes(handle, data)
+          const copy = new Uint8Array(data.byteLength)
+          copy.set(data)
+          await cache.put(
+            chunkCacheUrl(dirName, index),
+            new Response(copy, {
+              status: 200,
+              headers: { 'content-length': String(copy.byteLength) },
+            }),
+          )
         } catch {
           return
         }
       },
       clear: async () => {
         try {
-          await partials.removeEntry(dirName, { recursive: true })
+          const keys = await cache.keys()
+          await Promise.all(keys.filter((req) => req.url.startsWith(prefix)).map((req) => cache.delete(req)))
         } catch {
           return
         }
@@ -109,23 +71,30 @@ const openOpfsChunkStore = async (dirName: string): Promise<ChunkStore | null> =
   }
 }
 
-export const clearPartialDownloads = async (matchFragment: string): Promise<void> => {
-  if (
-    typeof navigator === 'undefined' ||
-    !('storage' in navigator) ||
-    typeof navigator.storage.getDirectory !== 'function'
-  ) {
-    return
-  }
+export const getPartialDownloadBytes = async (matchFragment: string): Promise<number> => {
+  if (typeof caches === 'undefined') return 0
   try {
-    const root = await navigator.storage.getDirectory()
-    const partials = await root.getDirectoryHandle(PARTIALS_ROOT)
-    if (!hasAsyncEntries(partials)) return
-    for await (const name of partials.keys()) {
-      if (name.includes(matchFragment)) {
-        await partials.removeEntry(name, { recursive: true }).catch(() => undefined)
-      }
+    const cache = await caches.open(PARTIALS_CACHE_NAME)
+    const keys = await cache.keys()
+    let total = 0
+    for (const req of keys) {
+      if (!req.url.includes(matchFragment)) continue
+      const hit = await cache.match(req)
+      const len = Number(hit?.headers.get('content-length') ?? 0)
+      if (Number.isFinite(len) && len > 0) total += len
     }
+    return total
+  } catch {
+    return 0
+  }
+}
+
+export const clearPartialDownloads = async (matchFragment: string): Promise<void> => {
+  if (typeof caches === 'undefined') return
+  try {
+    const cache = await caches.open(PARTIALS_CACHE_NAME)
+    const keys = await cache.keys()
+    await Promise.all(keys.filter((req) => req.url.includes(matchFragment)).map((req) => cache.delete(req)))
   } catch {
     return
   }
@@ -154,51 +123,105 @@ const parseTotalFromContentRange = (header: string | null): number | null => {
   return Number.isFinite(total) && total > 0 ? total : null
 }
 
+interface RangeProbeResult {
+  readonly totalBytes: number
+  readonly contentType: string
+  readonly resolvedUrl: string
+}
+
+const sendRangeProbe = (
+  baseFetch: FetchLike,
+  targetUrl: string,
+  baseHeaders: Headers,
+  signal?: AbortSignal | null,
+): Promise<Response> => {
+  const headers = new Headers(baseHeaders)
+  headers.set('Range', 'bytes=0-0')
+  return baseFetch(targetUrl, {
+    method: 'GET',
+    headers,
+    cache: 'no-store',
+    credentials: 'omit',
+    ...(signal ? { signal } : {}),
+  })
+}
+
+const extractProbeResult = (res: Response, fallbackUrl: string): RangeProbeResult | null => {
+  if (res.status !== 206) return null
+  const totalBytes = parseTotalFromContentRange(res.headers.get('content-range'))
+  if (totalBytes === null) return null
+  const contentType = res.headers.get('content-type') ?? 'application/octet-stream'
+  const resolvedUrl = res.url.length > 0 ? res.url : fallbackUrl
+  return { totalBytes, contentType, resolvedUrl }
+}
+
 const probeRangeSupport = async (
   baseFetch: FetchLike,
   url: string,
   baseHeaders: Headers,
   signal?: AbortSignal | null,
-): Promise<{ readonly totalBytes: number; readonly contentType: string } | null> => {
-  const headers = new Headers(baseHeaders)
-  headers.set('Range', 'bytes=0-0')
-  const res = await baseFetch(url, { method: 'GET', headers, cache: 'no-store', ...(signal ? { signal } : {}) })
-  if (res.status !== 206) {
-    await res.body?.cancel().catch(() => undefined)
-    return null
-  }
-  const totalBytes = parseTotalFromContentRange(res.headers.get('content-range'))
-  const contentType = res.headers.get('content-type') ?? 'application/octet-stream'
-  await res.body?.cancel().catch(() => undefined)
-  if (totalBytes === null) return null
-  return { totalBytes, contentType }
+): Promise<RangeProbeResult | null> => {
+  const first = await sendRangeProbe(baseFetch, url, baseHeaders, signal)
+  const firstResult = extractProbeResult(first, url)
+  const redirectedUrl = first.url
+  await first.body?.cancel().catch(() => undefined)
+  if (firstResult !== null) return firstResult
+  if (first.status !== 200 || redirectedUrl.length === 0 || redirectedUrl === url) return null
+  const direct = await sendRangeProbe(baseFetch, redirectedUrl, baseHeaders, signal)
+  const directResult = extractProbeResult(direct, redirectedUrl)
+  await direct.body?.cancel().catch(() => undefined)
+  return directResult
+}
+
+interface ChunkFetchTarget {
+  readonly canonicalUrl: string
+  activeUrl: string
 }
 
 const fetchSingleChunkAttempt = async (
   baseFetch: FetchLike,
-  url: string,
+  targetUrl: string,
   baseHeaders: Headers,
   start: number,
   end: number,
   expectedLength: number,
   signal?: AbortSignal | null,
-): Promise<Uint8Array> => {
+): Promise<{ readonly bytes: Uint8Array; readonly status: number }> => {
   const headers = new Headers(baseHeaders)
   headers.set('Range', `bytes=${String(start)}-${String(end)}`)
-  const res = await baseFetch(url, { method: 'GET', headers, cache: 'no-store', ...(signal ? { signal } : {}) })
+  const res = await baseFetch(targetUrl, {
+    method: 'GET',
+    headers,
+    cache: 'no-store',
+    credentials: 'omit',
+    ...(signal ? { signal } : {}),
+  })
   if (res.status !== 206 && res.status !== 200) {
-    throw new Error(`Chunk fetch failed with HTTP ${String(res.status)}`)
+    await res.body?.cancel().catch(() => undefined)
+    return { bytes: new Uint8Array(0), status: res.status }
   }
   const bytes = new Uint8Array(await res.arrayBuffer())
   if (bytes.byteLength !== expectedLength) {
     throw new Error(`Incomplete chunk: expected ${String(expectedLength)} bytes, got ${String(bytes.byteLength)}`)
   }
-  return bytes
+  return { bytes, status: res.status }
+}
+
+const refreshTargetIfExpired = async (
+  status: number,
+  baseFetch: FetchLike,
+  target: ChunkFetchTarget,
+  baseHeaders: Headers,
+  signal?: AbortSignal | null,
+): Promise<void> => {
+  if ((status !== 401 && status !== 403) || target.activeUrl === target.canonicalUrl) return
+  const refreshed = await probeRangeSupport(baseFetch, target.canonicalUrl, baseHeaders, signal).catch(() => null)
+  target.activeUrl = refreshed?.resolvedUrl ?? target.canonicalUrl
 }
 
 const fetchRangeChunk = async (
   baseFetch: FetchLike,
-  url: string,
+  target: ChunkFetchTarget,
   baseHeaders: Headers,
   start: number,
   end: number,
@@ -208,7 +231,18 @@ const fetchRangeChunk = async (
   let lastError: unknown
   for (let attempt = 0; attempt <= MAX_CHUNK_RETRIES; attempt += 1) {
     try {
-      return await fetchSingleChunkAttempt(baseFetch, url, baseHeaders, start, end, expectedLength, signal)
+      const outcome = await fetchSingleChunkAttempt(
+        baseFetch,
+        target.activeUrl,
+        baseHeaders,
+        start,
+        end,
+        expectedLength,
+        signal,
+      )
+      if (outcome.status === 206 || outcome.status === 200) return outcome.bytes
+      await refreshTargetIfExpired(outcome.status, baseFetch, target, baseHeaders, signal)
+      throw new Error(`Chunk fetch failed with HTTP ${String(outcome.status)}`)
     } catch (error) {
       lastError = error
       if (signal?.aborted === true) throw error
@@ -222,7 +256,7 @@ const fetchRangeChunk = async (
 
 interface ChunkedStreamOptions {
   readonly baseFetch: FetchLike
-  readonly url: string
+  readonly target: ChunkFetchTarget
   readonly baseHeaders: Headers
   readonly totalBytes: number
   readonly chunkSize: number
@@ -241,7 +275,7 @@ const loadOrFetchChunk = async (options: ChunkedStreamOptions, index: number): P
   }
   const downloaded = await fetchRangeChunk(
     options.baseFetch,
-    options.url,
+    options.target,
     options.baseHeaders,
     start,
     end,
@@ -345,7 +379,7 @@ export const makeResumableFetch = (options: {
   readonly minChunkedBytes?: number
   readonly concurrency?: number
 }): FetchLike => {
-  const openStore = options.openStore ?? openOpfsChunkStore
+  const openStore = options.openStore ?? openCacheChunkStore
   const chunkSize = options.chunkSize ?? CHUNK_SIZE
   const minChunkedBytes = options.minChunkedBytes ?? MIN_CHUNKED_BYTES
   const concurrency = options.concurrency ?? PARALLEL_CHUNKS
@@ -364,7 +398,7 @@ export const makeResumableFetch = (options: {
     const store = await openStore(toSafeDirName(url, probe.totalBytes))
     const stream = createChunkedReadableStream({
       baseFetch: options.baseFetch,
-      url,
+      target: { canonicalUrl: url, activeUrl: probe.resolvedUrl },
       baseHeaders,
       totalBytes: probe.totalBytes,
       chunkSize,

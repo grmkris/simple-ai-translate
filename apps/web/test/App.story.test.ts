@@ -38,6 +38,7 @@ describe('App story', () => {
             whisperCached: false,
             fastTranslateCached: false,
             cachedLocalLlms: [],
+            resumablePack: null,
           })
           .resolve(LoadHistory, null)
           .expectExact(PrimeLocalAi)
@@ -88,6 +89,7 @@ describe('App story', () => {
           whisperCached: false,
           fastTranslateCached: false,
           cachedLocalLlms: [],
+          resumablePack: null,
         })
         .resolve(LoadHistory, {
           nativeLanguage: 'en',

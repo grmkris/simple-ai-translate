@@ -93,14 +93,23 @@ export const App = Html.component({
           : updated
       },
       CompletedCheckVoice: ($, { supported }) => $.evolve({ voiceSupported: supported }),
-      CompletedLoadModelInventory: ($, { cachedVoices, whisperCached, fastTranslateCached, cachedLocalLlms }) =>
-        $.evolve({
+      CompletedLoadModelInventory: (
+        $,
+        { cachedVoices, whisperCached, fastTranslateCached, cachedLocalLlms, resumablePack },
+      ) => {
+        const hasCompletedPack = fastTranslateCached || cachedLocalLlms.length > 0
+        const jumpToResume =
+          resumablePack !== null && !hasCompletedPack && !$.model.onboardingDismissed && $.model.messages.length === 0
+        return $.evolve({
           inventoryLoaded: true,
           cachedVoices: [...cachedVoices],
           whisperCached,
           fastTranslateCached,
           cachedLocalLlms: [...cachedLocalLlms],
-        }),
+          resumablePack,
+          ...(jumpToResume ? { onboardingStep: 'download' as const, onboardingPack: resumablePack.pack } : {}),
+        })
+      },
       CompletedLoadHistory: ($, { session }) => {
         const next = applyPersistedSession($.model, session)
         const updated = $.set(next)
@@ -183,7 +192,10 @@ export const App = Html.component({
           ),
         )
       },
-      CompletedDownloadTripPack: ($, { cachedVoices, whisperCached, fastTranslateCached, cachedLocalLlms }) =>
+      CompletedDownloadTripPack: (
+        $,
+        { cachedVoices, whisperCached, fastTranslateCached, cachedLocalLlms, resumablePack },
+      ) =>
         $.evolve({
           busyModelId: null,
           downloadProgress: null,
@@ -191,6 +203,7 @@ export const App = Html.component({
           whisperCached,
           fastTranslateCached,
           cachedLocalLlms: [...cachedLocalLlms],
+          resumablePack,
           voiceSupported: whisperCached ? true : $.model.voiceSupported,
           announcement: 'Offline pack ready',
         }),

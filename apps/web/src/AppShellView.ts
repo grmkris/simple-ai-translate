@@ -80,6 +80,7 @@ const renderOnboardingShell = (
     renderOnboardingScreen(h, {
       step: model.onboardingStep,
       selectedPack: model.onboardingPack,
+      resumablePack: model.resumablePack,
       activeLanguages,
       localStatus: model.localAiStatus,
       busyModelId: model.busyModelId,

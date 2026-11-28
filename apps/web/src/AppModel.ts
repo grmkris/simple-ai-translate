@@ -42,6 +42,12 @@ export type OnboardingStep = typeof OnboardingStep.Type
 export const OnboardingPack = Schema.Literals(['fast-translate', 'gemma-3-270m', 'qwen3-0.6b'])
 export type OnboardingPack = typeof OnboardingPack.Type
 
+export const ResumablePackInfo = Schema.Struct({
+  pack: OnboardingPack,
+  savedBytes: Schema.Number,
+})
+export type ResumablePackInfo = typeof ResumablePackInfo.Type
+
 const PointerPoint = Schema.Struct({
   x: Schema.Number,
   y: Schema.Number,
@@ -121,6 +127,7 @@ export const AppModel = Schema.Struct({
   onboardingDismissed: Schema.Boolean,
   onboardingStep: OnboardingStep,
   onboardingPack: OnboardingPack,
+  resumablePack: Schema.NullOr(ResumablePackInfo),
   busyModelId: Schema.NullOr(Schema.String),
   downloadProgress: Schema.NullOr(DownloadProgress),
   settingsTab: Schema.NullOr(SettingsTab),
@@ -151,6 +158,7 @@ export const AppMessage = UiSchema.TaggedEnum({
     whisperCached: Schema.Boolean,
     fastTranslateCached: Schema.Boolean,
     cachedLocalLlms: Schema.Array(LocalLlmId),
+    resumablePack: Schema.NullOr(ResumablePackInfo),
   },
   CompletedLoadHistory: { session: Schema.NullOr(PersistedSession) },
   OpenedSettingsSheet: { tab: SettingsTab },
@@ -177,6 +185,7 @@ export const AppMessage = UiSchema.TaggedEnum({
     whisperCached: Schema.Boolean,
     fastTranslateCached: Schema.Boolean,
     cachedLocalLlms: Schema.Array(LocalLlmId),
+    resumablePack: Schema.NullOr(ResumablePackInfo),
   },
   FailedModelAction: { reason: Schema.String },
   RemovedExtraLanguage: { language: LanguageCode },
@@ -266,6 +275,7 @@ export const INITIAL_APP_MODEL: AppModel = {
   onboardingDismissed: false,
   onboardingStep: 'welcome',
   onboardingPack: 'fast-translate',
+  resumablePack: null,
   busyModelId: null,
   downloadProgress: null,
   settingsTab: null,

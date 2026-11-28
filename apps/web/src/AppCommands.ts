@@ -1,19 +1,43 @@
 import { Command, Component } from '@effect/ui'
 import { LanguageCode, localVoicePackOf } from '@simple-ai-translate/protocol'
 import { Effect, Layer, Schema } from 'effect'
-import { OfflinePackKind, PersistedSession } from './AppModel.ts'
+import { OfflinePackKind, PersistedSession, ResumablePackInfo, type OnboardingPack } from './AppModel.ts'
 import { ChatTransport, LocalAiStatus } from './chat/ChatClient.ts'
-import { LocalLlmId } from './chat/LocalLlmCatalog.ts'
+import { LOCAL_LLM_SPECS, LocalLlmId } from './chat/LocalLlmCatalog.ts'
 import { HistoryStore } from './storage/HistoryStore.ts'
 import { SpeechSynthesizer, TtsEngineKind, TtsFailure } from './tts/TtsService.ts'
 import { SpeechInput, SpeechInputFailure, VoiceTranscription } from './voice/SpeechInput.ts'
+import { getPartialDownloadBytes } from './workers/resumableFetch.ts'
 
 export const ModelInventory = Schema.Struct({
   cachedVoices: Schema.Array(LanguageCode),
   whisperCached: Schema.Boolean,
   fastTranslateCached: Schema.Boolean,
   cachedLocalLlms: Schema.Array(LocalLlmId),
+  resumablePack: Schema.NullOr(ResumablePackInfo),
 })
+
+const ONBOARDING_PARTIAL_MATCHES: ReadonlyArray<{ readonly pack: OnboardingPack; readonly fragment: string }> = [
+  { pack: 'gemma-3-270m', fragment: LOCAL_LLM_SPECS['gemma-3-270m'].cacheMatch },
+  { pack: 'qwen3-0.6b', fragment: LOCAL_LLM_SPECS['qwen3-0.6b'].cacheMatch },
+  { pack: 'fast-translate', fragment: 'opus-mt-' },
+]
+
+const detectResumableOnboardingPack = async (
+  fastTranslateCached: boolean,
+  cachedLocalLlms: ReadonlyArray<LocalLlmId>,
+): Promise<ResumablePackInfo | null> => {
+  let best: ResumablePackInfo | null = null
+  for (const entry of ONBOARDING_PARTIAL_MATCHES) {
+    const alreadyCached = entry.pack === 'fast-translate' ? fastTranslateCached : cachedLocalLlms.includes(entry.pack)
+    if (alreadyCached) continue
+    const savedBytes = await getPartialDownloadBytes(entry.fragment)
+    if (savedBytes >= 1_000_000 && (best === null || savedBytes > best.savedBytes)) {
+      best = { pack: entry.pack, savedBytes }
+    }
+  }
+  return best
+}
 
 export class ModelPackFailure extends Schema.TaggedError<ModelPackFailure>()('ModelPackFailure', {
   reason: Schema.String,
@@ -72,6 +96,24 @@ export class CheckVoiceSupport extends Command.Service<CheckVoiceSupport>()('Che
   )
 }
 
+const loadModelInventoryEffect = (
+  tts: typeof SpeechSynthesizer.Service,
+  voice: typeof SpeechInput.Service,
+  transport: typeof ChatTransport.Service,
+) =>
+  Effect.gen(function* () {
+    const base = yield* Effect.all({
+      cachedVoices: tts.listCachedVoices(),
+      whisperCached: voice.checkWhisperCached(),
+      fastTranslateCached: transport.checkFastTranslateCached(),
+      cachedLocalLlms: transport.listCachedLocalLlms(),
+    })
+    const resumablePack = yield* Effect.promise(() =>
+      detectResumableOnboardingPack(base.fastTranslateCached, base.cachedLocalLlms),
+    )
+    return { ...base, resumablePack }
+  })
+
 export class LoadModelInventory extends Command.Service<LoadModelInventory>()('LoadModelInventory', {
   args: {},
   success: ModelInventory,
@@ -81,13 +123,7 @@ export class LoadModelInventory extends Command.Service<LoadModelInventory>()('L
       const tts = yield* SpeechSynthesizer
       const voice = yield* SpeechInput
       const transport = yield* ChatTransport
-      return () =>
-        Effect.all({
-          cachedVoices: tts.listCachedVoices(),
-          whisperCached: voice.checkWhisperCached(),
-          fastTranslateCached: transport.checkFastTranslateCached(),
-          cachedLocalLlms: transport.listCachedLocalLlms(),
-        })
+      return () => loadModelInventoryEffect(tts, voice, transport)
     }),
   )
 }
@@ -194,12 +230,7 @@ export class DownloadTripPack extends Command.Service<DownloadTripPack>()('Downl
           if (includeFastTranslate) yield* mapPackError(transport.downloadFastTranslate())
           yield* downloadTripVoices(tts, languages)
           if (includeWhisper) yield* mapPackError(voice.downloadWhisper())
-          return yield* Effect.all({
-            cachedVoices: tts.listCachedVoices(),
-            whisperCached: voice.checkWhisperCached(),
-            fastTranslateCached: transport.checkFastTranslateCached(),
-            cachedLocalLlms: transport.listCachedLocalLlms(),
-          })
+          return yield* loadModelInventoryEffect(tts, voice, transport)
         })
     }),
   )
