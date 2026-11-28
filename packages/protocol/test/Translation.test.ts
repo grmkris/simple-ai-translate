@@ -5,7 +5,6 @@ import {
   ChatStreamEvent,
   LANGUAGES,
   LANGUAGE_LABELS,
-  MODEL_FOR_MODE,
   SUPPORTED_LANGUAGES,
   buildTranslatorSystemPrompt,
   localVoicePackOf,
@@ -37,7 +36,7 @@ describe('protocol chat and language contracts', () => {
         mode: 'instant',
       })
       expect(valid.messages).toHaveLength(1)
-      expect(MODEL_FOR_MODE[valid.mode]).toBe('qwen3.8-flash')
+      expect(valid.targetLanguage).toBe('ja')
 
       const badImage = yield* Effect.flip(
         decode({

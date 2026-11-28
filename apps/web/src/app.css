@@ -87,15 +87,20 @@
 
 @layer base {
   html,
-  body,
-  #root {
+  body {
     block-size: 100%;
     inline-size: 100%;
     margin: 0;
+    overflow: hidden;
   }
 
   #root {
-    overflow: clip;
+    position: fixed;
+    inset: 0;
+    block-size: 100%;
+    inline-size: 100%;
+    margin: 0;
+    overflow: hidden;
   }
 
   :root {
@@ -143,8 +148,8 @@
   }
 }
 
-@utility scroll-fade {
-  mask-image: linear-gradient(to bottom, black calc(100% - 26px), transparent 100%);
+@utility smooth-scroll {
+  -webkit-overflow-scrolling: touch;
 }
 
 @utility glass-pill {
@@ -157,35 +162,6 @@
   background-color: var(--color-glass-surface);
   backdrop-filter: blur(22px) saturate(175%);
   -webkit-backdrop-filter: blur(22px) saturate(175%);
-}
-
-.drawer-indent-bg {
-  position: fixed;
-  inset: 0;
-  background-color: light-dark(oklch(0.14 0.01 258), oklch(0.06 0.01 258));
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 320ms var(--ease-drawer);
-}
-
-.drawer-indent-bg[data-active] {
-  opacity: calc(1 - var(--drawer-swipe-progress, 0));
-}
-
-.drawer-indent {
-  position: relative;
-  transform-origin: center top;
-  transition:
-    transform 380ms var(--ease-drawer),
-    border-radius 380ms var(--ease-drawer);
-}
-
-@media (max-width: 639px) {
-  .drawer-indent[data-active] {
-    border-radius: 18px;
-    transform: scale(calc(1 - (1 - var(--drawer-swipe-progress, 0)) * 0.032))
-      translateY(calc((1 - var(--drawer-swipe-progress, 0)) * 10px));
-  }
 }
 
 .drawer-portal {
@@ -493,7 +469,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .drawer-indent,
   .drawer-popup,
   .drawer-backdrop,
   .composer-glow,
@@ -501,11 +476,6 @@
   .icon-morph-layer {
     transition-duration: 120ms;
     animation: none !important;
-  }
-
-  .drawer-indent[data-active] {
-    transform: none;
-    border-radius: 0;
   }
 
   .drawer-popup[data-starting-style],

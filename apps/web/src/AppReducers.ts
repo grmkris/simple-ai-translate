@@ -201,22 +201,6 @@ export const swapLanguagePair = (model: AppModel): AppModel => ({
   swapFlipped: !model.swapFlipped,
 })
 
-export const addExtraTargetLanguage = (model: AppModel, language: LanguageCode): AppModel | null => {
-  if (
-    language === model.targetLanguage ||
-    language === model.nativeLanguage ||
-    model.extraTargetLanguages.includes(language) ||
-    model.extraTargetLanguages.length >= MAX_EXTRA_TARGET_LANGUAGES
-  ) {
-    return null
-  }
-  return {
-    ...model,
-    extraTargetLanguages: [...model.extraTargetLanguages, language],
-    announcement: `Added ${LANGUAGE_LABELS[language]} to multi-language translation`,
-  }
-}
-
 export interface SubmitOptions {
   readonly overridePrompt?: string
   readonly fromLanguage?: LanguageCode
@@ -258,7 +242,7 @@ export const startSubmit = (model: AppModel, options?: SubmitOptions) => {
     images: [],
     status: 'streaming',
     model: '',
-    source: model.mode === 'instant' && model.localAiStatus === 'ready' ? 'local' : 'cloud',
+    source: 'local',
     speakText: '',
     pronunciation: '',
     speakLanguage: primaryTarget,

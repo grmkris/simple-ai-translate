@@ -1,7 +1,9 @@
 import { describe, expect, it } from '@effect/vitest'
-import { parseTranslationParts, type ChatRequest } from '@simple-ai-translate/protocol'
+import { ProviderUnavailable, parseTranslationParts, type ChatRequest } from '@simple-ai-translate/protocol'
 import { Effect, Stream } from 'effect'
-import { makeHybridTransport } from '../src/chat/ChatClient.ts'
+import type { BrowserTranslatorApi } from '../src/chat/BrowserTranslatorApi.ts'
+import { makeLocalTransport } from '../src/chat/ChatClient.ts'
+import type { LocalLlmClient } from '../src/chat/LocalLlmClient.ts'
 import type { PromptApi, PromptSession } from '../src/chat/PromptApi.ts'
 
 const textStream = (chunks: ReadonlyArray<string>): ReadableStream<string> =>
@@ -12,23 +14,63 @@ const textStream = (chunks: ReadonlyArray<string>): ReadableStream<string> =>
     },
   })
 
-const sseResponse = (lines: ReadonlyArray<string>): Response =>
-  new Response(new Blob([...lines]).stream(), {
-    status: 200,
-    headers: { 'content-type': 'text/event-stream' },
-  })
-
-const sampleRequest = (mode: 'instant' | 'deep' = 'instant'): ChatRequest => ({
+const sampleRequest = (intent: 'translate' | 'draft' | 'auto' = 'auto'): ChatRequest => ({
   messages: [{ role: 'user', text: 'Two coffees, please', images: [] }],
   nativeLanguage: 'en',
   targetLanguage: 'es',
-  mode,
+  mode: 'instant',
+  intent,
 })
 
-describe('Hybrid local-first transport and parser', () => {
-  it.effect('streams on-device via Chrome Prompt API first without touching cloud backup', () =>
+const unusedLocalLlm = (): LocalLlmClient => ({
+  checkCached: async () => false,
+  download: async () => undefined,
+  remove: async () => undefined,
+  stream: () => Stream.fail(new ProviderUnavailable({ reason: 'offline model not called' })),
+})
+
+describe('Local-only transport and parser', () => {
+  it.effect('fast-paths direct translations through Chrome Translator API before Prompt API or Qwen3', () =>
     Effect.gen(function* () {
-      let cloudCalls = 0
+      let promptCalls = 0
+      const translatorApi: BrowserTranslatorApi = {
+        availability: async () => 'available',
+        create: async () => ({
+          translate: async () => 'Dos cafés, por favor.',
+          destroy: () => undefined,
+        }),
+      }
+      const promptApi: PromptApi = {
+        availability: async () => 'available',
+        create: async () => {
+          promptCalls += 1
+          throw new Error('should not call PromptApi')
+        },
+      }
+      const transport = makeLocalTransport({
+        translatorApi: () => translatorApi,
+        promptApi: () => promptApi,
+        localLlm: unusedLocalLlm(),
+      })
+
+      const events = yield* Stream.runCollect(transport.stream(sampleRequest('translate')))
+      expect(promptCalls).toBe(0)
+      expect(events).toEqual([
+        { _tag: 'Delta', text: 'Dos cafés, por favor.' },
+        {
+          _tag: 'Done',
+          model: 'browser-translator',
+          source: 'local',
+          speakText: 'Dos cafés, por favor.',
+          pronunciation: '',
+          speakLanguage: 'es',
+        },
+      ])
+    }),
+  )
+
+  it.effect('streams on-device via Chrome Prompt API when Translator API is unavailable', () =>
+    Effect.gen(function* () {
       const fakeSession: PromptSession = {
         promptStreaming: () =>
           textStream(['Dos cafés, por favor.\n~~~\ndohs kah-FEHS\n---\nNatural café phrasing.\nlang:es']),
@@ -38,17 +80,14 @@ describe('Hybrid local-first transport and parser', () => {
         availability: async () => 'available',
         create: async () => fakeSession,
       }
-      const transport = makeHybridTransport({
+      const transport = makeLocalTransport({
+        translatorApi: () => undefined,
         promptApi: () => fakeApi,
-        fetch: async () => {
-          cloudCalls += 1
-          return new Response('should not call cloud', { status: 500 })
-        },
+        localLlm: unusedLocalLlm(),
       })
 
       expect(yield* transport.checkLocalAvailability()).toBe('ready')
-      const events = yield* Stream.runCollect(transport.stream(sampleRequest('instant')))
-      expect(cloudCalls).toBe(0)
+      const events = yield* Stream.runCollect(transport.stream(sampleRequest('draft')))
       expect(events).toEqual([
         { _tag: 'Delta', text: 'Dos cafés, por favor.\n~~~\ndohs kah-FEHS\n---\nNatural café phrasing.\nlang:es' },
         {
@@ -63,31 +102,46 @@ describe('Hybrid local-first transport and parser', () => {
     }),
   )
 
-  it.effect('falls back to Alibaba cloud backup when on-device Prompt API is unavailable', () =>
+  it.effect('falls back to Qwen3 local worker when Chrome built-in APIs are unavailable', () =>
     Effect.gen(function* () {
-      let cloudCalls = 0
-      const transport = makeHybridTransport({
-        promptApi: () => undefined,
-        fetch: async () => {
-          cloudCalls += 1
-          return sseResponse([
-            'data: {"_tag":"Delta","text":"Dos cafés, por favor."}\n\n',
-            'data: {"_tag":"Done","model":"qwen3.8-flash","source":"cloud","speakText":"Dos cafés, por favor.","pronunciation":"dohs kah-FEHS","speakLanguage":"es"}\n\n',
+      let localLlmCalls = 0
+      const localLlm: LocalLlmClient = {
+        checkCached: async () => true,
+        download: async () => undefined,
+        remove: async () => undefined,
+        stream: () => {
+          localLlmCalls += 1
+          return Stream.fromIterable([
+            { _tag: 'Delta' as const, text: 'Dos cafés, por favor.' },
+            {
+              _tag: 'Done' as const,
+              model: 'qwen3-0.6b-onnx',
+              source: 'local' as const,
+              speakText: 'Dos cafés, por favor.',
+              pronunciation: '',
+              speakLanguage: 'es' as const,
+            },
           ])
         },
+      }
+      const transport = makeLocalTransport({
+        translatorApi: () => undefined,
+        promptApi: () => undefined,
+        localLlm,
       })
 
       expect(yield* transport.checkLocalAvailability()).toBe('unavailable')
-      const events = yield* Stream.runCollect(transport.stream(sampleRequest('instant')))
-      expect(cloudCalls).toBe(1)
+      expect(yield* transport.checkOfflineLlmCached()).toBe(true)
+      const events = yield* Stream.runCollect(transport.stream(sampleRequest('auto')))
+      expect(localLlmCalls).toBe(1)
       expect(events).toEqual([
         { _tag: 'Delta', text: 'Dos cafés, por favor.' },
         {
           _tag: 'Done',
-          model: 'qwen3.8-flash',
-          source: 'cloud',
+          model: 'qwen3-0.6b-onnx',
+          source: 'local',
           speakText: 'Dos cafés, por favor.',
-          pronunciation: 'dohs kah-FEHS',
+          pronunciation: '',
           speakLanguage: 'es',
         },
       ])

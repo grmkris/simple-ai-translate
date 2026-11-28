@@ -1,3 +1,4 @@
+import { Component, Mount } from '@effect/ui'
 import { Button } from '@effect/ui-kit'
 import type { Html } from '@effect/ui/html'
 import { LANGUAGE_LABELS, parseMultiTranslations } from '@simple-ai-translate/protocol'
@@ -8,11 +9,13 @@ import type {
   TranslationParts,
   TranslationSource,
 } from '@simple-ai-translate/protocol'
+import { Effect, Schema, Stream } from 'effect'
 import type { ShowCardTarget } from './AppModel.ts'
 import {
   checkIcon,
   chevronRightIcon,
   copyIcon,
+  downloadIcon,
   expandIcon,
   morphIcons,
   slidersIcon,
@@ -20,6 +23,46 @@ import {
   stopIcon,
 } from './Icons.ts'
 import { micDotClass, renderDrawerSheet, ui } from './ui.ts'
+
+export const StickToBottom = Mount.make(
+  'StickToBottom',
+  { args: { messageCount: Schema.Int, tailLength: Schema.Int } },
+  (node, initial, changes) =>
+    Effect.gen(function* () {
+      if (!(node instanceof HTMLElement)) return Component.noop
+      let pinned = true
+      let prevCount = initial.messageCount
+      const onScroll = () => {
+        const gap = node.scrollHeight - node.scrollTop - node.clientHeight
+        pinned = gap < 80
+      }
+      const scrollToEnd = (smooth: boolean) => {
+        requestAnimationFrame(() => {
+          node.scrollTo({ top: node.scrollHeight, behavior: smooth ? 'smooth' : 'instant' })
+        })
+      }
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          node.addEventListener('scroll', onScroll, { passive: true })
+          if (initial.messageCount > 0) scrollToEnd(false)
+        }),
+        () => Effect.sync(() => node.removeEventListener('scroll', onScroll)),
+      )
+      yield* Stream.runForEach(changes, (next) =>
+        Effect.sync(() => {
+          const addedTurn = next.messageCount > prevCount
+          prevCount = next.messageCount
+          if (addedTurn) {
+            pinned = true
+            scrollToEnd(true)
+          } else if (pinned && next.tailLength > 0) {
+            scrollToEnd(false)
+          }
+        }),
+      )
+      return Component.noop
+    }),
+)
 
 export interface ThreadMessageView {
   readonly id: string
@@ -47,12 +90,16 @@ export interface MessageHandlers<Msg> {
   readonly targetLanguage: LanguageCode
   readonly speakingMessageId: string | null
   readonly copiedKey: string | null
+  readonly canDownloadOfflineLlm: boolean
+  readonly downloadingOfflineLlm: boolean
+  readonly downloadPercent: number | null
   readonly onSpeak: (messageId: string, text: string, language: LanguageCode) => Msg
   readonly onStopSpeak: Msg
   readonly onCopy: (key: string, text: string) => Msg
   readonly onShowCard: (target: ShowCardTarget) => Msg
   readonly onRefine: (instruction: string) => Msg
   readonly onLiteralTranslate: (text: string, fromLanguage: LanguageCode) => Msg
+  readonly onDownloadOfflineLlm: Msg
 }
 
 const STARTER_PROMPTS = [
@@ -187,6 +234,36 @@ const renderSectionActions = <Msg>(
   )
 }
 
+const renderCardBody = <Msg>(
+  h: Html.H<Msg>,
+  message: ThreadMessageView,
+  bodyText: string,
+  options: MessageHandlers<Msg>,
+) => {
+  if (message.status !== 'error') {
+    return h.p
+      .class(
+        'text-[clamp(24px,21px+0.9vw,32px)] font-semibold tracking-[-0.025em] leading-[1.24] whitespace-pre-wrap wrap-anywhere',
+      )
+      .attr('aria-live', 'polite')
+      .children(bodyText)
+  }
+  const dlLabel = options.downloadingOfflineLlm
+    ? options.downloadPercent !== null
+      ? `Downloading… ${String(options.downloadPercent)}%`
+      : 'Downloading…'
+    : 'Download offline translator (~450 MB)'
+  return h.div.class('grid gap-2.5 justify-items-start').children(
+    h.p
+      .class('w-full py-2.5 px-3.5 rounded-inner bg-danger-bg text-danger text-[14px] font-medium')
+      .children(message.text),
+    options.canDownloadOfflineLlm &&
+      Button(h, { props: { disabled: options.downloadingOfflineLlm }, onPress: options.onDownloadOfflineLlm })
+        .class(ui.primaryPill)
+        .children(downloadIcon(h), dlLabel),
+  )
+}
+
 const renderTranslationSection = <Msg>(
   h: Html.H<Msg>,
   props: {
@@ -235,23 +312,15 @@ const renderTranslationSection = <Msg>(
                   )
                   .children('Literal'),
         ),
-      message.status === 'error'
-        ? h.p
-            .class('py-2.5 px-3.5 rounded-inner bg-danger-bg text-danger text-[14px] font-medium')
-            .children(message.text)
-        : h.p
-            .class(
-              'text-[clamp(24px,21px+0.9vw,32px)] font-semibold tracking-[-0.025em] leading-[1.24] whitespace-pre-wrap wrap-anywhere',
-            )
-            .attr('aria-live', 'polite')
-            .children(bodyText),
+      renderCardBody(h, message, bodyText, options),
       pronunciation.length > 0 &&
         h.p.class(ui.pronunciationStrip).attr('aria-label', 'Pronunciation guide').children(pronunciation),
       section.note.length > 0 &&
         h.p
           .class('pt-2.5 border-t border-border text-[14px] text-ink-muted whitespace-pre-wrap leading-normal')
           .children(section.note),
-      renderSectionActions(h, { sectionKey, primary, pronunciation, speakLanguage, options }),
+      message.status !== 'error' &&
+        renderSectionActions(h, { sectionKey, primary, pronunciation, speakLanguage, options }),
     )
 }
 
@@ -310,9 +379,12 @@ export const renderThread = <Msg>(
     readonly onPickStarter: (prompt: string) => Msg
   },
 ) => {
-  const lastMessageId = props.messages.at(-1)?.id
+  const lastMessage = props.messages.at(-1)
+  const lastMessageId = lastMessage?.id
+  const tailLength = lastMessage?.text.length ?? 0
   return h.main
-    .class('w-full min-w-0 min-h-0 overflow-y-auto overflow-x-clip overscroll-y-contain pt-3 pb-7 px-3.5 scroll-fade')
+    .onMount(StickToBottom({ messageCount: props.messages.length, tailLength }))
+    .class('w-full min-w-0 min-h-0 overflow-y-auto overflow-x-clip overscroll-y-contain smooth-scroll pt-3 pb-7 px-3.5')
     .children(
       h.div
         .class('w-full min-h-full max-w-[680px] mx-auto flex flex-col gap-5 min-w-0')

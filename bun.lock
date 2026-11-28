@@ -62,7 +62,6 @@
       "name": "@simple-ai-translate/server",
       "dependencies": {
         "@alchemy.run/cloudflare": "catalog:",
-        "@simple-ai-translate/protocol": "workspace:*",
         "alchemy": "catalog:",
         "effect": "catalog:",
       },

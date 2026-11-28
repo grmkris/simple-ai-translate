@@ -10,6 +10,7 @@ import {
   CheckVoiceSupport,
   ClearCopyDelay,
   CopyClipboard,
+  DownloadOfflineLlm,
   DownloadTripPack,
   DownloadVoicePack,
   DownloadWhisperPack,
@@ -18,6 +19,7 @@ import {
   LoadModelInventory,
   PrimeLocalAi,
   ReleaseHoldVoice,
+  RemoveOfflineLlm,
   RemoveVoicePack,
   RemoveWhisperPack,
   SaveHistory,
@@ -29,7 +31,6 @@ import {
 import { AppMessage, AppModel, INITIAL_APP_MODEL } from './AppModel.ts'
 import {
   activeLanguagesOf,
-  addExtraTargetLanguage,
   appendDraftText,
   applyPersistedSession,
   applyPickedLanguage,
@@ -74,6 +75,8 @@ const speakCommand = (messageId: string, text: string, language: LanguageCode) =
     }),
   )
 
+const failModel = (error: { readonly reason: string }) => AppMessage.FailedModelAction({ reason: error.reason })
+
 const primeIfReady = (
   nativeLanguage: LanguageCode,
   targetLanguage: LanguageCode,
@@ -88,12 +91,8 @@ const saveAndPrimeCommands = (model: AppModel) =>
     : [saveHistoryCommand(model)]
 
 const startVoiceCommand = (language: LanguageCode) => {
-  const info = LANGUAGES[language]
-  return StartHoldVoice.make({
-    bcp47: info.bcp47,
-    languageLabel: info.label,
-    whisperLanguage: info.whisperLanguage,
-  }).pipe(
+  const { bcp47, label: languageLabel, whisperLanguage } = LANGUAGES[language]
+  return StartHoldVoice.make({ bcp47, languageLabel, whisperLanguage }).pipe(
     Command.match({
       onSuccess: () => Component.noop,
       onFailure: (error) => AppMessage.FailedVoiceInput({ reason: error.reason }),
@@ -136,15 +135,15 @@ export const App = Html.component({
       CompletedEnableLocalAi: ($, { status }) => {
         const next = $.evolve({
           localAiStatus: status,
-          announcement: status === 'ready' ? 'On-device AI ready' : 'Using cloud backup',
+          announcement: status === 'ready' ? 'On-device AI ready' : 'Download offline translator in Settings',
         })
         return status === 'ready'
           ? next.run(primeIfReady($.model.nativeLanguage, $.model.targetLanguage, $.model.extraTargetLanguages))
           : next
       },
       CompletedCheckVoice: ($, { supported }) => $.evolve({ voiceSupported: supported }),
-      CompletedLoadModelInventory: ($, { cachedVoices, whisperCached }) =>
-        $.evolve({ cachedVoices: [...cachedVoices], whisperCached }),
+      CompletedLoadModelInventory: ($, { cachedVoices, whisperCached, offlineLlmCached }) =>
+        $.evolve({ cachedVoices: [...cachedVoices], whisperCached, offlineLlmCached }),
       CompletedLoadHistory: ($, { session }) => {
         const next = applyPersistedSession($.model, session)
         const updated = $.set(next)
@@ -173,7 +172,7 @@ export const App = Html.component({
           DownloadVoicePack.make({ language }).pipe(
             Command.match({
               onSuccess: (code) => AppMessage.CompletedDownloadVoice({ language: code }),
-              onFailure: (error) => AppMessage.FailedModelAction({ reason: error.reason }),
+              onFailure: failModel,
             }),
           ),
         ),
@@ -190,7 +189,7 @@ export const App = Html.component({
           RemoveVoicePack.make({ language }).pipe(
             Command.match({
               onSuccess: (code) => AppMessage.CompletedRemoveVoice({ language: code }),
-              onFailure: (error) => AppMessage.FailedModelAction({ reason: error.reason }),
+              onFailure: failModel,
             }),
           ),
         ),
@@ -201,72 +200,73 @@ export const App = Html.component({
           announcement: `${LANGUAGE_LABELS[language]} voice removed`,
         }),
       ClickedDownloadWhisper: ($) =>
-        $.evolve({ busyModelId: 'stt:whisper', errorBanner: null }).run(
+        $.evolve({ busyModelId: 'stt:whisper', downloadPercent: 0, errorBanner: null }).run(
           DownloadWhisperPack.make({}).pipe(
-            Command.match({
-              onSuccess: () => AppMessage.CompletedDownloadWhisper(),
-              onFailure: (error) => AppMessage.FailedModelAction({ reason: error.reason }),
-            }),
+            Command.match({ onSuccess: () => AppMessage.CompletedDownloadWhisper(), onFailure: failModel }),
           ),
         ),
       CompletedDownloadWhisper: ($) =>
         $.evolve({
           busyModelId: null,
+          downloadPercent: null,
           whisperCached: true,
           voiceSupported: true,
-          announcement: 'Whisper offline speech recognition downloaded',
+          announcement: 'Whisper Base downloaded',
         }),
       ClickedRemoveWhisper: ($) =>
-        $.evolve({ busyModelId: 'stt:whisper', errorBanner: null }).run(
+        $.evolve({ busyModelId: 'stt:whisper', downloadPercent: null, errorBanner: null }).run(
           RemoveWhisperPack.make({}).pipe(
-            Command.match({
-              onSuccess: () => AppMessage.CompletedRemoveWhisper(),
-              onFailure: (error) => AppMessage.FailedModelAction({ reason: error.reason }),
-            }),
+            Command.match({ onSuccess: () => AppMessage.CompletedRemoveWhisper(), onFailure: failModel }),
           ),
         ),
       CompletedRemoveWhisper: ($) =>
-        $.evolve({ busyModelId: null, whisperCached: false, announcement: 'Whisper removed' }),
+        $.evolve({ busyModelId: null, downloadPercent: null, whisperCached: false, announcement: 'Whisper removed' }),
+      ClickedDownloadOfflineLlm: ($) =>
+        $.evolve({ busyModelId: 'llm:qwen', downloadPercent: 0, errorBanner: null }).run(
+          DownloadOfflineLlm.make({}).pipe(
+            Command.match({ onSuccess: () => AppMessage.CompletedDownloadOfflineLlm(), onFailure: failModel }),
+          ),
+        ),
+      CompletedDownloadOfflineLlm: ($) =>
+        $.evolve({
+          busyModelId: null,
+          downloadPercent: null,
+          offlineLlmCached: true,
+          announcement: 'Offline AI ready',
+        }),
+      ClickedRemoveOfflineLlm: ($) =>
+        $.evolve({ busyModelId: 'llm:qwen', downloadPercent: null, errorBanner: null }).run(
+          RemoveOfflineLlm.make({}).pipe(
+            Command.match({ onSuccess: () => AppMessage.CompletedRemoveOfflineLlm(), onFailure: failModel }),
+          ),
+        ),
+      CompletedRemoveOfflineLlm: ($) =>
+        $.evolve({
+          busyModelId: null,
+          downloadPercent: null,
+          offlineLlmCached: false,
+          announcement: 'Offline AI removed',
+        }),
+      ReceivedDownloadProgress: ($, { percent }) => $.evolve({ downloadPercent: percent }),
       ClickedDownloadTripPack: ($) => {
         const missingLanguages = activeLanguagesOf($.model).filter((code) => !$.model.cachedVoices.includes(code))
-        return $.evolve({ busyModelId: 'pack:trip', errorBanner: null }).run(
+        return $.evolve({ busyModelId: 'pack:trip', downloadPercent: null, errorBanner: null }).run(
           DownloadTripPack.make({ languages: missingLanguages, includeWhisper: !$.model.whisperCached }).pipe(
-            Command.match({
-              onSuccess: (inv) => AppMessage.CompletedDownloadTripPack(inv),
-              onFailure: (error) => AppMessage.FailedModelAction({ reason: error.reason }),
-            }),
+            Command.match({ onSuccess: (inv) => AppMessage.CompletedDownloadTripPack(inv), onFailure: failModel }),
           ),
         )
       },
-      CompletedDownloadTripPack: ($, { cachedVoices, whisperCached }) =>
+      CompletedDownloadTripPack: ($, { cachedVoices, whisperCached, offlineLlmCached }) =>
         $.evolve({
           busyModelId: null,
+          downloadPercent: null,
           cachedVoices: [...cachedVoices],
           whisperCached,
+          offlineLlmCached,
           voiceSupported: whisperCached ? true : $.model.voiceSupported,
           announcement: 'Offline pack ready',
         }),
-      FailedModelAction: ($, { reason }) => $.evolve({ busyModelId: null, errorBanner: reason }),
-      ChangedNativeLanguage: ($, { language }) => {
-        const next = {
-          ...$.model,
-          nativeLanguage: language,
-          extraTargetLanguages: $.model.extraTargetLanguages.filter((code) => code !== language),
-        }
-        return $.set(next).run(...saveAndPrimeCommands(next))
-      },
-      ChangedTargetLanguage: ($, { language }) => {
-        const next = {
-          ...$.model,
-          targetLanguage: language,
-          extraTargetLanguages: $.model.extraTargetLanguages.filter((code) => code !== language),
-        }
-        return $.set(next).run(...saveAndPrimeCommands(next))
-      },
-      AddedExtraLanguage: ($, { language }) => {
-        const next = addExtraTargetLanguage($.model, language)
-        return next === null ? $.model : $.set(next).run(...saveAndPrimeCommands(next))
-      },
+      FailedModelAction: ($, { reason }) => $.evolve({ busyModelId: null, downloadPercent: null, errorBanner: reason }),
       RemovedExtraLanguage: ($, { language }) => {
         const next = {
           ...$.model,
@@ -277,10 +277,6 @@ export const App = Html.component({
       ClickedSwapLanguages: ($) => {
         const next = swapLanguagePair($.model)
         return $.set(next).run(...saveAndPrimeCommands(next))
-      },
-      ChangedMode: ($, { mode }) => {
-        const next = { ...$.model, mode }
-        return $.set(next).run(saveHistoryCommand(next))
       },
       ToggledAutoSpeak: ($, { enabled }) => {
         const next = {

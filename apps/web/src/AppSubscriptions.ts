@@ -76,6 +76,30 @@ export const appSubscriptions = ({ model }: { readonly model: AppModel }) => {
       'window-paste-files',
       windowPasteFilesStream().pipe(Stream.map((files) => AppMessage.PickedFiles({ files }))),
     ),
+    model.busyModelId === 'llm:qwen' &&
+      Subscription.make(
+        'download-progress-llm',
+        Stream.unwrap(
+          Effect.gen(function* () {
+            const transport = yield* ChatTransport
+            return transport
+              .downloadProgressStream()
+              .pipe(Stream.map((percent) => AppMessage.ReceivedDownloadProgress({ percent })))
+          }),
+        ),
+      ),
+    model.busyModelId === 'stt:whisper' &&
+      Subscription.make(
+        'download-progress-whisper',
+        Stream.unwrap(
+          Effect.gen(function* () {
+            const voice = yield* SpeechInput
+            return voice
+              .downloadProgressStream()
+              .pipe(Stream.map((percent) => AppMessage.ReceivedDownloadProgress({ percent })))
+          }),
+        ),
+      ),
     !anySheetOpen &&
       Subscription.make(
         `desktop-shortcuts-${model.voicePhase === 'recording' ? 'rec' : 'idle'}`,

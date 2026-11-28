@@ -1,7 +1,13 @@
-import { Match, Option, Schema } from 'effect'
-import { deleteCacheEntries, hasCacheEntry, hasWebGpu } from '../workers/webgpu.ts'
+import { Option, Schema } from 'effect'
+import {
+  deleteCacheEntries,
+  handleWorkerCacheMeta,
+  hasCacheEntry,
+  hasWebGpu,
+  postWorkerMessage,
+} from '../workers/webgpu.ts'
 
-const MODEL_ID = 'onnx-community/whisper-small'
+const MODEL_ID = 'onnx-community/whisper-base'
 const CACHE_NAME = 'transformers-cache'
 
 const MetaRequest = Schema.Union([
@@ -31,16 +37,12 @@ interface LoadedWhisper {
 
 let loadedPromise: Promise<LoadedWhisper> | undefined
 
-const post = (message: unknown) => {
-  globalThis.postMessage(message, { transfer: [] })
-}
-
 const isCachedInStorage = () =>
-  hasCacheEntry(CACHE_NAME, (url) => url.includes('whisper-small') && url.endsWith('.onnx'))
+  hasCacheEntry(CACHE_NAME, (url) => url.includes('whisper-base') && url.endsWith('.onnx'))
 
 const clearFromStorage = async (): Promise<void> => {
   loadedPromise = undefined
-  await deleteCacheEntries(CACHE_NAME, (url) => url.includes('whisper-small'))
+  await deleteCacheEntries(CACHE_NAME, (url) => url.includes('whisper-base') || url.includes('whisper-small'))
 }
 
 const extractText = (value: unknown): string => {
@@ -67,7 +69,7 @@ const loadWhisper = async (id: string): Promise<LoadedWhisper> => {
       dtype,
       progress_callback: (info) => {
         if (info.status === 'progress' && typeof info.progress === 'number') {
-          post({ _tag: 'Progress', id, percent: Math.min(100, Math.round(info.progress)) })
+          postWorkerMessage({ _tag: 'Progress', id, percent: Math.min(100, Math.round(info.progress)) })
         }
       },
     })
@@ -95,25 +97,13 @@ const ensureLoaded = (id: string): Promise<LoadedWhisper> => {
   return loadedPromise
 }
 
-const handleMeta = Match.type<typeof MetaRequest.Type>().pipe(
-  Match.tag('CheckCached', async ({ id }) => {
-    const cached = loadedPromise !== undefined || (await isCachedInStorage())
-    post({ _tag: 'Cached', id, cached })
-  }),
-  Match.tag('Download', async ({ id }) => {
-    try {
-      const { backend } = await ensureLoaded(id)
-      post({ _tag: 'Downloaded', id, backend })
-    } catch (error) {
-      post({ _tag: 'Error', id, message: error instanceof Error ? error.message : 'Whisper download failed.' })
-    }
-  }),
-  Match.tag('Remove', async ({ id }) => {
-    await clearFromStorage()
-    post({ _tag: 'Removed', id })
-  }),
-  Match.exhaustive,
-)
+const handleMeta = (req: typeof MetaRequest.Type) =>
+  handleWorkerCacheMeta(req, {
+    isCached: async () => loadedPromise !== undefined || (await isCachedInStorage()),
+    ensureLoaded,
+    clear: clearFromStorage,
+    downloadError: 'Whisper download failed.',
+  })
 
 const extractTranscribePayload = (
   value: unknown,
@@ -134,9 +124,13 @@ const handleTranscribe = async (payload: {
   try {
     const { backend, run } = await ensureLoaded(payload.id)
     const text = await run(payload.audio, payload.language)
-    post({ _tag: 'Transcript', id: payload.id, text, backend })
+    postWorkerMessage({ _tag: 'Transcript', id: payload.id, text, backend })
   } catch (error) {
-    post({ _tag: 'Error', id: payload.id, message: error instanceof Error ? error.message : 'Whisper failed.' })
+    postWorkerMessage({
+      _tag: 'Error',
+      id: payload.id,
+      message: error instanceof Error ? error.message : 'Whisper failed.',
+    })
   }
 }
 

@@ -10,6 +10,7 @@ import { SpeechInput, SpeechInputFailure, VoiceTranscription } from './voice/Spe
 export const ModelInventory = Schema.Struct({
   cachedVoices: Schema.Array(LanguageCode),
   whisperCached: Schema.Boolean,
+  offlineLlmCached: Schema.Boolean,
 })
 
 export class ModelPackFailure extends Schema.TaggedError<ModelPackFailure>()('ModelPackFailure', {
@@ -77,11 +78,47 @@ export class LoadModelInventory extends Command.Service<LoadModelInventory>()('L
     Effect.gen(function* () {
       const tts = yield* SpeechSynthesizer
       const voice = yield* SpeechInput
+      const transport = yield* ChatTransport
       return () =>
         Effect.all({
           cachedVoices: tts.listCachedVoices(),
           whisperCached: voice.checkWhisperCached(),
+          offlineLlmCached: transport.checkOfflineLlmCached(),
         })
+    }),
+  )
+}
+
+export class DownloadOfflineLlm extends Command.Service<DownloadOfflineLlm>()('DownloadOfflineLlm', {
+  args: {},
+  success: Component.Noop,
+  error: ModelPackFailure,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const transport = yield* ChatTransport
+      return () =>
+        transport.downloadOfflineLlm().pipe(
+          Effect.mapError((err) => new ModelPackFailure({ reason: err.reason })),
+          Effect.as(Component.noop),
+        )
+    }),
+  )
+}
+
+export class RemoveOfflineLlm extends Command.Service<RemoveOfflineLlm>()('RemoveOfflineLlm', {
+  args: {},
+  success: Component.Noop,
+  error: ModelPackFailure,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const transport = yield* ChatTransport
+      return () =>
+        transport.removeOfflineLlm().pipe(
+          Effect.mapError((err) => new ModelPackFailure({ reason: err.reason })),
+          Effect.as(Component.noop),
+        )
     }),
   )
 }
@@ -144,6 +181,7 @@ export class DownloadTripPack extends Command.Service<DownloadTripPack>()('Downl
     Effect.gen(function* () {
       const tts = yield* SpeechSynthesizer
       const voice = yield* SpeechInput
+      const transport = yield* ChatTransport
       return ({ languages, includeWhisper }) =>
         Effect.gen(function* () {
           for (const language of languages) {
@@ -158,7 +196,8 @@ export class DownloadTripPack extends Command.Service<DownloadTripPack>()('Downl
           }
           const cachedVoices = yield* tts.listCachedVoices()
           const whisperCached = yield* voice.checkWhisperCached()
-          return { cachedVoices, whisperCached }
+          const offlineLlmCached = yield* transport.checkOfflineLlmCached()
+          return { cachedVoices, whisperCached, offlineLlmCached }
         })
     }),
   )
@@ -301,6 +340,8 @@ export const AppCommandsLayer = Layer.mergeAll(
   PrimeLocalAi.layer,
   CheckVoiceSupport.layer,
   LoadModelInventory.layer,
+  DownloadOfflineLlm.layer,
+  RemoveOfflineLlm.layer,
   LoadHistory.layer,
   SaveHistory.layer,
   DownloadVoicePack.layer,

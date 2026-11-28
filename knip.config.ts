@@ -24,6 +24,7 @@ export default {
     'apps/web': {
       entry: [
         'src/entry.server.ts!',
+        'src/chat/localLlm.worker.ts!',
         'src/tts/kokoro.worker.ts!',
         'src/tts/piper.worker.ts!',
         'src/voice/whisper.worker.ts!',
@@ -37,7 +38,7 @@ export default {
       project: ['src/**/*.ts!', 'test/**/*.ts'],
     },
     'packages/server': {
-      entry: ['test/**/*.test.ts', 'test/MockAlibabaWorker.ts'],
+      entry: ['test/**/*.test.ts'],
       project: ['src/**/*.ts!', 'test/**/*.ts'],
     },
   },

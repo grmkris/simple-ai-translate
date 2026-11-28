@@ -1,5 +1,4 @@
 export {
-  ChatError,
   ChatIntent,
   ChatMode,
   ChatRequest,
@@ -11,20 +10,17 @@ export {
   ChatTurn,
   ImageAttachment,
   ImageMimeType,
-  InvalidChatRequest,
   MAX_EXTRA_TARGET_LANGUAGES,
   MAX_IMAGE_DATA_URL_CHARS,
   MAX_IMAGES_PER_MESSAGE,
   MAX_MESSAGE_CHARS,
-  MODEL_FOR_MODE,
-  ProviderRateLimited,
-  ProviderRefused,
   ProviderUnavailable,
   TranslationSource,
   allTargetLanguagesOf,
   parseMultiTranslations,
   parseTranslationParts,
   toTranslationEventStream,
+  type ChatError,
   type TranslationParts,
 } from './Chat.ts'
 export {

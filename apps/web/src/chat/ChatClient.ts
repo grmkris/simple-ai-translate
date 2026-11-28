@@ -1,14 +1,14 @@
 import {
-  ChatStreamEvent,
   ProviderUnavailable,
   buildTranslatorSystemPrompt,
   type ChatError,
   type ChatRequest,
+  type ChatStreamEvent,
   type LanguageCode,
 } from '@simple-ai-translate/protocol'
-import { Context, Effect, Layer, Schema, Stream } from 'effect'
-import * as Sse from 'effect/encoding/Sse'
+import { Context, Effect, Layer, Queue, Schema, Stream } from 'effect'
 import { browserTranslatorApi, streamWithBrowserTranslator, type BrowserTranslatorApi } from './BrowserTranslatorApi.ts'
+import { makeBrowserLocalLlmClient, type LocalLlmClient } from './LocalLlmClient.ts'
 import {
   browserPromptApi,
   checkPromptAvailability,
@@ -21,13 +21,13 @@ import {
 export const LocalAiStatus = Schema.Literals(['checking', 'unavailable', 'downloadable', 'downloading', 'ready'])
 export type LocalAiStatus = typeof LocalAiStatus.Type
 
-const decodeEvent = Schema.decodeUnknownEffect(Schema.fromJsonString(ChatStreamEvent))
-
-export type BrowserFetchLike = (input: string, init: RequestInit) => Promise<Response>
-
 export interface ChatTransportService {
   readonly checkLocalAvailability: () => Effect.Effect<LocalAiStatus>
+  readonly checkOfflineLlmCached: () => Effect.Effect<boolean>
   readonly enableLocalModel: () => Effect.Effect<LocalAiStatus>
+  readonly downloadOfflineLlm: () => Effect.Effect<void, ProviderUnavailable>
+  readonly removeOfflineLlm: () => Effect.Effect<void, ProviderUnavailable>
+  readonly downloadProgressStream: () => Stream.Stream<number>
   readonly primeLocalModel: (
     nativeLanguage: LanguageCode,
     targetLanguage: LanguageCode,
@@ -36,8 +36,6 @@ export interface ChatTransportService {
   readonly stream: (request: ChatRequest) => Stream.Stream<ChatStreamEvent, ChatError>
 }
 
-const defaultBrowserFetch: BrowserFetchLike = (input, init) => globalThis.fetch(input, init)
-
 const mapAvailability = (availability: string): LocalAiStatus => {
   if (availability === 'available') return 'ready'
   if (availability === 'downloading') return 'downloading'
@@ -45,66 +43,55 @@ const mapAvailability = (availability: string): LocalAiStatus => {
   return 'unavailable'
 }
 
-const streamFromCloudApi = (
-  request: ChatRequest,
-  fetchImpl: BrowserFetchLike,
-): Stream.Stream<ChatStreamEvent, ChatError> =>
-  Stream.unwrap(
-    Effect.gen(function* () {
-      const response = yield* Effect.tryPromise({
-        try: (signal) =>
-          fetchImpl('/api/chat/stream', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify(request),
-            signal,
-          }),
-        catch: () => new ProviderUnavailable({ reason: 'Could not reach cloud backup translation API.' }),
-      })
-      if (!response.ok) {
-        const text = yield* Effect.promise(() => response.text().catch(() => ''))
-        return yield* Effect.fail(
-          new ProviderUnavailable({
-            reason: text.length > 0 ? text.slice(0, 200) : `HTTP ${String(response.status)}`,
-          }),
-        )
-      }
-      const body = response.body
-      if (body === null) {
-        return yield* Effect.fail(new ProviderUnavailable({ reason: 'Empty response from cloud backup API.' }))
-      }
-      return Stream.fromReadableStream({
-        evaluate: () => body,
-        onError: () => new ProviderUnavailable({ reason: 'Connection dropped while streaming translation.' }),
-      }).pipe(
-        Stream.decodeText(),
-        Stream.pipeThroughChannel(Sse.decode()),
-        Stream.map(({ data }) => data.trim()),
-        Stream.filter((data) => data.length > 0),
-        Stream.mapEffect((data) =>
-          decodeEvent(data).pipe(
-            Effect.mapError(() => new ProviderUnavailable({ reason: 'Unreadable event from cloud backup API.' })),
-          ),
-        ),
-        Stream.catchTags({
-          Retry: () => Stream.fail(new ProviderUnavailable({ reason: 'Translation stream interrupted.' })),
-          SseError: () => Stream.fail(new ProviderUnavailable({ reason: 'Invalid SSE stream from API.' })),
-        }),
-      )
-    }),
-  )
-
-export const makeHybridTransport = (options: {
+export const makeLocalTransport = (options: {
   readonly promptApi: () => PromptApi | undefined
   readonly translatorApi?: () => BrowserTranslatorApi | undefined
-  readonly fetch?: BrowserFetchLike
+  readonly localLlm?: LocalLlmClient
 }): ChatTransportService => {
-  const fetchImpl = options.fetch ?? defaultBrowserFetch
   const translatorApi = options.translatorApi ?? browserTranslatorApi
+  const localLlm = options.localLlm ?? makeBrowserLocalLlmClient()
+  const progressListeners = new Set<(percent: number) => void>()
+  const emitProgress = (percent: number) => {
+    for (const listener of progressListeners) listener(percent)
+  }
+
   return {
     checkLocalAvailability: () => checkPromptAvailability(options.promptApi()).pipe(Effect.map(mapAvailability)),
+    checkOfflineLlmCached: () => Effect.promise(() => localLlm.checkCached()),
     enableLocalModel: () =>
       enablePromptApi(options.promptApi()).pipe(Effect.map((ready) => (ready ? 'ready' : 'unavailable'))),
+    downloadOfflineLlm: () =>
+      Effect.tryPromise({
+        try: () => localLlm.download(emitProgress),
+        catch: (error) =>
+          new ProviderUnavailable({
+            reason: error instanceof Error ? error.message : 'Could not download offline translator model.',
+          }),
+      }),
+    removeOfflineLlm: () =>
+      Effect.tryPromise({
+        try: () => localLlm.remove(),
+        catch: (error) =>
+          new ProviderUnavailable({
+            reason: error instanceof Error ? error.message : 'Could not remove offline translator model.',
+          }),
+      }),
+    downloadProgressStream: () =>
+      Stream.callback<number>((queue) => {
+        const listener = (percent: number) => {
+          Queue.offerUnsafe(queue, percent)
+        }
+        return Effect.acquireRelease(
+          Effect.sync(() => {
+            progressListeners.add(listener)
+            return listener
+          }),
+          (registered) =>
+            Effect.sync(() => {
+              progressListeners.delete(registered)
+            }),
+        )
+      }),
     primeLocalModel: (nativeLanguage, targetLanguage, extraTargetLanguages) => {
       const api = options.promptApi()
       if (api === undefined) return Effect.void
@@ -117,33 +104,43 @@ export const makeHybridTransport = (options: {
         }),
       )
     },
-    stream: (request) => {
-      if (request.mode === 'deep') {
-        return streamFromCloudApi(request, fetchImpl)
-      }
-      return streamWithBrowserTranslator(translatorApi(), request).pipe(
+    stream: (request) =>
+      streamWithBrowserTranslator(translatorApi(), request).pipe(
         Stream.catch(() => streamWithPromptApi(options.promptApi(), request)),
-        Stream.catch(() => streamFromCloudApi(request, fetchImpl)),
-      )
-    },
+        Stream.catch(() => localLlm.stream(request)),
+      ),
   }
 }
 
 export class ChatTransport extends Context.Service<ChatTransport, ChatTransportService>()(
   '@simple-ai-translate/web/ChatTransport',
 ) {
-  static readonly layerLive = Layer.sync(ChatTransport, () =>
-    makeHybridTransport({ promptApi: browserPromptApi, fetch: defaultBrowserFetch }),
-  )
+  static readonly layerLive = Layer.sync(ChatTransport, () => makeLocalTransport({ promptApi: browserPromptApi }))
 
-  static readonly layerTest = (events: ReadonlyArray<ChatStreamEvent>, localStatus: LocalAiStatus = 'unavailable') =>
-    Layer.succeed(
+  static readonly layerTest = (
+    events: ReadonlyArray<ChatStreamEvent>,
+    localStatus: LocalAiStatus = 'unavailable',
+    initialOfflineLlmCached = false,
+  ) => {
+    let offlineLlmCached = initialOfflineLlmCached
+    return Layer.succeed(
       ChatTransport,
       ChatTransport.of({
         checkLocalAvailability: () => Effect.succeed(localStatus),
+        checkOfflineLlmCached: () => Effect.sync(() => offlineLlmCached),
         enableLocalModel: () => Effect.succeed('ready'),
+        downloadOfflineLlm: () =>
+          Effect.sync(() => {
+            offlineLlmCached = true
+          }),
+        removeOfflineLlm: () =>
+          Effect.sync(() => {
+            offlineLlmCached = false
+          }),
+        downloadProgressStream: () => Stream.empty,
         primeLocalModel: () => Effect.void,
         stream: () => Stream.fromIterable(events),
       }),
     )
+  }
 }

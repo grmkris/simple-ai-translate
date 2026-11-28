@@ -5,7 +5,15 @@ import {
   transcribeAudioWithPromptApi,
   type PromptApi,
 } from '../chat/PromptApi.ts'
-import { hasCacheEntry, requestWorker, sendWorkerAck } from '../workers/webgpu.ts'
+import { hasCacheEntry, hasWebGpu, requestWorker, sendWorkerAck } from '../workers/webgpu.ts'
+import { startPcmCapture, type PcmCaptureSession } from './pcmCapture.ts'
+import {
+  abortSpeechSession,
+  finishSpeechSession,
+  recognitionConstructor,
+  startSpeechRecognitionSession,
+  type ActiveSpeechRecognition,
+} from './webSpeech.ts'
 
 export const VoiceEngineKind = Schema.Literals(['whisper-webgpu', 'whisper-wasm', 'local-audio', 'browser-speech'])
 export type VoiceEngineKind = typeof VoiceEngineKind.Type
@@ -31,49 +39,12 @@ export interface SpeechInputService {
   readonly checkWhisperCached: () => Effect.Effect<boolean>
   readonly downloadWhisper: () => Effect.Effect<void, SpeechInputFailure>
   readonly removeWhisper: () => Effect.Effect<void, SpeechInputFailure>
+  readonly downloadProgressStream: () => Stream.Stream<number>
   readonly interimStream: () => Stream.Stream<string>
   readonly startHold: (options: HoldVoiceOptions) => Effect.Effect<void, SpeechInputFailure>
   readonly releaseAndTranscribe: () => Effect.Effect<VoiceTranscription, SpeechInputFailure>
   readonly cancel: () => Effect.Effect<void>
 }
-
-interface SpeechRecognitionAlternativeLike {
-  readonly transcript: string
-}
-
-interface SpeechRecognitionResultLike {
-  readonly [index: number]: SpeechRecognitionAlternativeLike | undefined
-}
-
-interface SpeechRecognitionEventLike {
-  readonly results: {
-    readonly length: number
-    readonly [index: number]: SpeechRecognitionResultLike | undefined
-  }
-}
-
-interface SpeechRecognitionErrorEventLike {
-  readonly error?: string
-}
-
-interface SpeechRecognitionInstance {
-  lang: string
-  interimResults: boolean
-  continuous: boolean
-  maxAlternatives: number
-  start(): void
-  stop(): void
-  abort(): void
-  addEventListener(type: 'result', listener: (event: SpeechRecognitionEventLike) => void): void
-  addEventListener(
-    type: 'error',
-    listener: (event: SpeechRecognitionErrorEventLike) => void,
-    options?: { once?: boolean },
-  ): void
-  addEventListener(type: 'end', listener: () => void, options?: { once?: boolean }): void
-}
-
-type SpeechRecognitionConstructor = new () => SpeechRecognitionInstance
 
 const WhisperTranscriptEvent = Schema.TaggedStruct('Transcript', {
   id: Schema.String,
@@ -82,14 +53,11 @@ const WhisperTranscriptEvent = Schema.TaggedStruct('Transcript', {
 })
 const decodeWhisperTranscript = Schema.decodeUnknownOption(WhisperTranscriptEvent)
 
-const isRecognitionConstructor = (value: unknown): value is SpeechRecognitionConstructor => typeof value === 'function'
-
-const recognitionConstructor = (): SpeechRecognitionConstructor | undefined => {
-  const standard: unknown = Object.getOwnPropertyDescriptor(globalThis, 'SpeechRecognition')?.value
-  if (isRecognitionConstructor(standard)) return standard
-  const prefixed: unknown = Object.getOwnPropertyDescriptor(globalThis, 'webkitSpeechRecognition')?.value
-  return isRecognitionConstructor(prefixed) ? prefixed : undefined
-}
+const hasAudioInput = (): boolean =>
+  typeof AudioContext !== 'undefined' &&
+  typeof navigator !== 'undefined' &&
+  'mediaDevices' in navigator &&
+  typeof navigator.mediaDevices.getUserMedia === 'function'
 
 const hasMediaRecorder = (): boolean =>
   typeof MediaRecorder !== 'undefined' &&
@@ -99,10 +67,9 @@ const hasMediaRecorder = (): boolean =>
 
 interface ActiveWhisperRecording {
   readonly kind: 'whisper'
-  readonly recorder: MediaRecorder
-  readonly stream: MediaStream
-  readonly chunks: Array<Blob>
+  readonly capture: PcmCaptureSession
   readonly whisperLanguage: string
+  readonly previewTimer: ReturnType<typeof setInterval> | undefined
   previewBusy: boolean
   cancelled: boolean
 }
@@ -116,14 +83,6 @@ interface ActiveAudioRecording {
   readonly languageLabel: string
 }
 
-interface ActiveSpeechRecognition {
-  readonly kind: 'browser-speech'
-  readonly recognition: SpeechRecognitionInstance
-  transcript: string
-  ended: boolean
-  errorReason: string | undefined
-}
-
 type ActiveSession = ActiveWhisperRecording | ActiveAudioRecording | ActiveSpeechRecognition
 
 interface BrowserSpeechState {
@@ -132,6 +91,7 @@ interface BrowserSpeechState {
   whisperCached: boolean
   sequence: number
   readonly interimListeners: Set<(text: string) => void>
+  readonly progressListeners: Set<(percent: number) => void>
 }
 
 const stopTracks = (stream: MediaStream) => {
@@ -141,18 +101,11 @@ const stopTracks = (stream: MediaStream) => {
 const emitInterim = (state: BrowserSpeechState, text: string) => {
   const clean = text.trim()
   if (clean.length === 0) return
-  for (const listener of state.interimListeners) {
-    listener(clean)
-  }
+  for (const listener of state.interimListeners) listener(clean)
 }
 
-const extractTranscript = (event: SpeechRecognitionEventLike): string => {
-  const parts: string[] = []
-  for (let i = 0; i < event.results.length; i += 1) {
-    const text = event.results[i]?.[0]?.transcript
-    if (text !== undefined && text.trim().length > 0) parts.push(text.trim())
-  }
-  return parts.join(' ').trim()
+const emitProgress = (state: BrowserSpeechState, percent: number) => {
+  for (const listener of state.progressListeners) listener(percent)
 }
 
 const nextVoiceId = (state: BrowserSpeechState, prefix: string): string => {
@@ -184,25 +137,12 @@ const runWhisperTranscribe = (
     [audio.buffer],
   )
 
-const decodeBlobToPcm16k = async (blob: Blob): Promise<Float32Array> => {
-  const context = new AudioContext({ sampleRate: 16_000 })
-  try {
-    const arrayBuffer = await blob.arrayBuffer()
-    const audioBuffer = await context.decodeAudioData(arrayBuffer)
-    return new Float32Array(audioBuffer.getChannelData(0))
-  } finally {
-    await context.close().catch(() => undefined)
-  }
-}
-
 const runWhisperPreview = async (state: BrowserSpeechState, session: ActiveWhisperRecording): Promise<void> => {
-  if (session.previewBusy || session.cancelled || session.chunks.length === 0) return
+  if (session.previewBusy || session.cancelled) return
+  const pcm = session.capture.snapshot16k()
+  if (pcm.length < 4_800) return
   session.previewBusy = true
   try {
-    const blob = new Blob([...session.chunks], { type: session.recorder.mimeType || 'audio/webm' })
-    if (blob.size === 0) return
-    const pcm = await decodeBlobToPcm16k(blob)
-    if (session.cancelled) return
     const outcome = await runWhisperTranscribe(
       ensureWhisperWorker(state),
       nextVoiceId(state, 'stt-live'),
@@ -219,44 +159,44 @@ const runWhisperPreview = async (state: BrowserSpeechState, session: ActiveWhisp
   }
 }
 
-const startRecorderStream = async (timesliceMs?: number) => {
+const startWhisperSession = async (
+  state: BrowserSpeechState,
+  whisperLanguage: string,
+): Promise<ActiveWhisperRecording> => {
+  const capture = await startPcmCapture()
+  const webGpu = await hasWebGpu()
+  const session: ActiveWhisperRecording = {
+    kind: 'whisper',
+    capture,
+    whisperLanguage,
+    previewTimer: undefined,
+    previewBusy: false,
+    cancelled: false,
+  }
+  const timer = webGpu
+    ? setInterval(() => {
+        runWhisperPreview(state, session).catch(() => undefined)
+      }, 1500)
+    : undefined
+  return { ...session, previewTimer: timer }
+}
+
+const startRecorderStream = async () => {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
   const recorder = new MediaRecorder(stream)
   const chunks: Array<Blob> = []
   recorder.addEventListener('dataavailable', (event) => {
     if (event.data.size > 0) chunks.push(event.data)
   })
-  if (timesliceMs !== undefined) {
-    recorder.start(timesliceMs)
-  } else {
-    recorder.start()
-  }
+  recorder.start()
   return { stream, recorder, chunks }
-}
-
-const startWhisperSession = async (
-  state: BrowserSpeechState,
-  whisperLanguage: string,
-): Promise<ActiveWhisperRecording> => {
-  const recording = await startRecorderStream(1500)
-  const session: ActiveWhisperRecording = {
-    kind: 'whisper',
-    ...recording,
-    whisperLanguage,
-    previewBusy: false,
-    cancelled: false,
-  }
-  session.recorder.addEventListener('dataavailable', () => {
-    runWhisperPreview(state, session).catch(() => undefined)
-  })
-  return session
 }
 
 const stopRecorderToBlob = (recorder: MediaRecorder, stream: MediaStream, chunks: ReadonlyArray<Blob>): Promise<Blob> =>
   new Promise((resolve) => {
     const finalize = () => {
       stopTracks(stream)
-      resolve(new Blob([...chunks], { type: recorder.mimeType || 'audio/webm' }))
+      resolve(new Blob([...chunks], { type: recorder.mimeType || 'audio/mp4' }))
     }
     if (recorder.state === 'inactive') {
       finalize()
@@ -266,90 +206,23 @@ const stopRecorderToBlob = (recorder: MediaRecorder, stream: MediaStream, chunks
     recorder.stop()
   })
 
-const startSpeechRecognitionSession = (state: BrowserSpeechState, bcp47: string): ActiveSpeechRecognition => {
-  const Recognition = recognitionConstructor()
-  if (Recognition === undefined) {
-    throw new Error('Voice input is not supported in this browser.')
-  }
-  const recognition = new Recognition()
-  recognition.lang = bcp47
-  recognition.interimResults = true
-  recognition.continuous = true
-  recognition.maxAlternatives = 1
-  const session: ActiveSpeechRecognition = {
-    kind: 'browser-speech',
-    recognition,
-    transcript: '',
-    ended: false,
-    errorReason: undefined,
-  }
-  recognition.addEventListener('result', (event) => {
-    const text = extractTranscript(event)
-    if (text.length > 0) {
-      session.transcript = text
-      emitInterim(state, text)
-    }
-  })
-  recognition.addEventListener(
-    'error',
-    (event) => {
-      session.errorReason =
-        event.error === 'not-allowed'
-          ? 'Microphone access denied.'
-          : event.error === 'language-not-supported'
-            ? 'Browser speech does not support this language — download Whisper in Models.'
-            : 'Could not hear speech.'
-    },
-    { once: true },
-  )
-  recognition.addEventListener(
-    'end',
-    () => {
-      session.ended = true
-    },
-    { once: true },
-  )
-  recognition.start()
-  return session
-}
-
-const finishSpeechSession = (session: ActiveSpeechRecognition): Promise<VoiceTranscription> =>
-  new Promise((resolve, reject) => {
-    let settled = false
-    const finalize = () => {
-      if (settled) return
-      settled = true
-      if (session.transcript.length === 0 && session.errorReason !== undefined) {
-        reject(new Error(session.errorReason))
-        return
-      }
-      resolve({ transcript: session.transcript, engine: 'browser-speech' })
-    }
-    if (session.ended) {
-      finalize()
-      return
-    }
-    const timer = setTimeout(finalize, 2500)
-    session.recognition.addEventListener(
-      'end',
-      () => {
-        clearTimeout(timer)
-        finalize()
-      },
-      { once: true },
-    )
-    session.recognition.stop()
-  })
-
 const isWhisperInCache = () =>
-  hasCacheEntry('transformers-cache', (url) => url.includes('whisper-small') && url.endsWith('.onnx'))
+  hasCacheEntry(
+    'transformers-cache',
+    (url) => (url.includes('whisper-base') || url.includes('whisper-small')) && url.endsWith('.onnx'),
+  )
 
 const abortSession = (current: ActiveSession) => {
   if (current.kind === 'browser-speech') {
-    current.recognition.abort()
+    abortSpeechSession(current)
     return
   }
-  if (current.kind === 'whisper') current.cancelled = true
+  if (current.kind === 'whisper') {
+    current.cancelled = true
+    if (current.previewTimer !== undefined) clearInterval(current.previewTimer)
+    current.capture.abort().catch(() => undefined)
+    return
+  }
   if (current.recorder.state !== 'inactive') current.recorder.stop()
   stopTracks(current.stream)
 }
@@ -359,9 +232,9 @@ const finishWhisperRecording = async (
   session: ActiveWhisperRecording,
 ): Promise<VoiceTranscription> => {
   session.cancelled = true
-  const blob = await stopRecorderToBlob(session.recorder, session.stream, session.chunks)
-  if (blob.size === 0) return { transcript: '', engine: 'whisper-wasm' }
-  const pcm = await decodeBlobToPcm16k(blob)
+  if (session.previewTimer !== undefined) clearInterval(session.previewTimer)
+  const pcm = await session.capture.stopAndRead16k()
+  if (pcm.length < 1_600) return { transcript: '', engine: 'whisper-wasm' }
   return runWhisperTranscribe(ensureWhisperWorker(state), nextVoiceId(state, 'stt'), pcm, session.whisperLanguage)
 }
 
@@ -372,14 +245,14 @@ const finishLocalAudioRecording = async (session: ActiveAudioRecording): Promise
   return { transcript, engine: 'local-audio' }
 }
 
-const finishActiveSession = (
+const finishActiveSession = async (
   state: BrowserSpeechState,
   current: ActiveSession | undefined,
 ): Promise<VoiceTranscription> => {
-  if (current === undefined) return Promise.resolve({ transcript: '', engine: 'browser-speech' })
+  if (current === undefined) return { transcript: '', engine: 'browser-speech' }
   if (current.kind === 'whisper') return finishWhisperRecording(state, current)
   if (current.kind === 'local-audio') return finishLocalAudioRecording(current)
-  return finishSpeechSession(current)
+  return { transcript: await finishSpeechSession(current), engine: 'browser-speech' }
 }
 
 const beginHoldSession = async (
@@ -387,32 +260,32 @@ const beginHoldSession = async (
   getApi: () => PromptApi | undefined,
   { bcp47, languageLabel, whisperLanguage }: HoldVoiceOptions,
 ): Promise<ActiveSession> => {
-  if (state.whisperCached && hasMediaRecorder() && typeof Worker !== 'undefined') {
+  if (state.whisperCached && hasAudioInput() && typeof Worker !== 'undefined') {
     return startWhisperSession(state, whisperLanguage)
   }
   if (recognitionConstructor() !== undefined) {
-    return startSpeechRecognitionSession(state, bcp47)
+    return startSpeechRecognitionSession(bcp47, (text) => emitInterim(state, text))
   }
   const api = getApi()
   if (api !== undefined && hasMediaRecorder() && (await supportsLocalAudioPrompt(api))) {
     return { kind: 'local-audio', api, ...(await startRecorderStream()), languageLabel }
   }
-  throw new Error('Voice input is not supported in this browser.')
+  throw new Error('Download Whisper Base in Offline models for voice input on this device.')
 }
 
-const makeInterimStream = (state: BrowserSpeechState): Stream.Stream<string> =>
-  Stream.callback<string>((queue) => {
-    const listener = (text: string) => {
-      Queue.offerUnsafe(queue, text)
+const makeListenerStream = <T>(listeners: Set<(value: T) => void>): Stream.Stream<T> =>
+  Stream.callback<T>((queue) => {
+    const listener = (value: T) => {
+      Queue.offerUnsafe(queue, value)
     }
     return Effect.acquireRelease(
       Effect.sync(() => {
-        state.interimListeners.add(listener)
+        listeners.add(listener)
         return listener
       }),
       (registered) =>
         Effect.sync(() => {
-          state.interimListeners.delete(registered)
+          listeners.delete(registered)
         }),
     )
   })
@@ -424,6 +297,7 @@ const makeBrowserSpeechInput = (getApi: () => PromptApi | undefined): SpeechInpu
     whisperCached: false,
     sequence: 0,
     interimListeners: new Set(),
+    progressListeners: new Set(),
   }
   const clearActive = () => {
     if (state.active === undefined) return
@@ -440,18 +314,21 @@ const makeBrowserSpeechInput = (getApi: () => PromptApi | undefined): SpeechInpu
     isSupported: () =>
       Effect.promise(async () => {
         if (recognitionConstructor() !== undefined) return true
-        if (!hasMediaRecorder()) return false
-        if (state.whisperCached || (await checkWhisper())) return true
-        return supportsLocalAudioPrompt(getApi())
+        if (hasAudioInput() && (state.whisperCached || (await checkWhisper()))) return true
+        if (hasMediaRecorder()) return supportsLocalAudioPrompt(getApi())
+        return false
       }),
     checkWhisperCached: () => Effect.promise(checkWhisper),
-    interimStream: () => makeInterimStream(state),
+    downloadProgressStream: () => makeListenerStream(state.progressListeners),
+    interimStream: () => makeListenerStream(state.interimListeners),
     downloadWhisper: () =>
       Effect.tryPromise({
         try: async () => {
           if (typeof Worker === 'undefined') throw new Error('Web Workers are unavailable in this browser.')
           const id = nextVoiceId(state, 'dl-whisper')
-          await sendWorkerAck(ensureWhisperWorker(state), id, { _tag: 'Download', id })
+          await sendWorkerAck(ensureWhisperWorker(state), id, { _tag: 'Download', id }, (percent) =>
+            emitProgress(state, percent),
+          )
           state.whisperCached = true
         },
         catch: (error) =>
@@ -509,6 +386,7 @@ export class SpeechInput extends Context.Service<SpeechInput, SpeechInputService
       SpeechInput.of({
         isSupported: () => Effect.succeed(supported),
         checkWhisperCached: () => Effect.sync(() => cached),
+        downloadProgressStream: () => Stream.empty,
         interimStream: () => Stream.fromIterable(interim),
         downloadWhisper: () =>
           Effect.sync(() => {

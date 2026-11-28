@@ -10,7 +10,7 @@ import { SpeechInput } from '../src/voice/SpeechInput.ts'
 
 describe('App play', () => {
   it.effect(
-    'configures Settings, adds a 3rd mic, speaks via Whisper multi-mic, auto-speaks, and persists across reloads',
+    'downloads offline translator & voice pack, speaks via Whisper multi-mic, auto-speaks, and persists across reloads',
     () =>
       Effect.gen(function* () {
         const spoken: Array<SpeakRequest> = []
@@ -23,14 +23,15 @@ describe('App play', () => {
               { _tag: 'Delta', text: 'Dos espressos, por favor.\n~~~\ndohs eh-SPREH-sohs\n---\nNatural café order.' },
               {
                 _tag: 'Done',
-                model: 'qwen4-max',
-                source: 'cloud',
+                model: 'qwen3-0.6b-onnx',
+                source: 'local',
                 speakText: 'Dos espressos, por favor.',
                 pronunciation: 'dohs eh-SPREH-sohs',
                 speakLanguage: 'es',
               },
             ],
-            'ready',
+            'unavailable',
+            false,
           ),
           SpeechSynthesizer.layerTest(spoken, ['en']),
           SpeechInput.layerTest('Two espressos, please', true, 'whisper-webgpu', true),
@@ -39,13 +40,13 @@ describe('App play', () => {
         yield* Effect.gen(function* () {
           const play = yield* HtmlPlay.make(App, {})
           yield* play.click(HtmlLocator.role('button', { name: 'Settings and offline models' }))
-          yield* play.click(HtmlLocator.role('radio', { name: 'Cloud deep', hidden: true }))
           yield* play.click(HtmlLocator.role('switch', { name: 'Auto-speak translations', hidden: true }))
           yield* play.click(HtmlLocator.role('tab', { name: 'Offline models (2)', hidden: true }))
-          yield* play.click(HtmlLocator.role('button', { name: 'Download Spanish voice', hidden: true }))
+          yield* play.click(HtmlLocator.role('button', { name: 'Download offline translator model', hidden: true }))
           yield* play.expect(HtmlLocator.role('tab', { name: 'Offline models (3)', hidden: true })).toExist()
+          yield* play.click(HtmlLocator.role('button', { name: 'Download Spanish voice', hidden: true }))
+          yield* play.expect(HtmlLocator.role('tab', { name: 'Offline models (4)', hidden: true })).toExist()
           yield* play.click(HtmlLocator.role('button', { name: 'Done', hidden: true }))
-          yield* play.expect(HtmlLocator.role('button', { name: 'Switch back to Local first' })).toExist()
           yield* play.expect(HtmlLocator.role('button', { name: 'Turn off auto-speak' })).toExist()
           yield* play.click(HtmlLocator.role('button', { name: 'Hold to speak English' }))
           yield* play.click(HtmlLocator.role('button', { name: 'Tap to translate' }))
@@ -59,7 +60,6 @@ describe('App play', () => {
           const reloaded = yield* HtmlPlay.make(App, {})
           yield* reloaded.expect(Locator.text('Two espressos, please')).toExist()
           yield* reloaded.expect(Locator.text('Dos espressos, por favor.')).toExist()
-          yield* reloaded.expect(HtmlLocator.role('button', { name: 'Switch back to Local first' })).toExist()
           yield* reloaded.expect(HtmlLocator.role('button', { name: 'Turn off auto-speak' })).toExist()
         }).pipe(Effect.provide(testLayer))
       }),

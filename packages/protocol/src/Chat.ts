@@ -15,11 +15,6 @@ export type ChatIntent = typeof ChatIntent.Type
 export const TranslationSource = Schema.Literals(['local', 'cloud'])
 export type TranslationSource = typeof TranslationSource.Type
 
-export const MODEL_FOR_MODE: Readonly<Record<ChatMode, string>> = {
-  instant: 'qwen3.8-flash',
-  deep: 'qwen4-max',
-}
-
 export const ImageMimeType = Schema.Literals(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 export type ImageMimeType = typeof ImageMimeType.Type
 
@@ -242,18 +237,4 @@ export class ProviderUnavailable extends Schema.TaggedError<ProviderUnavailable>
   reason: Schema.String,
 }) {}
 
-export class ProviderRateLimited extends Schema.TaggedError<ProviderRateLimited>()('ProviderRateLimited', {
-  reason: Schema.String,
-}) {}
-
-export class ProviderRefused extends Schema.TaggedError<ProviderRefused>()('ProviderRefused', {
-  status: Schema.Int,
-  reason: Schema.String,
-}) {}
-
-export class InvalidChatRequest extends Schema.TaggedError<InvalidChatRequest>()('InvalidChatRequest', {
-  reason: Schema.String,
-}) {}
-
-export const ChatError = Schema.Union([ProviderUnavailable, ProviderRateLimited, ProviderRefused, InvalidChatRequest])
-export type ChatError = typeof ChatError.Type
+export type ChatError = ProviderUnavailable

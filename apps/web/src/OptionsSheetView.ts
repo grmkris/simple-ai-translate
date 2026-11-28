@@ -1,8 +1,7 @@
-import { Button, RadioGroup, Switch } from '@effect/ui-kit'
+import { Button, Switch } from '@effect/ui-kit'
 import type { Html } from '@effect/ui/html'
 import { MAX_EXTRA_TARGET_LANGUAGES } from '@simple-ai-translate/protocol'
-import type { ChatMode, LanguageCode } from '@simple-ai-translate/protocol'
-import { Option, Schema } from 'effect'
+import type { LanguageCode } from '@simple-ai-translate/protocol'
 import type { AppModel, SettingsTab } from './AppModel.ts'
 import type { LocalAiStatus } from './chat/ChatClient.ts'
 import { renderExtraLangChip } from './ComposerView.ts'
@@ -14,16 +13,9 @@ export interface SettingsSheetHandlers<Msg> extends ModelsPanelHandlers<Msg> {
   readonly onSelectTab: (tab: SettingsTab) => Msg
   readonly onOpenExtraLanguagePicker: Msg
   readonly onRemoveExtraLanguage: (language: LanguageCode) => Msg
-  readonly onModeChange: (mode: ChatMode) => Msg
   readonly onAutoSpeakChange: (enabled: boolean) => Msg
   readonly onVoiceAutoSendChange: (enabled: boolean) => Msg
 }
-
-const MODE_ITEMS = [{ value: 'instant' }, { value: 'deep' }] as const
-const decodeMode = Schema.decodeUnknownOption(Schema.Literals(['instant', 'deep']))
-
-const modeOptionClass =
-  'inline-flex items-center justify-center min-h-[30px] px-3 border-0 rounded-full bg-transparent text-[13px] font-semibold text-ink-muted whitespace-nowrap cursor-pointer transition-[color,background-color] duration-160 ease-standard data-[checked]:bg-accent data-[checked]:text-on-accent'
 
 const renderMultiLangSection = <Msg>(
   h: Html.H<Msg>,
@@ -37,7 +29,7 @@ const renderMultiLangSection = <Msg>(
   h.div
     .class(ui.sheetSection)
     .children(
-      h.span.class(ui.sheetSectionLabel).children('Multi-language translate'),
+      h.span.class(ui.sheetSectionLabel).children('Multi-language mics'),
       h.div
         .class(ui.modelRow)
         .children(
@@ -57,39 +49,6 @@ const renderMultiLangSection = <Msg>(
             ),
         ),
     )
-
-const renderEngineSection = <Msg>(h: Html.H<Msg>, mode: ChatMode, onModeChange: (mode: ChatMode) => Msg) =>
-  h.div.class(ui.sheetSection).children(
-    h.span.class(ui.sheetSectionLabel).children('Translation engine'),
-    h.div.class(ui.modelRow).children(
-      h.div
-        .class(ui.modelInfo)
-        .children(
-          h.span.class(ui.modelName).children('Translation'),
-          h.span.class(ui.modelMeta).children('Prefer local speed or cloud depth'),
-        ),
-      RadioGroup(h, {
-        props: { value: mode, items: MODE_ITEMS },
-        onEmit: {
-          Picked: ({ value }) => {
-            const decoded = decodeMode(value)
-            return Option.isSome(decoded) ? onModeChange(decoded.value) : undefined
-          },
-        },
-        view: (parts) =>
-          parts
-            .root(
-              h.div
-                .class('inline-grid grid-flow-col auto-cols-fr p-0.5 rounded-full bg-surface shadow-control shrink-0')
-                .attr('aria-label', 'Translation engine'),
-            )
-            .children(
-              parts.radio({ element: h.button.class(modeOptionClass), value: 'instant' }).children('Local first'),
-              parts.radio({ element: h.button.class(modeOptionClass), value: 'deep' }).children('Cloud deep'),
-            ),
-      }),
-    ),
-  )
 
 const renderSwitchRow = <Msg>(
   h: Html.H<Msg>,
@@ -184,7 +143,14 @@ const renderShortcutsHint = <Msg>(h: Html.H<Msg>) =>
 
 type SettingsSheetModel = Pick<
   AppModel,
-  'extraTargetLanguages' | 'cachedVoices' | 'whisperCached' | 'busyModelId' | 'mode' | 'autoSpeak' | 'voiceAutoSend'
+  | 'extraTargetLanguages'
+  | 'cachedVoices'
+  | 'whisperCached'
+  | 'offlineLlmCached'
+  | 'busyModelId'
+  | 'downloadPercent'
+  | 'autoSpeak'
+  | 'voiceAutoSend'
 >
 
 export const renderSettingsSheet = <Msg>(
@@ -215,7 +181,6 @@ export const renderSettingsSheet = <Msg>(
                 onOpenPicker: props.handlers.onOpenExtraLanguagePicker,
                 onRemove: props.handlers.onRemoveExtraLanguage,
               }),
-              renderEngineSection(h, props.mode, props.handlers.onModeChange),
               h.div.class(ui.sheetSection).children(
                 h.span.class(ui.sheetSectionLabel).children('Voice & speech'),
                 renderSwitchRow(h, {
@@ -241,8 +206,10 @@ export const renderSettingsSheet = <Msg>(
               activeLanguages: props.activeLanguages,
               cachedVoices: props.cachedVoices,
               whisperCached: props.whisperCached,
+              offlineLlmCached: props.offlineLlmCached,
               localStatus: props.localStatus,
               busyModelId: props.busyModelId,
+              downloadPercent: props.downloadPercent,
               handlers: props.handlers,
             }),
       ),

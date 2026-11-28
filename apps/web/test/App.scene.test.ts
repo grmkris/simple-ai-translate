@@ -6,7 +6,11 @@ import { Effect } from 'effect'
 import { App } from '../src/App.ts'
 import { DownloadVoicePack, SpeakTranslation } from '../src/AppCommands.ts'
 import { INITIAL_APP_MODEL } from '../src/AppModel.ts'
+import { StickToBottom } from '../src/AppViews.ts'
 import { FocusTextarea } from '../src/ComposerView.ts'
+
+const MULTI_REPLY =
+  '===sl\nKje je vlak?\n~~~\nkyeh yeh vlahk\n---\nNatural everyday question.\n===zh\n火车在哪里？\n~~~\nhuǒchē zài nǎlǐ'
 
 describe('App scene', () => {
   it.effect(
@@ -38,7 +42,7 @@ describe('App scene', () => {
               {
                 id: 'a-1',
                 role: 'assistant',
-                text: '===sl\nKje je vlak?\n~~~\nkyeh yeh vlahk\n---\nNatural everyday question.\n===zh\n火车在哪里？\n~~~\nhuǒchē zài nǎlǐ',
+                text: MULTI_REPLY,
                 images: [],
                 status: 'done',
                 model: 'gemini-nano',
@@ -50,6 +54,7 @@ describe('App scene', () => {
             ],
             sequence: 1,
           })
+          .expectMount(StickToBottom({ messageCount: 2, tailLength: MULTI_REPLY.length }))
           .expect(Locator.text('Kje je vlak?'))
           .toExist()
           .expect(Locator.text('火车在哪里？'))
@@ -78,11 +83,13 @@ describe('App scene', () => {
           .expect(HtmlLocator.role('switch', { name: 'Auto-send voice translations', hidden: true }))
           .toExist()
           .click(HtmlLocator.role('tab', { name: 'Offline models (1)', hidden: true }))
+          .expect(Locator.text('Qwen3 0.6B (Offline LLM)'))
+          .toExist()
           .expect(Locator.text('Piper Artur (CLARIN.SI), 63 MB'))
           .toExist()
           .expect(Locator.text('Piper Huayan, 63 MB'))
           .toExist()
-          .expect(Locator.text('Whisper Small (Multilingual)'))
+          .expect(Locator.text('Whisper Base (Multilingual)'))
           .toExist()
           .click(HtmlLocator.role('button', { name: 'Download Slovenian voice', hidden: true }))
           .expectExact(DownloadVoicePack)

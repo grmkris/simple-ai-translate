@@ -2,7 +2,7 @@ import { Component, Mount } from '@effect/ui'
 import { Button } from '@effect/ui-kit'
 import type { Html } from '@effect/ui/html'
 import { LANGUAGES, LANGUAGE_LABELS, localVoicePackOf } from '@simple-ai-translate/protocol'
-import type { ChatMode, ImageAttachment, LanguageCode } from '@simple-ai-translate/protocol'
+import type { ImageAttachment, LanguageCode } from '@simple-ai-translate/protocol'
 import { Effect } from 'effect'
 import type { VoicePhase, VoiceReleaseMode } from './AppModel.ts'
 import {
@@ -26,7 +26,6 @@ export interface ComposerHandlers<Msg> {
   readonly onDraftChange: (value: string) => Msg
   readonly onSubmit: Msg
   readonly onStop: Msg
-  readonly onResetMode: Msg
   readonly onDisableAutoSpeak: Msg
   readonly onEnableVoiceAutoSend: Msg
   readonly onPressHoldVoice: (language: LanguageCode, x: number, y: number, pointerType: string) => Msg
@@ -72,23 +71,17 @@ export const renderExtraLangChip = <Msg>(
 const renderActiveChips = <Msg>(
   h: Html.H<Msg>,
   props: {
-    readonly mode: ChatMode
     readonly autoSpeak: boolean
     readonly voiceAutoSend: boolean
-    readonly handlers: Pick<ComposerHandlers<Msg>, 'onResetMode' | 'onDisableAutoSpeak' | 'onEnableVoiceAutoSend'>
+    readonly handlers: Pick<ComposerHandlers<Msg>, 'onDisableAutoSpeak' | 'onEnableVoiceAutoSend'>
   },
 ) => {
-  const hasAny = props.mode === 'deep' || props.autoSpeak || !props.voiceAutoSend
+  const hasAny = props.autoSpeak || !props.voiceAutoSend
   if (!hasAny) return false
   return h.div
     .key('active-chips')
     .class('w-full max-w-[680px] mx-auto flex flex-wrap items-center gap-1.5 px-0.5 min-w-0')
     .children(
-      props.mode === 'deep' &&
-        Button(h, { onPress: props.handlers.onResetMode })
-          .class(ui.extraLangChip)
-          .attr('aria-label', 'Switch back to Local first')
-          .children('Cloud deep ×'),
       props.autoSpeak &&
         Button(h, { onPress: props.handlers.onDisableAutoSpeak })
           .class(
@@ -401,7 +394,6 @@ export interface ComposerProps<Msg> {
   readonly activeLanguages: ReadonlyArray<LanguageCode>
   readonly nativeLanguage: LanguageCode
   readonly cachedVoices: ReadonlyArray<LanguageCode>
-  readonly mode: ChatMode
   readonly autoSpeak: boolean
   readonly voiceAutoSend: boolean
   readonly voiceHandsFree: boolean

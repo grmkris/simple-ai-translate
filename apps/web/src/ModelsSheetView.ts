@@ -11,11 +11,82 @@ export interface ModelsPanelHandlers<Msg> {
   readonly onRemoveVoice: (language: LanguageCode) => Msg
   readonly onDownloadWhisper: Msg
   readonly onRemoveWhisper: Msg
+  readonly onDownloadOfflineLlm: Msg
+  readonly onRemoveOfflineLlm: Msg
   readonly onDownloadTripPack: Msg
   readonly onEnableLocalAi: Msg
 }
 
-const WHISPER_SIZE_MB = 200
+const WHISPER_SIZE_MB = 75
+const OFFLINE_LLM_SIZE_MB = 450
+
+const progressLabel = (isBusy: boolean, percent: number | null): string => {
+  if (!isBusy) return 'Download'
+  return percent !== null && percent > 0 ? `${String(percent)}%` : 'Downloading…'
+}
+
+const renderProgressBar = <Msg>(h: Html.H<Msg>, isBusy: boolean, percent: number | null) =>
+  isBusy &&
+  percent !== null &&
+  h.div
+    .class('w-full h-1.5 rounded-full bg-surface overflow-clip')
+    .children(
+      h.div
+        .class('h-full rounded-full bg-cobalt transition-[width] duration-200 ease-standard')
+        .style({ width: `${String(Math.max(4, Math.min(100, percent)))}%` }),
+    )
+
+const renderDownloadablePackRow = <Msg>(
+  h: Html.H<Msg>,
+  props: {
+    readonly key?: string
+    readonly title: string
+    readonly nativeName?: string
+    readonly subtitle: string
+    readonly isCached: boolean
+    readonly isBusy: boolean
+    readonly anyBusy: boolean
+    readonly downloadPercent: number | null
+    readonly downloadAriaLabel: string
+    readonly removeAriaLabel: string
+    readonly onDownload: Msg
+    readonly onRemove: Msg
+  },
+) => {
+  const base = h.div.class(ui.modelRow)
+  const row = props.key !== undefined ? base.key(props.key) : base
+  return row.children(
+    h.div
+      .class(ui.modelInfo)
+      .children(
+        h.div
+          .class('flex items-center flex-nowrap gap-1.5 min-w-0')
+          .children(
+            h.span.class(props.isCached ? ui.dotReady : ui.dotMuted).attr('aria-hidden', 'true'),
+            h.span.class(ui.modelName).children(props.title),
+            props.nativeName !== undefined &&
+              props.nativeName !== props.title &&
+              h.span.class('text-[13px] text-ink-muted font-medium').children(props.nativeName),
+          ),
+        h.span.class(ui.modelMeta).children(props.subtitle),
+      ),
+    h.div.class('flex items-center gap-1.5 shrink-0').children(
+      props.isCached
+        ? [
+            h.span.class(ui.statusPillLive).children(checkIcon(h), 'Loaded'),
+            Button(h, { props: { disabled: props.anyBusy }, onPress: props.onRemove })
+              .class(ui.removePill)
+              .attr('aria-label', props.removeAriaLabel)
+              .children(trashIcon(h), 'Remove'),
+          ]
+        : Button(h, { props: { disabled: props.anyBusy }, onPress: props.onDownload })
+            .class(ui.primaryPill)
+            .attr('aria-label', props.downloadAriaLabel)
+            .children(downloadIcon(h), progressLabel(props.isBusy, props.downloadPercent)),
+    ),
+    renderProgressBar(h, props.isBusy, props.downloadPercent),
+  )
+}
 
 const renderVoiceRow = <Msg>(
   h: Html.H<Msg>,
@@ -29,9 +100,22 @@ const renderVoiceRow = <Msg>(
 ) => {
   const info = LANGUAGES[props.code]
   const pack = localVoicePackOf(props.code)
-  const isBusy = props.busyModelId === `voice:${props.code}` || props.busyModelId === 'pack:trip'
-  const anyBusy = props.busyModelId !== null
-
+  if (pack !== undefined) {
+    return renderDownloadablePackRow(h, {
+      key: props.code,
+      title: info.label,
+      nativeName: info.nativeName,
+      subtitle: `${pack.label}, ${String(pack.sizeMb)} MB`,
+      isCached: props.isCached,
+      isBusy: props.busyModelId === `voice:${props.code}` || props.busyModelId === 'pack:trip',
+      anyBusy: props.busyModelId !== null,
+      downloadPercent: null,
+      downloadAriaLabel: `Download ${info.label} voice`,
+      removeAriaLabel: `Remove ${info.label} voice`,
+      onDownload: props.onDownload,
+      onRemove: props.onRemove,
+    })
+  }
   return h.div
     .class(ui.modelRow)
     .key(props.code)
@@ -42,82 +126,43 @@ const renderVoiceRow = <Msg>(
           h.div
             .class('flex items-center flex-nowrap gap-1.5 min-w-0')
             .children(
-              h.span.class(props.isCached ? ui.dotReady : ui.dotMuted).attr('aria-hidden', 'true'),
+              h.span.class(ui.dotMuted).attr('aria-hidden', 'true'),
               h.span.class(ui.modelName).children(info.label),
               info.nativeName !== info.label &&
                 h.span.class('text-[13px] text-ink-muted font-medium').children(info.nativeName),
             ),
-          h.span
-            .class(ui.modelMeta)
-            .children(pack !== undefined ? `${pack.label}, ${String(pack.sizeMb)} MB` : 'Device OS voice, 0 MB'),
+          h.span.class(ui.modelMeta).children('Device OS voice, 0 MB'),
         ),
-      h.div.class('flex items-center gap-1.5 shrink-0').children(
-        pack === undefined
-          ? h.span.class(ui.statusPillMuted).children('OS voice')
-          : props.isCached
-            ? [
-                h.span.class(ui.statusPillLive).children(checkIcon(h), 'Loaded'),
-                Button(h, { props: { disabled: anyBusy }, onPress: props.onRemove })
-                  .class(ui.removePill)
-                  .attr('aria-label', `Remove ${info.label} voice`)
-                  .children(trashIcon(h), 'Remove'),
-              ]
-            : Button(h, { props: { disabled: anyBusy }, onPress: props.onDownload })
-                .class(ui.primaryPill)
-                .attr('aria-label', `Download ${info.label} voice`)
-                .children(downloadIcon(h), isBusy ? 'Downloading…' : 'Download'),
-      ),
+      h.span.class(ui.statusPillMuted).children('OS voice'),
     )
 }
 
-const renderWhisperRow = <Msg>(
+const renderLlmRows = <Msg>(
   h: Html.H<Msg>,
   props: {
-    readonly whisperCached: boolean
+    readonly localStatus: LocalAiStatus
+    readonly offlineLlmCached: boolean
     readonly busyModelId: string | null
-    readonly onDownload: Msg
-    readonly onRemove: Msg
+    readonly downloadPercent: number | null
+    readonly onEnableLocalAi: Msg
+    readonly onDownloadOfflineLlm: Msg
+    readonly onRemoveOfflineLlm: Msg
   },
-) => {
-  const isBusy = props.busyModelId === 'stt:whisper' || props.busyModelId === 'pack:trip'
-  const anyBusy = props.busyModelId !== null
-  return h.div.class(ui.modelRow).children(
-    h.div
-      .class(ui.modelInfo)
-      .children(
-        h.div
-          .class('flex items-center flex-nowrap gap-1.5 min-w-0')
-          .children(
-            h.span.class(props.whisperCached ? ui.dotReady : ui.dotMuted).attr('aria-hidden', 'true'),
-            h.span.class(ui.modelName).children('Whisper Small (Multilingual)'),
-          ),
-        h.span
-          .class(ui.modelMeta)
-          .children(
-            `~${String(WHISPER_SIZE_MB)} MB, offline hold-to-talk for all ${String(SUPPORTED_LANGUAGES.length)} languages`,
-          ),
-      ),
-    h.div.class('flex items-center gap-1.5 shrink-0').children(
-      props.whisperCached
-        ? [
-            h.span.class(ui.statusPillLive).children(checkIcon(h), 'Loaded'),
-            Button(h, { props: { disabled: anyBusy }, onPress: props.onRemove })
-              .class(ui.removePill)
-              .attr('aria-label', 'Remove Whisper voice input')
-              .children(trashIcon(h), 'Remove'),
-          ]
-        : Button(h, { props: { disabled: anyBusy }, onPress: props.onDownload })
-            .class(ui.primaryPill)
-            .attr('aria-label', 'Download Whisper voice input')
-            .children(downloadIcon(h), isBusy ? 'Downloading…' : 'Download'),
-    ),
-  )
-}
-
-const renderLlmRows = <Msg>(h: Html.H<Msg>, localStatus: LocalAiStatus, onEnableLocalAi: Msg) =>
-  h.div
-    .class('grid gap-2')
-    .children(
+) =>
+  h.div.class('grid gap-2').children(
+    renderDownloadablePackRow(h, {
+      title: 'Qwen3 0.6B (Offline LLM)',
+      subtitle: `~${String(OFFLINE_LLM_SIZE_MB)} MB, works on iOS Safari, Android, Firefox & Desktop`,
+      isCached: props.offlineLlmCached,
+      isBusy: props.busyModelId === 'llm:qwen',
+      anyBusy: props.busyModelId !== null,
+      downloadPercent: props.busyModelId === 'llm:qwen' ? props.downloadPercent : null,
+      downloadAriaLabel: 'Download offline translator model',
+      removeAriaLabel: 'Remove offline translator model',
+      onDownload: props.onDownloadOfflineLlm,
+      onRemove: props.onRemoveOfflineLlm,
+    }),
+    props.localStatus !== 'unavailable' &&
       h.div
         .class(ui.modelRow)
         .children(
@@ -127,40 +172,22 @@ const renderLlmRows = <Msg>(h: Html.H<Msg>, localStatus: LocalAiStatus, onEnable
               h.div
                 .class('flex items-center flex-nowrap gap-1.5 min-w-0')
                 .children(
-                  h.span.class(localStatus === 'ready' ? ui.dotReady : ui.dotMuted).attr('aria-hidden', 'true'),
-                  h.span.class(ui.modelName).children('Chrome On-device AI'),
+                  h.span.class(props.localStatus === 'ready' ? ui.dotReady : ui.dotMuted).attr('aria-hidden', 'true'),
+                  h.span.class(ui.modelName).children('Chrome built-in AI'),
                 ),
-              h.span.class(ui.modelMeta).children('Built-in browser Gemini Nano translator'),
+              h.span.class(ui.modelMeta).children('0 MB browser-native Gemini Nano & Translator'),
             ),
           h.div
             .class('flex items-center gap-1.5 shrink-0')
             .children(
-              localStatus === 'ready'
+              props.localStatus === 'ready'
                 ? h.span.class(ui.statusPillLive).children(checkIcon(h), 'Ready')
-                : localStatus === 'downloadable'
-                  ? Button(h, { onPress: onEnableLocalAi }).class(ui.statusPillButton).children('Enable')
-                  : localStatus === 'downloading'
-                    ? h.span.class(ui.statusPillLive).children('Downloading…')
-                    : h.span.class(ui.statusPillMuted).children('Unavailable'),
+                : props.localStatus === 'downloadable'
+                  ? Button(h, { onPress: props.onEnableLocalAi }).class(ui.statusPillButton).children('Enable')
+                  : h.span.class(ui.statusPillLive).children('Downloading…'),
             ),
         ),
-      h.div
-        .class(ui.modelRow)
-        .children(
-          h.div
-            .class(ui.modelInfo)
-            .children(
-              h.div
-                .class('flex items-center flex-nowrap gap-1.5 min-w-0')
-                .children(
-                  h.span.class(ui.dotReady).attr('aria-hidden', 'true'),
-                  h.span.class(ui.modelName).children('Alibaba Cloud backup'),
-                ),
-              h.span.class(ui.modelMeta).children('Used for photo translation, Cloud deep, or fallback'),
-            ),
-          h.span.class(ui.statusPillMuted).children('Active'),
-        ),
-    )
+  )
 
 const renderTripPackBanner = <Msg>(
   h: Html.H<Msg>,
@@ -194,8 +221,10 @@ export const renderModelsContent = <Msg>(
     readonly activeLanguages: ReadonlyArray<LanguageCode>
     readonly cachedVoices: ReadonlyArray<LanguageCode>
     readonly whisperCached: boolean
+    readonly offlineLlmCached: boolean
     readonly localStatus: LocalAiStatus
     readonly busyModelId: string | null
+    readonly downloadPercent: number | null
     readonly handlers: ModelsPanelHandlers<Msg>
   },
 ) => {
@@ -215,6 +244,33 @@ export const renderModelsContent = <Msg>(
       onDownloadTripPack: props.handlers.onDownloadTripPack,
     }),
     h.div.class(ui.sheetSection).children(
+      h.span.class(ui.sheetSectionLabel).children('Offline translator'),
+      renderLlmRows(h, {
+        localStatus: props.localStatus,
+        offlineLlmCached: props.offlineLlmCached,
+        busyModelId: props.busyModelId,
+        downloadPercent: props.downloadPercent,
+        onEnableLocalAi: props.handlers.onEnableLocalAi,
+        onDownloadOfflineLlm: props.handlers.onDownloadOfflineLlm,
+        onRemoveOfflineLlm: props.handlers.onRemoveOfflineLlm,
+      }),
+    ),
+    h.div.class(ui.sheetSection).children(
+      h.span.class(ui.sheetSectionLabel).children('Voice input (Speech-to-Text)'),
+      renderDownloadablePackRow(h, {
+        title: 'Whisper Base (Multilingual)',
+        subtitle: `~${String(WHISPER_SIZE_MB)} MB, offline hold-to-talk for all ${String(SUPPORTED_LANGUAGES.length)} languages`,
+        isCached: props.whisperCached,
+        isBusy: props.busyModelId === 'stt:whisper' || props.busyModelId === 'pack:trip',
+        anyBusy: props.busyModelId !== null,
+        downloadPercent: props.busyModelId === 'stt:whisper' ? props.downloadPercent : null,
+        downloadAriaLabel: 'Download Whisper voice input',
+        removeAriaLabel: 'Remove Whisper voice input',
+        onDownload: props.handlers.onDownloadWhisper,
+        onRemove: props.handlers.onRemoveWhisper,
+      }),
+    ),
+    h.div.class(ui.sheetSection).children(
       h.span.class(ui.sheetSectionLabel).children('Voice output (Text-to-Speech)'),
       h.div.class('grid gap-2').children(
         ...props.activeLanguages.map((code) =>
@@ -228,20 +284,5 @@ export const renderModelsContent = <Msg>(
         ),
       ),
     ),
-    h.div.class(ui.sheetSection).children(
-      h.span.class(ui.sheetSectionLabel).children('Voice input (Speech-to-Text)'),
-      renderWhisperRow(h, {
-        whisperCached: props.whisperCached,
-        busyModelId: props.busyModelId,
-        onDownload: props.handlers.onDownloadWhisper,
-        onRemove: props.handlers.onRemoveWhisper,
-      }),
-    ),
-    h.div
-      .class(ui.sheetSection)
-      .children(
-        h.span.class(ui.sheetSectionLabel).children('Translator AI'),
-        renderLlmRows(h, props.localStatus, props.handlers.onEnableLocalAi),
-      ),
   )
 }
