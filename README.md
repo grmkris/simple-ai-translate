@@ -1,6 +1,6 @@
 # Pocket Translate (`simple-ai-translate`)
 
-A 100% local-first, offline-capable pocket interpreter that runs translation, situational reply drafting, speech-to-text, and neural voices directly on your device — no cloud AI APIs, no accounts, no server secrets.
+A 100% local-first, offline travel helper that translates, phrases natural replies, transcribes speech, and speaks neural voices directly on your device — no cloud AI APIs, no accounts, no roaming needed.
 
 Live demo: **[t.kris.gg](https://t.kris.gg)**
 

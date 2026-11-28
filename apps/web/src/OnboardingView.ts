@@ -38,9 +38,9 @@ interface PackChoice {
 }
 
 const PACK_CHOICES: ReadonlyArray<PackChoice> = [
-  { id: 'fast-translate', title: 'Fast Translator', tag: '29 languages', size: '106 MB' },
-  { id: 'gemma-3-270m', title: 'Gemma 3 270M', tag: 'Lite AI', size: '275 MB' },
-  { id: 'qwen3-0.6b', title: 'Qwen3 0.6B', tag: 'Balanced AI', size: '550 MB' },
+  { id: 'fast-translate', title: 'Fast Translator', tag: 'Quick translations · 29 languages', size: '106 MB' },
+  { id: 'gemma-3-270m', title: 'Gemma 3 270M', tag: 'Translate & reply · Lite', size: '275 MB' },
+  { id: 'qwen3-0.6b', title: 'Qwen3 0.6B', tag: 'Translate & reply · 31 languages', size: '550 MB' },
 ]
 
 const renderBrandMark = <Msg>(h: Html.H<Msg>) =>
@@ -61,8 +61,10 @@ const renderWelcomeStep = <Msg>(h: Html.H<Msg>, props: OnboardingScreenProps<Msg
           .children(
             h.h1
               .class('text-[30px] sm:text-[34px] font-semibold tracking-[-0.035em] leading-[1.08] text-ink')
-              .children('On-device translation.'),
-            h.p.class('text-[15px] text-ink-muted leading-[1.45]').children('Private. Offline. No cloud.'),
+              .children('Your offline travel helper.'),
+            h.p
+              .class('text-[15px] text-ink-muted leading-[1.45]')
+              .children('Translate, phrase replies, and speak — privately on your device.'),
           ),
         h.div
           .class(
@@ -180,8 +182,10 @@ const renderDownloadStep = <Msg>(h: Html.H<Msg>, props: OnboardingScreenProps<Ms
             .children(
               h.h1
                 .class('text-[28px] sm:text-[32px] font-semibold tracking-[-0.035em] leading-[1.1] text-ink')
-                .children('Choose a model.'),
-              h.p.class('text-[15px] text-ink-muted leading-[1.4]').children('Downloaded once. Saved on this device.'),
+                .children('Download a local model.'),
+              h.p
+                .class('text-[15px] text-ink-muted leading-[1.4]')
+                .children('Saved once on your phone. Works anywhere.'),
             ),
           h.div
             .class('w-full p-1.5 rounded-[20px] bg-surface shadow-card grid gap-1 onboard-rise onboard-delay-1')

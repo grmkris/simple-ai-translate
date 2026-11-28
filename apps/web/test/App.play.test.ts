@@ -90,11 +90,11 @@ describe('App play', () => {
 
       yield* Effect.gen(function* () {
         const play = yield* HtmlPlay.make(App, {})
-        yield* play.expect(Locator.text('On-device translation.')).toExist()
+        yield* play.expect(Locator.text('Your offline travel helper.')).toExist()
         yield* play.expect(HtmlLocator.role('button', { name: 'Settings and offline models' })).toBeAbsent()
         yield* play.expect(HtmlLocator.role('button', { name: 'Hold to speak English' })).toBeAbsent()
         yield* play.click(HtmlLocator.role('button', { name: 'Continue' }))
-        yield* play.expect(Locator.text('Choose a model.')).toExist()
+        yield* play.expect(Locator.text('Download a local model.')).toExist()
         yield* play.click(HtmlLocator.role('button', { name: /Gemma 3 270M/u }))
         yield* play.click(HtmlLocator.role('button', { name: 'Download Gemma 3 270M' }))
         yield* play.expect(HtmlLocator.role('button', { name: 'Settings and offline models' })).toExist()
