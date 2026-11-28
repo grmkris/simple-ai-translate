@@ -27,6 +27,7 @@ Complete and verified:
   - Added lightweight `Xenova/opus-mt-en-mul` / `Xenova/opus-mt-mul-en` (`q8`, ~106 MB) covering 29 languages for fast direct translation on mobile CPU, keeping `Qwen3-0.6B-ONNX` as an optional Smart Drafting tier and fixing its WASM `dtype` (`int8` ~589 MB instead of `q4` 876 MB).
 - **QR-Code Local Wi-Fi WebRTC Nearby Share (`ShareRoom` DO + `WebRtcShare.ts` + `NearbySheetView.ts`)**:
   - Added an ephemeral Alchemy v2 Cloudflare Durable Object (`ShareRoom`) for SDP/ICE signaling under `/api/share/rooms` (verified in real `workerd` native tests) and a WebRTC `RTCDataChannel` streaming engine (`64 KB` chunks) to beam cached offline models AND photos/files directly phone-to-phone over local Wi-Fi via QR code (`/?share=XXXXXX`).
+  - Upgraded `@huggingface/transformers` to `4.3.2` (unlocking Transformers.js v4 / Gemma 4 / WebGPU improvements) and omitted unreachable bundled `ort-wasm-simd-threaded*.wasm` fallback copies from `apps/web/dist/assets/` (saving ~62 MB of dead Cloudflare Static Assets; ONNX Runtime WASM loads from CDN and caches in `transformers-cache`).
 - **Verification & Live Deploy**: Full `heavy --wait bun run check` gate + Playwright mobile (`390×844`) & desktop (`1280×800`) verification + live Cloudflare Workers `dev` and `prod` (`https://t.kris.gg`) deploys.
 
 ## Next
