@@ -8,19 +8,14 @@ import {
 import { Cause, Effect, Match, Option, Queue, Schema, Stream } from 'effect'
 import {
   acquireReadyWorker,
-  hasCacheEntry,
+  isModelMarkedReady,
   makeLazyModelWorker,
   makeWorkerHandle,
+  modelReadyKey,
   sendWorkerAck,
   type DownloadProgress,
 } from '../workers/webgpu.ts'
-import {
-  LOCAL_LLM_IDS,
-  LOCAL_LLM_SPECS,
-  matchesLocalLlmCacheUrl,
-  resolveActiveLocalLlm,
-  type LocalLlmId,
-} from './LocalLlmCatalog.ts'
+import { LOCAL_LLM_IDS, LOCAL_LLM_SPECS, resolveActiveLocalLlm, type LocalLlmId } from './LocalLlmCatalog.ts'
 
 const CACHE_NAME = 'transformers-cache'
 
@@ -45,7 +40,7 @@ export const listCachedLocalLlmsInCache = async (): Promise<ReadonlyArray<LocalL
   const checks = await Promise.all(
     LOCAL_LLM_IDS.map(async (modelId) => ({
       modelId,
-      cached: await hasCacheEntry(CACHE_NAME, (url) => matchesLocalLlmCacheUrl(modelId, url) && url.endsWith('.onnx')),
+      cached: await isModelMarkedReady(CACHE_NAME, modelReadyKey('llm', modelId)),
     })),
   )
   return checks.filter((entry) => entry.cached).map((entry) => entry.modelId)

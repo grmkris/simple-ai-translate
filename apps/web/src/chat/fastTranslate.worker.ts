@@ -2,10 +2,13 @@ import { Match, Option, Schema } from 'effect'
 import { clearPartialDownloads, installResumableFetch } from '../workers/resumableFetch.ts'
 import {
   bindWorkerHandler,
+  clearModelReady,
   deleteCacheEntries,
   handleWorkerCacheMeta,
-  hasCacheEntry,
+  isModelMarkedReady,
   makeWorkerProgressReporter,
+  markModelReady,
+  modelReadyKey,
   postWorkerMessage,
 } from '../workers/webgpu.ts'
 
@@ -53,13 +56,15 @@ const extractTranslatedText = (value: unknown): string => {
   return ''
 }
 
-const isFastTranslateCached = () =>
-  hasCacheEntry(CACHE_NAME, (url) => url.includes('opus-mt-') && url.endsWith('.onnx'))
+const FAST_TRANSLATE_READY_KEY = modelReadyKey('fast-translate')
+
+const isFastTranslateCached = () => isModelMarkedReady(CACHE_NAME, FAST_TRANSLATE_READY_KEY)
 
 const clearFastTranslateCache = async (): Promise<void> => {
   loadedModels.clear()
   await Promise.all([
     deleteCacheEntries(CACHE_NAME, (url) => url.includes('opus-mt-')),
+    clearModelReady(CACHE_NAME, FAST_TRANSLATE_READY_KEY),
     clearPartialDownloads('opus-mt-'),
   ])
 }
@@ -74,6 +79,9 @@ const loadDirection = (modelId: string, requestId: string): Promise<RunTranslate
       dtype: 'q8',
       progress_callback: makeWorkerProgressReporter(requestId, 108_000_000),
     })
+    if (modelId === EN_TO_MUL_ID) {
+      await markModelReady(CACHE_NAME, FAST_TRANSLATE_READY_KEY)
+    }
     return async (input: string) => {
       const result: unknown = await translator(input)
       return extractTranslatedText(result)

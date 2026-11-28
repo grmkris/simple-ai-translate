@@ -359,6 +359,41 @@ export const hasWebGpu = async (): Promise<boolean> => {
   }
 }
 
+const MODEL_READY_PREFIX = 'https://model-ready.local/'
+
+export const modelReadyKey = (kind: 'llm' | 'fast-translate' | 'whisper', id?: string): string =>
+  id !== undefined ? `${kind}/${id}` : kind
+
+export const markModelReady = async (cacheName: string, key: string): Promise<void> => {
+  if (typeof caches === 'undefined') return
+  try {
+    const cache = await caches.open(cacheName)
+    await cache.put(`${MODEL_READY_PREFIX}${key}`, new Response('ready', { status: 200 }))
+  } catch {
+    return
+  }
+}
+
+export const clearModelReady = async (cacheName: string, key: string): Promise<void> => {
+  if (typeof caches === 'undefined') return
+  try {
+    const cache = await caches.open(cacheName)
+    await cache.delete(`${MODEL_READY_PREFIX}${key}`)
+  } catch {
+    return
+  }
+}
+
+export const isModelMarkedReady = async (cacheName: string, key: string): Promise<boolean> => {
+  if (typeof caches === 'undefined') return false
+  try {
+    const cache = await caches.open(cacheName)
+    return (await cache.match(`${MODEL_READY_PREFIX}${key}`)) !== undefined
+  } catch {
+    return false
+  }
+}
+
 export const hasCacheEntry = async (cacheName: string, predicate: (url: string) => boolean): Promise<boolean> => {
   if (typeof caches === 'undefined') return false
   try {

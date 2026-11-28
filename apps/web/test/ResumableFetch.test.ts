@@ -1,6 +1,10 @@
 import { describe, expect, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import { makeResumableFetch, type ChunkStore, type FetchLike } from '../src/workers/resumableFetch.ts'
+import { clearModelReady, isModelMarkedReady, markModelReady, modelReadyKey } from '../src/workers/webgpu.ts'
+
+const cacheKey = (req: RequestInfo | URL): string =>
+  typeof req === 'string' ? req : req instanceof URL ? req.href : req.url
 
 const makeMemoryStore = () => {
   const chunks = new Map<number, Uint8Array>()
@@ -133,6 +137,38 @@ describe('OPFS resumable parallel Range fetcher', () => {
         'https://huggingface.co/onnx-community/gemma-3-270m-it-ONNX/resolve/main/tokenizer.json|none',
         'https://huggingface.co/onnx-community/gemma-3-270m-it-ONNX/resolve/main/onnx/model_q4.onnx_data|bytes=0-0',
       ])
+    }),
+  )
+
+  it.effect('treats a partial .onnx graph cache as not ready until the explicit completion marker is written', () =>
+    Effect.promise(async () => {
+      const entries = new Map<string, Response>()
+      entries.set(
+        'https://huggingface.co/onnx-community/gemma-3-270m-it-ONNX/resolve/main/onnx/model_q4.onnx',
+        new Response(new Uint8Array([1, 2, 3])),
+      )
+      const fakeCache = {
+        match: async (req: RequestInfo | URL) => entries.get(cacheKey(req)),
+        put: async (req: RequestInfo | URL, res: Response) => {
+          entries.set(cacheKey(req), res)
+        },
+        delete: async (req: RequestInfo | URL) => entries.delete(cacheKey(req)),
+      }
+      const prevCaches = globalThis.caches
+      Object.defineProperty(globalThis, 'caches', {
+        configurable: true,
+        value: { open: async () => fakeCache },
+      })
+      try {
+        const key = modelReadyKey('llm', 'gemma-3-270m')
+        expect(await isModelMarkedReady('transformers-cache', key)).toBe(false)
+        await markModelReady('transformers-cache', key)
+        expect(await isModelMarkedReady('transformers-cache', key)).toBe(true)
+        await clearModelReady('transformers-cache', key)
+        expect(await isModelMarkedReady('transformers-cache', key)).toBe(false)
+      } finally {
+        Object.defineProperty(globalThis, 'caches', { configurable: true, value: prevCaches })
+      }
     }),
   )
 })

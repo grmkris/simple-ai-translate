@@ -6,9 +6,10 @@ import {
   type PromptApi,
 } from '../chat/PromptApi.ts'
 import {
-  hasCacheEntry,
   hasWebGpu,
+  isModelMarkedReady,
   makeListenerStream,
+  modelReadyKey,
   requestWorker,
   sendWorkerAck,
   type DownloadProgress,
@@ -213,11 +214,7 @@ const stopRecorderToBlob = (recorder: MediaRecorder, stream: MediaStream, chunks
     recorder.stop()
   })
 
-const isWhisperInCache = () =>
-  hasCacheEntry(
-    'transformers-cache',
-    (url) => (url.includes('whisper-base') || url.includes('whisper-small')) && url.endsWith('.onnx'),
-  )
+const isWhisperInCache = () => isModelMarkedReady('transformers-cache', modelReadyKey('whisper'))
 
 const abortSession = (current: ActiveSession) => {
   if (current.kind === 'browser-speech') {

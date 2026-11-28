@@ -7,7 +7,7 @@ import {
   type ChatStreamEvent,
 } from '@simple-ai-translate/protocol'
 import { Effect, Option, Schema, Stream } from 'effect'
-import { hasCacheEntry, requestWorker } from '../workers/webgpu.ts'
+import { isModelMarkedReady, modelReadyKey, requestWorker } from '../workers/webgpu.ts'
 import { makeTextWorkerClient, type SingleWorkerClient } from './LocalLlmClient.ts'
 
 const CACHE_NAME = 'transformers-cache'
@@ -20,8 +20,7 @@ const decodeTranslatedEvent = Schema.decodeUnknownOption(TranslatedEvent)
 
 export type FastTranslateClient = SingleWorkerClient
 
-export const isFastTranslateInCache = () =>
-  hasCacheEntry(CACHE_NAME, (url) => url.includes('opus-mt-') && url.endsWith('.onnx'))
+export const isFastTranslateInCache = () => isModelMarkedReady(CACHE_NAME, modelReadyKey('fast-translate'))
 
 const canCoverTargets = (request: ChatRequest): boolean =>
   allTargetLanguagesOf(request).every((code) => code === 'en' || LANGUAGES[code].opusCode !== undefined)

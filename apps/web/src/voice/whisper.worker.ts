@@ -1,11 +1,14 @@
 import { Option, Schema } from 'effect'
 import { clearPartialDownloads, installResumableFetch } from '../workers/resumableFetch.ts'
 import {
+  clearModelReady,
   deleteCacheEntries,
   handleWorkerCacheMeta,
-  hasCacheEntry,
   hasWebGpu,
+  isModelMarkedReady,
   makeWorkerProgressReporter,
+  markModelReady,
+  modelReadyKey,
   postWorkerMessage,
 } from '../workers/webgpu.ts'
 
@@ -39,13 +42,15 @@ interface LoadedWhisper {
 
 let loadedPromise: Promise<LoadedWhisper> | undefined
 
-const isCachedInStorage = () =>
-  hasCacheEntry(CACHE_NAME, (url) => url.includes('whisper-base') && url.endsWith('.onnx'))
+const WHISPER_READY_KEY = modelReadyKey('whisper')
+
+const isCachedInStorage = () => isModelMarkedReady(CACHE_NAME, WHISPER_READY_KEY)
 
 const clearFromStorage = async (): Promise<void> => {
   loadedPromise = undefined
   await Promise.all([
     deleteCacheEntries(CACHE_NAME, (url) => url.includes('whisper-base') || url.includes('whisper-small')),
+    clearModelReady(CACHE_NAME, WHISPER_READY_KEY),
     clearPartialDownloads('whisper-base'),
   ])
 }
@@ -75,6 +80,7 @@ const loadWhisper = async (id: string): Promise<LoadedWhisper> => {
       dtype,
       progress_callback: makeWorkerProgressReporter(id, 78_000_000),
     })
+    await markModelReady(CACHE_NAME, WHISPER_READY_KEY)
     return {
       backend: device,
       run: async (audio, language) => {

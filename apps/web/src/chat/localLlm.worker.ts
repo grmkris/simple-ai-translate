@@ -2,10 +2,13 @@ import { Match, Schema } from 'effect'
 import { clearPartialDownloads, installResumableFetch } from '../workers/resumableFetch.ts'
 import {
   bindWorkerHandler,
+  clearModelReady,
   deleteCacheEntries,
-  hasCacheEntry,
   hasWebGpu,
+  isModelMarkedReady,
   makeWorkerProgressReporter,
+  markModelReady,
+  modelReadyKey,
   postWorkerMessage,
 } from '../workers/webgpu.ts'
 import {
@@ -52,7 +55,7 @@ let activeModelId: LocalLlmId | undefined
 let loadedPromise: Promise<LoadedLlm> | undefined
 
 const isModelCached = (modelId: LocalLlmId): Promise<boolean> =>
-  hasCacheEntry(CACHE_NAME, (url) => matchesLocalLlmCacheUrl(modelId, url) && url.endsWith('.onnx'))
+  isModelMarkedReady(CACHE_NAME, modelReadyKey('llm', modelId))
 
 const listCachedModels = async (): Promise<ReadonlyArray<LocalLlmId>> => {
   const results = await Promise.all(LOCAL_LLM_IDS.map(async (id) => ({ id, cached: await isModelCached(id) })))
@@ -76,6 +79,7 @@ const clearModelFromStorage = async (modelId: LocalLlmId): Promise<void> => {
   if (activeModelId === modelId) await unloadActive()
   await Promise.all([
     deleteCacheEntries(CACHE_NAME, (url) => matchesLocalLlmCacheUrl(modelId, url)),
+    clearModelReady(CACHE_NAME, modelReadyKey('llm', modelId)),
     clearPartialDownloads(LOCAL_LLM_SPECS[modelId].cacheMatch),
   ])
 }
@@ -205,12 +209,18 @@ const loadModel = async (modelId: LocalLlmId, id: string): Promise<LoadedLlm> =>
       : loadTextGenerationModel(spec, device, onProgress)
   }
 
-  try {
-    return await loadOn(backend)
-  } catch {
-    if (backend === 'wasm') throw new Error(`Could not initialize offline ${spec.label} engine.`)
-    return await loadOn('wasm')
+  const loadWithFallback = async (): Promise<LoadedLlm> => {
+    try {
+      return await loadOn(backend)
+    } catch {
+      if (backend === 'wasm') throw new Error(`Could not initialize offline ${spec.label} engine.`)
+      return await loadOn('wasm')
+    }
   }
+
+  const loaded = await loadWithFallback()
+  await markModelReady(CACHE_NAME, modelReadyKey('llm', modelId))
+  return loaded
 }
 
 const ensureLoaded = async (modelId: LocalLlmId, id: string): Promise<LoadedLlm> => {
