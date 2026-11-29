@@ -294,7 +294,7 @@ const micLabelFor = (
   if (isTranscribing) return compact ? '…' : 'Transcribing…'
   if (isRecording) {
     if (compact) return ''
-    if (handsFree) return 'Tap to translate'
+    if (handsFree) return 'Tap to stop'
     if (releaseMode === 'cancel') return 'Cancel'
     if (releaseMode === 'draft') return 'Draft'
     return 'Listening…'
@@ -308,9 +308,9 @@ const micAriaLabelFor = (
   isTranscribing: boolean,
   handsFree: boolean,
 ): string => {
-  if (isRecording) return handsFree ? 'Tap to translate' : `Listening in ${LANGUAGE_LABELS[code]}`
+  if (isRecording) return handsFree ? 'Tap to stop' : `Listening in ${LANGUAGE_LABELS[code]}`
   if (isTranscribing) return 'Transcribing…'
-  return `Hold to speak ${LANGUAGE_LABELS[code]}`
+  return `Tap or hold to speak ${LANGUAGE_LABELS[code]}`
 }
 
 const micToneClassFor = (isRecording: boolean, releaseMode: VoiceReleaseMode): string => {

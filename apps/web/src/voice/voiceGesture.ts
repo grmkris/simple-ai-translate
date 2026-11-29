@@ -17,23 +17,23 @@ export type DesktopShortcut =
   | { readonly _tag: 'FinishVoice' }
 
 const GESTURE_THRESHOLD_PX = 50
-const QUICK_TAP_MS = 280
+const QUICK_TAP_MS = 300
+const QUICK_TAP_SLOP_PX = 20
 
 export const defaultVoiceReleaseMode = (voiceAutoSend: boolean): 'send' | 'edit' => (voiceAutoSend ? 'send' : 'edit')
 
-export const isQuickMouseTap = (
-  pointerType: string,
+export const isQuickVoiceTap = (
   origin: PointerPoint | null,
   releasePoint: PointerPoint | undefined,
   pressAt: number,
   releaseAt: number | undefined,
 ): boolean => {
-  if (pointerType !== 'mouse' || releaseAt === undefined) return false
+  if (releaseAt === undefined) return false
   const elapsed = releaseAt - pressAt
   if (elapsed >= QUICK_TAP_MS) return false
   if (origin === null || releasePoint === undefined) return true
   const dist = Math.hypot(releasePoint.x - origin.x, releasePoint.y - origin.y)
-  return dist < 16
+  return dist < QUICK_TAP_SLOP_PX
 }
 
 export const resolveVoiceReleaseMode = (

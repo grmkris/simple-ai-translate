@@ -50,7 +50,7 @@ import {
 import { renderAppShell } from './AppShellView.ts'
 import { appSubscriptions } from './AppSubscriptions.ts'
 import { LOCAL_LLM_SPECS } from './chat/LocalLlmCatalog.ts'
-import { defaultVoiceReleaseMode, isQuickMouseTap, resolveVoiceReleaseMode } from './voice/voiceGesture.ts'
+import { defaultVoiceReleaseMode, isQuickVoiceTap, resolveVoiceReleaseMode } from './voice/voiceGesture.ts'
 import { STARTING_DOWNLOAD_PROGRESS } from './workers/webgpu.ts'
 
 export const App = Html.component({
@@ -274,7 +274,7 @@ export const App = Html.component({
       ReleasedHoldVoice: ($, { x, y, at }) => {
         if ($.model.voicePhase !== 'recording' || $.model.voiceHandsFree) return $.model
         const point = x !== undefined && y !== undefined ? { x, y } : undefined
-        if (isQuickMouseTap($.model.voicePointerType, $.model.voicePressOrigin, point, $.model.voicePressAt, at)) {
+        if (isQuickVoiceTap($.model.voicePressOrigin, point, $.model.voicePressAt, at)) {
           return $.evolve({
             voiceHandsFree: true,
             voicePressOrigin: null,
