@@ -1,11 +1,6 @@
 import { Button } from '@effect/ui-kit'
 import type { Html } from '@effect/ui/html'
-import {
-  LANGUAGES,
-  MAX_EXTRA_TARGET_LANGUAGES,
-  SUPPORTED_LANGUAGES,
-  localVoicePackOf,
-} from '@simple-ai-translate/protocol'
+import { LANGUAGES, MAX_EXTRA_TARGET_LANGUAGES, SUPPORTED_LANGUAGES } from '@simple-ai-translate/protocol'
 import type { LanguageCode } from '@simple-ai-translate/protocol'
 import type { LanguagePickerSlot } from './AppModel.ts'
 import { checkIcon, searchIcon } from './Icons.ts'
@@ -23,8 +18,6 @@ export interface LanguagePickerProps<Msg> {
   readonly activeLanguages: ReadonlyArray<LanguageCode>
   readonly nativeLanguage: LanguageCode
   readonly targetLanguage: LanguageCode
-  readonly extraTargetLanguages: ReadonlyArray<LanguageCode>
-  readonly cachedVoices: ReadonlyArray<LanguageCode>
   readonly query: string
   readonly handlers: LanguagePickerHandlers<Msg>
 }
@@ -46,26 +39,6 @@ const matchesLanguage = (code: LanguageCode, normalizedQuery: string): boolean =
   )
 }
 
-const renderOptionMeta = <Msg>(
-  h: Html.H<Msg>,
-  props: {
-    readonly code: LanguageCode
-    readonly isMicsMode: boolean
-    readonly isSelected: boolean
-    readonly isCached: boolean
-    readonly canAddMore: boolean
-  },
-) => {
-  if (props.isMicsMode) {
-    if (props.isSelected) return checkIcon(h)
-    return h.span.class('text-[12px] text-ink-muted font-medium').children(props.canAddMore ? '+ Mic' : 'Max 4')
-  }
-  const pack = localVoicePackOf(props.code)
-  if (pack === undefined) return h.span.class('text-[12px] text-ink-muted').children('OS voice')
-  if (props.isCached) return h.span.class(ui.statusPillLive).children('Offline')
-  return h.span.class('text-[12px] text-ink-muted tabular-nums').children(`${String(pack.sizeMb)} MB`)
-}
-
 const renderLanguageOption = <Msg>(
   h: Html.H<Msg>,
   props: {
@@ -73,17 +46,12 @@ const renderLanguageOption = <Msg>(
     readonly activeLanguages: ReadonlyArray<LanguageCode>
     readonly isMicsMode: boolean
     readonly isSelected: boolean
-    readonly isCached: boolean
     readonly canAddMore: boolean
     readonly onSelect: Msg
   },
 ) => {
   const info = LANGUAGES[props.code]
-  const dotClass = props.isSelected
-    ? micDotClass(props.code, props.activeLanguages)
-    : props.isCached
-      ? ui.dotReady
-      : ui.dotMuted
+  const dotClass = props.isSelected ? micDotClass(props.code, props.activeLanguages) : ui.dotMuted
   return Button(h, { onPress: props.onSelect })
     .key(props.code)
     .class(
@@ -106,7 +74,13 @@ const renderLanguageOption = <Msg>(
         ),
       h.div
         .class('flex items-center gap-2 shrink-0')
-        .children(renderOptionMeta(h, props), !props.isMicsMode && props.isSelected && checkIcon(h)),
+        .children(
+          props.isMicsMode
+            ? props.isSelected
+              ? checkIcon(h)
+              : h.span.class('text-[12px] text-ink-muted font-medium').children(props.canAddMore ? '+ Mic' : 'Max 4')
+            : props.isSelected && checkIcon(h),
+        ),
     )
 }
 
@@ -176,7 +150,6 @@ export const renderLanguagePickerSheet = <Msg>(h: Html.H<Msg>, props: LanguagePi
                 activeLanguages: props.activeLanguages,
                 isMicsMode,
                 isSelected: isMicsMode ? props.activeLanguages.includes(code) : code === selectedCode,
-                isCached: props.cachedVoices.includes(code),
                 canAddMore,
                 onSelect: props.handlers.onSelect(code),
               }),

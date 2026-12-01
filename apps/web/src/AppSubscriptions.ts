@@ -5,20 +5,14 @@ import { Effect, Match, Stream } from 'effect'
 import { AppMessage } from './AppModel.ts'
 import type { AppModel } from './AppModel.ts'
 import { ChatTransport } from './chat/ChatClient.ts'
-import { isLocalLlmId } from './chat/LocalLlmCatalog.ts'
 import { SpeechInput } from './voice/SpeechInput.ts'
-import {
-  type DesktopShortcut,
-  windowPasteFilesStream,
-  windowPointerMoveStream,
-  windowShortcutStream,
-} from './voice/voiceGesture.ts'
+import { type DesktopShortcut, windowPointerMoveStream, windowShortcutStream } from './voice/voiceGesture.ts'
 
 const mapStreamEvent = (assistantId: string) =>
   Match.type<ChatStreamEvent>().pipe(
     Match.tag('Delta', ({ text }) => AppMessage.ReceivedStreamDelta({ assistantId, text })),
-    Match.tag('Done', ({ model, source, speakText, pronunciation, speakLanguage }) =>
-      AppMessage.CompletedStream({ assistantId, model, source, speakText, pronunciation, speakLanguage }),
+    Match.tag('Done', ({ model, speakText, speakLanguage }) =>
+      AppMessage.CompletedStream({ assistantId, model, speakText, speakLanguage }),
     ),
     Match.tag('Error', ({ message }) => AppMessage.FailedStream({ assistantId, message })),
     Match.exhaustive,
@@ -35,16 +29,10 @@ const mapDesktopShortcut = Match.type<DesktopShortcut>().pipe(
   Match.exhaustive,
 )
 
-const isTransportPackBusy = (busyModelId: string | null): boolean => {
-  if (busyModelId === null) return false
-  if (busyModelId === 'pack:fast-translate') return true
-  return busyModelId.startsWith('pack:') && isLocalLlmId(busyModelId.slice('pack:'.length))
-}
-
 const downloadProgressSub = (busyModelId: string | null) => {
-  if (isTransportPackBusy(busyModelId) && busyModelId !== null) {
+  if (busyModelId === 'pack:translator') {
     return Subscription.make(
-      `download-progress-${busyModelId}`,
+      'download-progress-translator',
       Stream.unwrap(
         Effect.gen(function* () {
           const transport = yield* ChatTransport
@@ -82,7 +70,7 @@ export const appSubscriptions = ({ model }: { readonly model: AppModel }) => {
         Stream.unwrap(
           Effect.gen(function* () {
             const transport = yield* ChatTransport
-            return transport.stream(active.request, model.selectedLocalLlm).pipe(
+            return transport.stream(active.request).pipe(
               Stream.map(mapStreamEvent(active.assistantId)),
               Stream.catch((error) =>
                 Stream.succeed(AppMessage.FailedStream({ assistantId: active.assistantId, message: error.reason })),
@@ -109,10 +97,6 @@ export const appSubscriptions = ({ model }: { readonly model: AppModel }) => {
     isHoldGesture &&
       HtmlSubscription.onDocument('pointerup', ({ x, y }) => AppMessage.ReleasedHoldVoice({ x, y, at: Date.now() })),
     isHoldGesture && HtmlSubscription.onDocument('pointercancel', () => AppMessage.CancelledHoldVoice()),
-    Subscription.make(
-      'window-paste-files',
-      windowPasteFilesStream().pipe(Stream.map((files) => AppMessage.PickedFiles({ files }))),
-    ),
     downloadProgressSub(model.busyModelId),
     anySheetOpen &&
       HtmlSubscription.onDocument('keydown', ({ key }) => {

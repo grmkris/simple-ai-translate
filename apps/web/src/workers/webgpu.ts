@@ -108,29 +108,25 @@ export interface LazyModelWorker {
   readonly remove: () => Promise<void>
 }
 
-export const makeWorkerHandle = (spawn: () => Worker) => {
-  let worker: Worker | undefined
-  let sequence = 0
-  return {
-    nextId: (prefix: string) => {
-      sequence += 1
-      return `${prefix}-${String(sequence)}`
-    },
-    ensureWorker: (): Worker => {
-      if (typeof Worker === 'undefined') throw new Error('Web Workers are unavailable in this browser.')
-      worker ??= spawn()
-      return worker
-    },
-  }
-}
-
 export const makeLazyModelWorker = (options: {
   readonly prefix: string
   readonly spawn: () => Worker
   readonly checkCache: () => Promise<boolean>
 }): LazyModelWorker => {
-  const { nextId, ensureWorker } = makeWorkerHandle(options.spawn)
+  let worker: Worker | undefined
+  let sequence = 0
   let cached = false
+
+  const nextId = (prefix: string) => {
+    sequence += 1
+    return `${prefix}-${String(sequence)}`
+  }
+
+  const ensureWorker = (): Worker => {
+    if (typeof Worker === 'undefined') throw new Error('Web Workers are unavailable in this browser.')
+    worker ??= options.spawn()
+    return worker
+  }
 
   const checkCached = async (): Promise<boolean> => {
     cached = await options.checkCache()
@@ -155,19 +151,6 @@ export const makeLazyModelWorker = (options: {
     },
   }
 }
-
-export const acquireReadyWorker = (
-  handle: LazyModelWorker,
-  options: { readonly hasImages: boolean; readonly notReadyReason: string; readonly imageReason: string },
-): Effect.Effect<Worker, string> =>
-  Effect.gen(function* () {
-    if (!(yield* Effect.promise(handle.isReady))) return yield* Effect.fail(options.notReadyReason)
-    if (options.hasImages) return yield* Effect.fail(options.imageReason)
-    return yield* Effect.try({
-      try: handle.ensureWorker,
-      catch: () => 'Web Workers are unavailable in this browser.',
-    })
-  })
 
 export const makeListenerStream = <T>(listeners: Set<(value: T) => void>): Stream.Stream<T> =>
   Stream.callback<T>((queue) => {
@@ -361,8 +344,7 @@ export const hasWebGpu = async (): Promise<boolean> => {
 
 const MODEL_READY_PREFIX = 'https://model-ready.local/'
 
-export const modelReadyKey = (kind: 'llm' | 'fast-translate' | 'whisper', id?: string): string =>
-  id !== undefined ? `${kind}/${id}` : kind
+export const modelReadyKey = (kind: 'fast-translate' | 'whisper'): string => kind
 
 export const markModelReady = async (cacheName: string, key: string): Promise<void> => {
   if (typeof caches === 'undefined') return
@@ -394,17 +376,6 @@ export const isModelMarkedReady = async (cacheName: string, key: string): Promis
   }
 }
 
-export const hasCacheEntry = async (cacheName: string, predicate: (url: string) => boolean): Promise<boolean> => {
-  if (typeof caches === 'undefined') return false
-  try {
-    const cache = await caches.open(cacheName)
-    const keys = await cache.keys()
-    return keys.some((req) => predicate(req.url))
-  } catch {
-    return false
-  }
-}
-
 export const deleteCacheEntries = async (cacheName: string, predicate: (url: string) => boolean): Promise<void> => {
   if (typeof caches === 'undefined') return
   try {
@@ -417,33 +388,5 @@ export const deleteCacheEntries = async (cacheName: string, predicate: (url: str
     }
   } catch {
     return
-  }
-}
-
-const isAsyncIterableKeys = (value: unknown): value is { readonly keys: () => AsyncIterable<string> } =>
-  typeof value === 'object' && value !== null && 'keys' in value && typeof value.keys === 'function'
-
-export const listStoredPiperIds = async (): Promise<ReadonlyArray<string>> => {
-  if (
-    typeof navigator === 'undefined' ||
-    !('storage' in navigator) ||
-    typeof navigator.storage.getDirectory !== 'function'
-  ) {
-    return []
-  }
-  try {
-    const root = await navigator.storage.getDirectory()
-    const dir = await root.getDirectoryHandle('piper')
-    if (!isAsyncIterableKeys(dir)) return []
-    const ids: string[] = []
-    for await (const name of dir.keys()) {
-      if (name.endsWith('.onnx')) {
-        const key = name.slice(0, -'.onnx'.length)
-        if (key.length > 0) ids.push(key)
-      }
-    }
-    return ids
-  } catch {
-    return []
   }
 }

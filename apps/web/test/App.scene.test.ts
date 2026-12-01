@@ -1,20 +1,20 @@
+import { Component } from '@effect/ui'
 import { Drawer, DrawerEvents } from '@effect/ui-kit'
 import { HtmlLocator, HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import { App } from '../src/App.ts'
-import { DownloadVoicePack, SpeakTranslation } from '../src/AppCommands.ts'
+import { DownloadOfflinePack, SpeakTranslation } from '../src/AppCommands.ts'
 import { INITIAL_APP_MODEL } from '../src/AppModel.ts'
 import { StickToBottom } from '../src/AppViews.ts'
 import { FocusTextarea } from '../src/ComposerView.ts'
 
-const MULTI_REPLY =
-  '===sl\nKje je vlak?\n~~~\nkyeh yeh vlahk\n---\nNatural everyday question.\n===zh\n火车在哪里？\n~~~\nhuǒchē zài nǎlǐ'
+const MULTI_REPLY = '===sl\nKje je vlak?\n===zh\n火车在哪里？'
 
 describe('App scene', () => {
   it.effect(
-    'renders single-row multi-mic dock, on-demand keyboard, Languages sheet, Settings sheet, and Speak control',
+    'renders single-row multi-mic dock, on-demand keyboard, Languages sheet, Settings Models sheet, and Speak control',
     () =>
       Effect.gen(function* () {
         const scene = yield* HtmlScene.make(App, {})
@@ -23,32 +23,27 @@ describe('App scene', () => {
             ...INITIAL_APP_MODEL,
             targetLanguage: 'sl',
             extraTargetLanguages: ['zh'],
-            localAiStatus: 'ready',
+            translatorCached: true,
             voiceSupported: true,
-            cachedVoices: ['en'],
+            inventoryLoaded: true,
+            historyLoaded: true,
             messages: [
               {
                 id: 'u-1',
                 role: 'user',
                 text: 'Where is the train?',
-                images: [],
                 status: 'done',
                 model: '',
-                source: 'local',
                 speakText: '',
-                pronunciation: '',
                 speakLanguage: 'en',
               },
               {
                 id: 'a-1',
                 role: 'assistant',
                 text: MULTI_REPLY,
-                images: [],
                 status: 'done',
-                model: 'gemini-nano',
-                source: 'local',
+                model: 'opus-mt',
                 speakText: 'Kje je vlak?',
-                pronunciation: 'kyeh yeh vlahk',
                 speakLanguage: 'sl',
               },
             ],
@@ -60,8 +55,6 @@ describe('App scene', () => {
           .expect(Locator.text('Kje je vlak?'))
           .toExist()
           .expect(Locator.text('火车在哪里？'))
-          .toExist()
-          .expect(Locator.text('huǒchē zài nǎlǐ'))
           .toExist()
           .expect(HtmlLocator.role('button', { name: 'Tap or hold to speak English' }))
           .toExist()
@@ -85,25 +78,13 @@ describe('App scene', () => {
           .expect(HtmlLocator.role('switch', { name: 'Auto-send voice translations', hidden: true }))
           .toExist()
           .click(HtmlLocator.role('tab', { name: 'Models (1)', hidden: true }))
-          .expect(Locator.text('Fast Translator (29 languages)'))
-          .toExist()
-          .expect(Locator.text('Gemma 3 270M'))
-          .toExist()
-          .expect(Locator.text('Qwen3 0.6B'))
-          .toExist()
-          .expect(Locator.text('Gemma 3 1B'))
-          .toExist()
-          .expect(Locator.text('Gemma 4 E2B'))
-          .toExist()
-          .expect(Locator.text('Piper Artur (CLARIN.SI), 63 MB'))
-          .toExist()
-          .expect(Locator.text('Piper Huayan, 63 MB'))
+          .expect(Locator.text('Offline Translator (30 languages)'))
           .toExist()
           .expect(Locator.text('Whisper Base (Multilingual)'))
           .toExist()
-          .click(HtmlLocator.role('button', { name: 'Download Slovenian voice', hidden: true }))
-          .expectExact(DownloadVoicePack)
-          .resolve(DownloadVoicePack, 'sl')
+          .click(HtmlLocator.role('button', { name: 'Download Whisper Base', hidden: true }))
+          .expectExact(DownloadOfflinePack)
+          .resolve(DownloadOfflinePack, 'whisper')
           .expect(HtmlLocator.role('tab', { name: 'Models (2)', hidden: true }))
           .toExist()
           .childEmit(Drawer, 'settings-drawer', DrawerEvents.RequestedClose({ reason: 'close-press' }))
@@ -115,7 +96,7 @@ describe('App scene', () => {
           .expectExact(SpeakTranslation)
           .expect(HtmlLocator.role('button', { name: 'Stop audio' }))
           .toExist()
-          .resolve(SpeakTranslation, 'piper-wasm')
+          .resolve(SpeakTranslation, Component.noop)
           .expect(HtmlLocator.role('button', { name: 'Speak Slovenian' }))
           .toExist()
       }),

@@ -7,8 +7,13 @@ import {
   type ChatStreamEvent,
 } from '@simple-ai-translate/protocol'
 import { Effect, Option, Schema, Stream } from 'effect'
-import { isModelMarkedReady, modelReadyKey, requestWorker } from '../workers/webgpu.ts'
-import { makeTextWorkerClient, type SingleWorkerClient } from './LocalLlmClient.ts'
+import {
+  isModelMarkedReady,
+  makeLazyModelWorker,
+  modelReadyKey,
+  requestWorker,
+  type DownloadProgress,
+} from '../workers/webgpu.ts'
 
 const CACHE_NAME = 'transformers-cache'
 
@@ -18,7 +23,12 @@ const TranslatedEvent = Schema.TaggedStruct('Translated', {
 })
 const decodeTranslatedEvent = Schema.decodeUnknownOption(TranslatedEvent)
 
-export type FastTranslateClient = SingleWorkerClient
+export interface FastTranslateClient {
+  readonly checkCached: () => Promise<boolean>
+  readonly download: (onProgress?: (progress: DownloadProgress) => void) => Promise<void>
+  readonly remove: () => Promise<void>
+  readonly stream: (request: ChatRequest) => Stream.Stream<ChatStreamEvent, ProviderUnavailable>
+}
 
 export const isFastTranslateInCache = () => isModelMarkedReady(CACHE_NAME, modelReadyKey('fast-translate'))
 
@@ -48,7 +58,7 @@ const runFastTranslation = (
       ),
     catch: (error) =>
       new ProviderUnavailable({
-        reason: error instanceof Error ? error.message : 'Fast offline translation failed.',
+        reason: error instanceof Error ? error.message : 'Offline translation failed.',
       }),
   }).pipe(
     Effect.map((translated): ReadonlyArray<ChatStreamEvent> => {
@@ -57,10 +67,8 @@ const runFastTranslation = (
         { _tag: 'Delta', text: translated },
         {
           _tag: 'Done',
-          model: 'opus-mt-fast',
-          source: 'local',
-          speakText: first?.primary ?? translated,
-          pronunciation: '',
+          model: 'opus-mt',
+          speakText: first?.text ?? translated,
           speakLanguage: first?.speakLanguage ?? request.targetLanguage,
         },
       ]
@@ -68,23 +76,34 @@ const runFastTranslation = (
   )
 }
 
-export const makeBrowserFastTranslateClient = (): FastTranslateClient =>
-  makeTextWorkerClient({
+export const makeBrowserFastTranslateClient = (): FastTranslateClient => {
+  const handle = makeLazyModelWorker({
     prefix: 'fast',
     spawn: () => new Worker(new URL('./fastTranslate.worker.ts', import.meta.url), { type: 'module' }),
     checkCache: isFastTranslateInCache,
-    notReadyReason: 'Fast offline translator is not downloaded yet.',
-    imageReason: 'Fast translator handles text only.',
-    run: (activeWorker, nextId, request) =>
-      Effect.gen(function* () {
-        if (!canCoverTargets(request)) {
-          return yield* new ProviderUnavailable({
-            reason: 'Selected language requires an offline AI model (in Models) or Chrome built-in AI.',
-          })
-        }
-        const latest = request.messages.at(-1)?.text.trim() ?? ''
-        if (latest.length === 0) return yield* new ProviderUnavailable({ reason: 'Empty message.' })
-        const events = yield* runFastTranslation(activeWorker, nextId('tr-fast'), request, latest)
-        return Stream.fromIterable(events)
-      }),
   })
+  return {
+    checkCached: handle.checkCached,
+    download: handle.download,
+    remove: handle.remove,
+    stream: (request) =>
+      Stream.unwrap(
+        Effect.gen(function* () {
+          if (!(yield* Effect.promise(handle.isReady))) {
+            return yield* new ProviderUnavailable({ reason: 'Offline translator is not downloaded yet.' })
+          }
+          if (!canCoverTargets(request)) {
+            return yield* new ProviderUnavailable({ reason: 'Selected language is not supported offline.' })
+          }
+          const latest = request.messages.at(-1)?.text.trim() ?? ''
+          if (latest.length === 0) return yield* new ProviderUnavailable({ reason: 'Empty message.' })
+          const activeWorker = yield* Effect.try({
+            try: handle.ensureWorker,
+            catch: () => new ProviderUnavailable({ reason: 'Web Workers are unavailable in this browser.' }),
+          })
+          const events = yield* runFastTranslation(activeWorker, handle.nextId('tr-fast'), request, latest)
+          return Stream.fromIterable(events)
+        }),
+      ),
+  }
+}

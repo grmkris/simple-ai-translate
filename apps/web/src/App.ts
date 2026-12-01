@@ -1,16 +1,10 @@
 import { Command, Component } from '@effect/ui'
 import { Html } from '@effect/ui/html'
-import { LANGUAGE_LABELS, MAX_IMAGES_PER_MESSAGE } from '@simple-ai-translate/protocol'
+import { LANGUAGE_LABELS } from '@simple-ai-translate/protocol'
 import {
-  PrepareAttachment,
   downloadPackCommand,
-  downloadVoiceCommand,
-  failModel,
-  primeIfReady,
   releaseVoiceCommand,
   removePackCommand,
-  removeVoiceCommand,
-  saveAndPrimeCommands,
   saveHistoryCommand,
   speakCommand,
   startVoiceCommand,
@@ -18,21 +12,15 @@ import {
 import {
   AppCommandsLayer,
   CancelHoldVoice,
-  CheckLocalAi,
   CheckVoiceSupport,
   ClearCopyDelay,
   CopyClipboard,
-  DownloadTripPack,
-  EnableLocalAi,
   LoadHistory,
   LoadModelInventory,
   StopSpeaking,
-  WarmupKokoro,
 } from './AppCommands.ts'
 import { AppMessage, AppModel, INITIAL_APP_MODEL } from './AppModel.ts'
 import {
-  activeLanguagesOf,
-  appendDraftText,
   applyDownloadedPack,
   applyPersistedSession,
   applyPickedLanguage,
@@ -40,7 +28,6 @@ import {
   completeVoiceModel,
   idleVoicePatch,
   recordingVoicePatch,
-  selectAttachableFiles,
   startSubmit,
   swapLanguagePair,
   toggleMicLanguage,
@@ -49,7 +36,6 @@ import {
 } from './AppReducers.ts'
 import { renderAppShell } from './AppShellView.ts'
 import { appSubscriptions } from './AppSubscriptions.ts'
-import { LOCAL_LLM_SPECS } from './chat/LocalLlmCatalog.ts'
 import { defaultVoiceReleaseMode, isQuickVoiceTap, resolveVoiceReleaseMode } from './voice/voiceGesture.ts'
 import { STARTING_DOWNLOAD_PROGRESS } from './workers/webgpu.ts'
 
@@ -61,62 +47,27 @@ export const App = Html.component({
   .make({
     init: ($) =>
       $.set(INITIAL_APP_MODEL).run(
-        CheckLocalAi.make({}).pipe(Command.map((status) => AppMessage.CompletedCheckLocalAi({ status }))),
         CheckVoiceSupport.make({}).pipe(Command.map((supported) => AppMessage.CompletedCheckVoice({ supported }))),
         LoadModelInventory.make({}).pipe(Command.map((inv) => AppMessage.CompletedLoadModelInventory(inv))),
         LoadHistory.make({}).pipe(Command.map((session) => AppMessage.CompletedLoadHistory({ session }))),
       ),
     update: {
-      CompletedCheckLocalAi: ($, { status }) => {
-        const next = $.evolve({ localAiStatus: status })
-        return status === 'ready'
-          ? next.run(primeIfReady($.model.nativeLanguage, $.model.targetLanguage, $.model.extraTargetLanguages))
-          : next
-      },
-      ClickedEnableLocalAi: ($) =>
-        $.evolve({ localAiStatus: 'downloading', errorBanner: null }).run(
-          EnableLocalAi.make({}).pipe(Command.map((status) => AppMessage.CompletedEnableLocalAi({ status }))),
-        ),
-      CompletedEnableLocalAi: ($, { status }) => {
-        const nextModel = {
-          ...$.model,
-          localAiStatus: status,
-          onboardingDismissed: status === 'ready' ? true : $.model.onboardingDismissed,
-          announcement: status === 'ready' ? 'On-device AI ready' : 'Download an offline model to begin',
-        }
-        const updated = $.set(nextModel)
-        return status === 'ready'
-          ? updated.run(
-              saveHistoryCommand(nextModel),
-              primeIfReady(nextModel.nativeLanguage, nextModel.targetLanguage, nextModel.extraTargetLanguages),
-            )
-          : updated
-      },
       CompletedCheckVoice: ($, { supported }) => $.evolve({ voiceSupported: supported }),
-      CompletedLoadModelInventory: (
-        $,
-        { cachedVoices, whisperCached, fastTranslateCached, cachedLocalLlms, resumablePack },
-      ) => {
-        const hasCompletedPack = fastTranslateCached || cachedLocalLlms.length > 0
+      CompletedLoadModelInventory: ($, { translatorCached, whisperCached, resumableTranslatorBytes }) => {
         const jumpToResume =
-          resumablePack !== null && !hasCompletedPack && !$.model.onboardingDismissed && $.model.messages.length === 0
+          !translatorCached &&
+          resumableTranslatorBytes >= 1_000_000 &&
+          !$.model.onboardingDismissed &&
+          $.model.messages.length === 0
         return $.evolve({
           inventoryLoaded: true,
-          cachedVoices: [...cachedVoices],
+          translatorCached,
           whisperCached,
-          fastTranslateCached,
-          cachedLocalLlms: [...cachedLocalLlms],
-          resumablePack,
-          ...(jumpToResume ? { onboardingStep: 'download' as const, onboardingPack: resumablePack.pack } : {}),
+          resumableTranslatorBytes,
+          ...(jumpToResume ? { onboardingStep: 'download' as const } : {}),
         })
       },
-      CompletedLoadHistory: ($, { session }) => {
-        const next = applyPersistedSession($.model, session)
-        const updated = $.set(next)
-        return session !== null && next.localAiStatus === 'ready'
-          ? updated.run(primeIfReady(next.nativeLanguage, next.targetLanguage, next.extraTargetLanguages))
-          : updated
-      },
+      CompletedLoadHistory: ($, { session }) => $.set(applyPersistedSession($.model, session)),
       OpenedSettingsSheet: ($, { tab }) =>
         $.evolve({ settingsTab: tab, languagePickerSlot: null, showCard: null, errorBanner: null }),
       ClosedSettingsSheet: ($) => $.evolve({ settingsTab: null }),
@@ -126,87 +77,29 @@ export const App = Html.component({
       ClosedLanguagePicker: ($) => $.evolve({ languagePickerSlot: null, languageQuery: '' }),
       PickedLanguage: ($, { language }) => {
         const { next, changed } = applyPickedLanguage($.model, language)
-        return changed ? $.set(next).run(...saveAndPrimeCommands(next)) : $.set(next)
+        return changed ? $.set(next).run(saveHistoryCommand(next)) : $.set(next)
       },
       ToggledMicLanguage: ($, { language }) => {
         const { next, changed } = toggleMicLanguage($.model, language)
-        return changed ? $.set(next).run(...saveAndPrimeCommands(next)) : $.model
+        return changed ? $.set(next).run(saveHistoryCommand(next)) : $.model
       },
       ToggledKeyboard: ($, { open }) => $.evolve({ keyboardOpen: open }),
-      ClickedDownloadVoice: ($, { language }) =>
-        $.evolve({ busyModelId: `voice:${language}`, errorBanner: null }).run(downloadVoiceCommand(language)),
-      CompletedDownloadVoice: ($, { language }) =>
-        $.evolve({
-          busyModelId: null,
-          cachedVoices: $.model.cachedVoices.includes(language)
-            ? $.model.cachedVoices
-            : [...$.model.cachedVoices, language],
-          announcement: `${LANGUAGE_LABELS[language]} voice downloaded`,
-        }),
-      ClickedRemoveVoice: ($, { language }) =>
-        $.evolve({ busyModelId: `voice:${language}`, errorBanner: null }).run(removeVoiceCommand(language)),
-      CompletedRemoveVoice: ($, { language }) =>
-        $.evolve({
-          busyModelId: null,
-          cachedVoices: $.model.cachedVoices.filter((code) => code !== language),
-          announcement: `${LANGUAGE_LABELS[language]} voice removed`,
-        }),
       ClickedDownloadPack: ($, { pack }) =>
         $.evolve({ busyModelId: `pack:${pack}`, downloadProgress: STARTING_DOWNLOAD_PROGRESS, errorBanner: null }).run(
           downloadPackCommand(pack),
         ),
       CompletedDownloadPack: ($, { pack }) => {
         const next = applyDownloadedPack($.model, pack)
-        const shouldSave =
-          next.selectedLocalLlm !== $.model.selectedLocalLlm || next.onboardingDismissed !== $.model.onboardingDismissed
-        return shouldSave ? $.set(next).run(saveHistoryCommand(next)) : $.set(next)
+        return next.onboardingDismissed !== $.model.onboardingDismissed
+          ? $.set(next).run(saveHistoryCommand(next))
+          : $.set(next)
       },
       ClickedRemovePack: ($, { pack }) =>
         $.evolve({ busyModelId: `pack:${pack}`, downloadProgress: null, errorBanner: null }).run(
           removePackCommand(pack),
         ),
-      CompletedRemovePack: ($, { pack }) => {
-        const next = applyRemovedPack($.model, pack)
-        return next.selectedLocalLlm !== $.model.selectedLocalLlm
-          ? $.set(next).run(saveHistoryCommand(next))
-          : $.set(next)
-      },
-      SelectedLocalLlm: ($, { modelId }) => {
-        const next = {
-          ...$.model,
-          selectedLocalLlm: modelId,
-          announcement: `Active AI set to ${LOCAL_LLM_SPECS[modelId].label}`,
-        }
-        return $.set(next).run(saveHistoryCommand(next))
-      },
+      CompletedRemovePack: ($, { pack }) => $.set(applyRemovedPack($.model, pack)),
       ReceivedDownloadProgress: ($, { progress }) => $.evolve({ downloadProgress: progress }),
-      ClickedDownloadTripPack: ($) => {
-        const missingLanguages = activeLanguagesOf($.model).filter((code) => !$.model.cachedVoices.includes(code))
-        return $.evolve({ busyModelId: 'pack:trip', downloadProgress: null, errorBanner: null }).run(
-          DownloadTripPack.make({
-            languages: missingLanguages,
-            includeWhisper: !$.model.whisperCached,
-            includeFastTranslate: !$.model.fastTranslateCached,
-          }).pipe(
-            Command.match({ onSuccess: (inv) => AppMessage.CompletedDownloadTripPack(inv), onFailure: failModel }),
-          ),
-        )
-      },
-      CompletedDownloadTripPack: (
-        $,
-        { cachedVoices, whisperCached, fastTranslateCached, cachedLocalLlms, resumablePack },
-      ) =>
-        $.evolve({
-          busyModelId: null,
-          downloadProgress: null,
-          cachedVoices: [...cachedVoices],
-          whisperCached,
-          fastTranslateCached,
-          cachedLocalLlms: [...cachedLocalLlms],
-          resumablePack,
-          voiceSupported: whisperCached ? true : $.model.voiceSupported,
-          announcement: 'Offline pack ready',
-        }),
       FailedModelAction: ($, { reason }) =>
         $.evolve({ busyModelId: null, downloadProgress: null, errorBanner: reason }),
       RemovedExtraLanguage: ($, { language }) => {
@@ -214,11 +107,11 @@ export const App = Html.component({
           ...$.model,
           extraTargetLanguages: $.model.extraTargetLanguages.filter((code) => code !== language),
         }
-        return $.set(next).run(...saveAndPrimeCommands(next))
+        return $.set(next).run(saveHistoryCommand(next))
       },
       ClickedSwapLanguages: ($) => {
         const next = swapLanguagePair($.model)
-        return $.set(next).run(...saveAndPrimeCommands(next))
+        return $.set(next).run(saveHistoryCommand(next))
       },
       ToggledAutoSpeak: ($, { enabled }) => {
         const next = {
@@ -227,7 +120,9 @@ export const App = Html.component({
           announcement: enabled ? 'Auto-speak enabled' : 'Auto-speak disabled',
           errorBanner: null,
         }
-        return $.set(next).run(saveHistoryCommand(next), enabled ? WarmupKokoro.make({}) : StopSpeaking.make({}))
+        return enabled
+          ? $.set(next).run(saveHistoryCommand(next))
+          : $.set(next).run(saveHistoryCommand(next), StopSpeaking.make({}))
       },
       ToggledVoiceAutoSend: ($, { enabled }) => {
         const next = {
@@ -239,15 +134,11 @@ export const App = Html.component({
         return $.set(next).run(saveHistoryCommand(next))
       },
       UpdatedDraft: ($, { value }) => $.evolve({ draft: value }),
-      SelectedStarterPrompt: ($, { prompt, intent }) => {
-        const submitted = startSubmit($.model, { overridePrompt: prompt, ...(intent !== undefined ? { intent } : {}) })
+      SelectedStarterPrompt: ($, { prompt }) => {
+        const submitted = startSubmit($.model, { overridePrompt: prompt })
         return submitted === null ? $.model : $.evolve(submitted)
       },
-      ClickedLiteralTranslate: ($, { text, fromLanguage }) => {
-        const submitted = startSubmit($.model, { overridePrompt: text, fromLanguage, intent: 'translate' })
-        return submitted === null ? $.model : $.evolve(submitted)
-      },
-      PressedHoldVoice: ($, { x, y, language, pointerType, at }) => {
+      PressedHoldVoice: ($, { x, y, language, at }) => {
         const voiceLang = language ?? $.model.nativeLanguage
         if ($.model.voicePhase === 'recording' && $.model.voiceHandsFree) {
           return $.evolve(transcribingVoicePatch(defaultVoiceReleaseMode($.model.voiceAutoSend))).run(
@@ -260,7 +151,6 @@ export const App = Html.component({
               recordingVoicePatch($.model, {
                 activeVoiceLanguage: voiceLang,
                 voiceHandsFree: false,
-                voicePointerType: pointerType ?? '',
                 voicePressAt: at ?? 0,
                 voicePressOrigin: { x, y },
               }),
@@ -299,7 +189,6 @@ export const App = Html.component({
           const patch = recordingVoicePatch($.model, {
             activeVoiceLanguage: $.model.nativeLanguage,
             voiceHandsFree: true,
-            voicePointerType: 'keyboard',
             voicePressOrigin: null,
             announcement: 'Hands-free listening active',
           })
@@ -313,10 +202,6 @@ export const App = Html.component({
         $.model.voicePhase !== 'recording'
           ? $.model
           : $.evolve(transcribingVoicePatch('edit')).run(releaseVoiceCommand()),
-      FinishedVoiceAsDraft: ($) =>
-        $.model.voicePhase !== 'recording'
-          ? $.model
-          : $.evolve(transcribingVoicePatch('draft')).run(releaseVoiceCommand()),
       CancelledHoldVoice: ($) =>
         $.model.voicePhase === 'idle' ? $.model : $.evolve(idleVoicePatch($.model)).run(CancelHoldVoice.make({})),
       ReceivedLiveTranscript: ($, { text }) =>
@@ -324,29 +209,6 @@ export const App = Html.component({
       CompletedVoiceTranscription: ($, { transcript, engine }) =>
         $.set(completeVoiceModel($.model, transcript, engine)),
       FailedVoiceInput: ($, { reason }) => $.evolve({ ...idleVoicePatch($.model), errorBanner: reason }),
-      PickedFiles: ($, { files }) => {
-        const selected = selectAttachableFiles(files, $.model.pendingImages.length)
-        if (selected.length === 0) return $.model
-        let result = $.evolve({ errorBanner: null, keyboardOpen: true })
-        for (const file of selected) result = result.run(PrepareAttachment.make({ file }))
-        return result
-      },
-      AttachedImage: ($, { image }) =>
-        $.evolve({
-          pendingImages: [...$.model.pendingImages, image].slice(0, MAX_IMAGES_PER_MESSAGE),
-          keyboardOpen: true,
-          errorBanner: null,
-        }),
-      AttachedTextFile: ($, { name, text }) =>
-        $.evolve({
-          draft: appendDraftText($.model.draft, text, '\n\n'),
-          keyboardOpen: true,
-          announcement: `Attached ${name}`,
-          errorBanner: null,
-        }),
-      FailedAttachImage: ($, { reason }) => $.evolve({ errorBanner: reason }),
-      RemovedPendingImage: ($, { id }) =>
-        $.evolve({ pendingImages: $.model.pendingImages.filter((item) => item.id !== id) }),
       SubmittedMessage: ($) => {
         const submitted = startSubmit($.model)
         return submitted === null ? $.model : $.evolve(submitted)
@@ -366,7 +228,6 @@ export const App = Html.component({
           ...$.model,
           messages: [],
           activeStream: null,
-          pendingImages: [],
           speakingMessageId: null,
           showCard: null,
           errorBanner: null,
@@ -377,7 +238,7 @@ export const App = Html.component({
         $.evolve({
           messages: updateMessage($.model.messages, assistantId, (msg) => ({ ...msg, text: `${msg.text}${text}` })),
         }),
-      CompletedStream: ($, { assistantId, model, source, speakText, pronunciation, speakLanguage }) => {
+      CompletedStream: ($, { assistantId, model, speakText, speakLanguage }) => {
         const next: AppModel = {
           ...$.model,
           activeStream: null,
@@ -386,9 +247,7 @@ export const App = Html.component({
             ...msg,
             status: 'done',
             model,
-            source,
             speakText,
-            pronunciation,
             speakLanguage,
           })),
         }
@@ -413,17 +272,10 @@ export const App = Html.component({
       ClickedSpeak: ($, { messageId, text, language }) =>
         $.evolve({ speakingMessageId: messageId, errorBanner: null }).run(speakCommand(messageId, text, language)),
       ClickedStopSpeak: ($) => $.evolve({ speakingMessageId: null }).run(StopSpeaking.make({})),
-      CompletedSpeak: ($, { messageId, language, engine }) => {
-        const cachedVoices =
-          engine !== 'browser-speech' && !$.model.cachedVoices.includes(language)
-            ? [...$.model.cachedVoices, language]
-            : $.model.cachedVoices
-        return $.evolve({
+      CompletedSpeak: ($, { messageId }) =>
+        $.evolve({
           speakingMessageId: $.model.speakingMessageId === messageId ? null : $.model.speakingMessageId,
-          lastEngine: engine,
-          cachedVoices,
-        })
-      },
+        }),
       FailedSpeak: ($, { reason }) => $.evolve({ speakingMessageId: null, errorBanner: reason }),
       ClickedCopy: ($, { key, text }) =>
         $.run(
@@ -437,7 +289,6 @@ export const App = Html.component({
       OpenedShowCard: ($, { target }) => $.evolve({ showCard: target, settingsTab: null, languagePickerSlot: null }),
       ClosedShowCard: ($) => $.evolve({ showCard: null }),
       SetOnboardingStep: ($, { step }) => $.evolve({ onboardingStep: step, errorBanner: null }),
-      SelectedOnboardingPack: ($, { pack }) => $.evolve({ onboardingPack: pack, errorBanner: null }),
     },
     subscriptions: appSubscriptions,
     view: renderAppShell,

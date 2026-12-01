@@ -10,11 +10,14 @@ import {
   markModelReady,
   modelReadyKey,
   postWorkerMessage,
+  type ProgressInfo,
 } from '../workers/webgpu.ts'
 
 const EN_TO_MUL_ID = 'Xenova/opus-mt-en-mul'
 const MUL_TO_EN_ID = 'Xenova/opus-mt-mul-en'
 const CACHE_NAME = 'transformers-cache'
+const FAST_TRANSLATE_READY_KEY = modelReadyKey('fast-translate')
+const BOTH_DIRECTIONS_BYTES = 225_000_000
 
 const WorkerRequest = Schema.Union([
   Schema.TaggedStruct('CheckCached', { id: Schema.String }),
@@ -56,8 +59,6 @@ const extractTranslatedText = (value: unknown): string => {
   return ''
 }
 
-const FAST_TRANSLATE_READY_KEY = modelReadyKey('fast-translate')
-
 const isFastTranslateCached = () => isModelMarkedReady(CACHE_NAME, FAST_TRANSLATE_READY_KEY)
 
 const clearFastTranslateCache = async (): Promise<void> => {
@@ -69,19 +70,23 @@ const clearFastTranslateCache = async (): Promise<void> => {
   ])
 }
 
-const loadDirection = (modelId: string, requestId: string): Promise<RunTranslate> => {
+const loadDirection = (
+  modelId: string,
+  requestId: string,
+  onProgress?: (info: ProgressInfo) => void,
+): Promise<RunTranslate> => {
   const existing = loadedModels.get(modelId)
   if (existing !== undefined) return existing
+  const reporter = onProgress ?? makeWorkerProgressReporter(requestId, 113_000_000)
   const promise = (async (): Promise<RunTranslate> => {
     const { env, pipeline } = await import('@huggingface/transformers')
     installResumableFetch(env)
     const translator = await pipeline('translation', modelId, {
       dtype: 'q8',
-      progress_callback: makeWorkerProgressReporter(requestId, 108_000_000),
+      progress_callback: (info: ProgressInfo) => {
+        reporter(info.file !== undefined ? { ...info, file: `${modelId}/${info.file}` } : info)
+      },
     })
-    if (modelId === EN_TO_MUL_ID) {
-      await markModelReady(CACHE_NAME, FAST_TRANSLATE_READY_KEY)
-    }
     return async (input: string) => {
       const result: unknown = await translator(input)
       return extractTranslatedText(result)
@@ -104,20 +109,23 @@ const translateSingleTarget = async (
   const englishText = from === 'en' ? text.trim() : await (await loadDirection(MUL_TO_EN_ID, requestId))(text.trim())
   if (target.code === 'en') return englishText
   if (target.opusCode === undefined) {
-    throw new Error(`Fast translator does not cover ${target.code} yet.`)
+    throw new Error(`Offline translator does not support ${target.code}.`)
   }
   const enToMul = await loadDirection(EN_TO_MUL_ID, requestId)
   return enToMul(`${target.opusCode} ${englishText}`)
 }
 
 const cacheHooks = {
-  isCached: async () => loadedModels.size > 0 || (await isFastTranslateCached()),
+  isCached: async () => (loadedModels.has(EN_TO_MUL_ID) && loadedModels.has(MUL_TO_EN_ID)) || isFastTranslateCached(),
   ensureLoaded: async (id: string) => {
-    await loadDirection(EN_TO_MUL_ID, id)
+    const reporter = makeWorkerProgressReporter(id, BOTH_DIRECTIONS_BYTES)
+    await loadDirection(EN_TO_MUL_ID, id, reporter)
+    await loadDirection(MUL_TO_EN_ID, id, reporter)
+    await markModelReady(CACHE_NAME, FAST_TRANSLATE_READY_KEY)
     return { backend: 'wasm' }
   },
   clear: clearFastTranslateCache,
-  downloadError: 'Fast translator download failed.',
+  downloadError: 'Offline translator download failed.',
 }
 
 const handleRequest = Match.type<typeof WorkerRequest.Type>().pipe(
@@ -141,7 +149,7 @@ const handleRequest = Match.type<typeof WorkerRequest.Type>().pipe(
       postWorkerMessage({
         _tag: 'Error',
         id,
-        message: error instanceof Error ? error.message : 'Fast offline translation failed.',
+        message: error instanceof Error ? error.message : 'Offline translation failed.',
       })
     }
   }),

@@ -1,7 +1,6 @@
 import type { Html } from '@effect/ui/html'
 import { AppMessage } from './AppModel.ts'
-import type { AppModel, OfflinePackKind, OnboardingPack, OnboardingStep, SettingsTab } from './AppModel.ts'
-import type { LocalLlmId } from './chat/LocalLlmCatalog.ts'
+import type { AppModel, OfflinePackKind, OnboardingStep, SettingsTab } from './AppModel.ts'
 import { activeLanguagesOf, shouldShowOnboarding } from './AppReducers.ts'
 import { renderHeader, renderShowCardModal, renderThread } from './AppViews.ts'
 import { renderComposer } from './ComposerView.ts'
@@ -12,15 +11,13 @@ import { renderSettingsSheet } from './OptionsSheetView.ts'
 const composerHandlers = {
   onOpenMicsSheet: AppMessage.OpenedLanguagePicker({ slot: 'mics' }),
   onToggleKeyboard: (open: boolean) => AppMessage.ToggledKeyboard({ open }),
-  onPickFiles: (files: ReadonlyArray<File>) => AppMessage.PickedFiles({ files }),
-  onRemoveImage: (id: string) => AppMessage.RemovedPendingImage({ id }),
   onDraftChange: (value: string) => AppMessage.UpdatedDraft({ value }),
   onSubmit: AppMessage.SubmittedMessage(),
   onStop: AppMessage.ClickedStopStream(),
   onDisableAutoSpeak: AppMessage.ToggledAutoSpeak({ enabled: false }),
   onEnableVoiceAutoSend: AppMessage.ToggledVoiceAutoSend({ enabled: true }),
-  onPressHoldVoice: (language: AppModel['targetLanguage'], x: number, y: number, pointerType: string) =>
-    AppMessage.PressedHoldVoice({ language, x, y, pointerType, at: Date.now() }),
+  onPressHoldVoice: (language: AppModel['targetLanguage'], x: number, y: number) =>
+    AppMessage.PressedHoldVoice({ language, x, y, at: Date.now() }),
   onReleaseHoldVoice: (x?: number, y?: number) =>
     AppMessage.ReleasedHoldVoice({
       ...(x !== undefined ? { x } : {}),
@@ -28,7 +25,6 @@ const composerHandlers = {
       at: Date.now(),
     }),
   onFinishVoiceAsEdit: AppMessage.FinishedVoiceAsEdit(),
-  onFinishVoiceAsDraft: AppMessage.FinishedVoiceAsDraft(),
   onCancelHoldVoice: AppMessage.CancelledHoldVoice(),
 } as const
 
@@ -39,13 +35,8 @@ const settingsSheetHandlers = {
   onRemoveExtraLanguage: (language: AppModel['targetLanguage']) => AppMessage.RemovedExtraLanguage({ language }),
   onAutoSpeakChange: (enabled: boolean) => AppMessage.ToggledAutoSpeak({ enabled }),
   onVoiceAutoSendChange: (enabled: boolean) => AppMessage.ToggledVoiceAutoSend({ enabled }),
-  onDownloadVoice: (language: AppModel['targetLanguage']) => AppMessage.ClickedDownloadVoice({ language }),
-  onRemoveVoice: (language: AppModel['targetLanguage']) => AppMessage.ClickedRemoveVoice({ language }),
   onDownloadPack: (pack: OfflinePackKind) => AppMessage.ClickedDownloadPack({ pack }),
   onRemovePack: (pack: OfflinePackKind) => AppMessage.ClickedRemovePack({ pack }),
-  onSelectLocalLlm: (modelId: LocalLlmId) => AppMessage.SelectedLocalLlm({ modelId }),
-  onDownloadTripPack: AppMessage.ClickedDownloadTripPack(),
-  onEnableLocalAi: AppMessage.ClickedEnableLocalAi(),
 } as const
 
 const languagePickerHandlers = {
@@ -65,9 +56,7 @@ const onboardingHandlers = {
   onReplaceLanguage: (slot: 'native' | 'target') => AppMessage.OpenedLanguagePicker({ slot }),
   onRemoveLanguage: (language: AppModel['targetLanguage']) => AppMessage.ToggledMicLanguage({ language }),
   onSetStep: (step: OnboardingStep) => AppMessage.SetOnboardingStep({ step }),
-  onSelectPack: (pack: OnboardingPack) => AppMessage.SelectedOnboardingPack({ pack }),
-  onDownloadPack: (pack: OnboardingPack) => AppMessage.ClickedDownloadPack({ pack }),
-  onEnableChromeAi: AppMessage.ClickedEnableLocalAi(),
+  onDownloadTranslator: AppMessage.ClickedDownloadPack({ pack: 'translator' }),
 } as const
 
 const renderOnboardingShell = (
@@ -79,10 +68,8 @@ const renderOnboardingShell = (
     h.div.class('sr-only').attr('role', 'status').attr('aria-live', 'polite').children(model.announcement),
     renderOnboardingScreen(h, {
       step: model.onboardingStep,
-      selectedPack: model.onboardingPack,
-      resumablePack: model.resumablePack,
+      resumableTranslatorBytes: model.resumableTranslatorBytes,
       activeLanguages,
-      localStatus: model.localAiStatus,
       busyModelId: model.busyModelId,
       downloadProgress: model.downloadProgress,
       errorBanner: model.errorBanner,
@@ -101,11 +88,7 @@ export const renderAppShell = (h: Html.H<typeof AppMessage.Type>, model: AppMode
   const activeLanguages = activeLanguagesOf(model)
   if (shouldShowOnboarding(model)) return renderOnboardingShell(h, model, activeLanguages)
 
-  const loadedCount =
-    activeLanguages.filter((code) => model.cachedVoices.includes(code)).length +
-    (model.whisperCached ? 1 : 0) +
-    (model.fastTranslateCached ? 1 : 0) +
-    model.cachedLocalLlms.length
+  const loadedCount = (model.translatorCached ? 1 : 0) + (model.whisperCached ? 1 : 0)
   const hasActiveOptions = model.autoSpeak || !model.voiceAutoSend
 
   return h.div
@@ -127,18 +110,15 @@ export const renderAppShell = (h: Html.H<typeof AppMessage.Type>, model: AppMode
         messages: model.messages,
         speakingMessageId: model.speakingMessageId,
         copiedKey: model.copiedKey,
-        canDownloadOfflineLlm:
-          model.localAiStatus !== 'ready' && !model.fastTranslateCached && model.cachedLocalLlms.length === 0,
-        downloadingOfflineLlm: model.busyModelId === 'pack:fast-translate',
+        canDownloadTranslator: !model.translatorCached,
+        downloadingTranslator: model.busyModelId === 'pack:translator',
         downloadProgress: model.downloadProgress,
         onPickStarter: (prompt) => AppMessage.SelectedStarterPrompt({ prompt }),
         onSpeak: (messageId, text, language) => AppMessage.ClickedSpeak({ messageId, text, language }),
         onStopSpeak: AppMessage.ClickedStopSpeak(),
         onCopy: (key, text) => AppMessage.ClickedCopy({ key, text }),
         onShowCard: (target) => AppMessage.OpenedShowCard({ target }),
-        onRefine: (prompt) => AppMessage.SelectedStarterPrompt({ prompt, intent: 'draft' }),
-        onLiteralTranslate: (text, fromLanguage) => AppMessage.ClickedLiteralTranslate({ text, fromLanguage }),
-        onDownloadOfflineLlm: AppMessage.ClickedDownloadPack({ pack: 'fast-translate' }),
+        onDownloadTranslator: AppMessage.ClickedDownloadPack({ pack: 'translator' }),
       }),
       renderComposer(h, {
         ...model,
@@ -149,9 +129,7 @@ export const renderAppShell = (h: Html.H<typeof AppMessage.Type>, model: AppMode
       renderSettingsSheet(h, {
         ...model,
         tab: model.settingsTab,
-        activeLanguages,
         loadedCount,
-        localStatus: model.localAiStatus,
         handlers: settingsSheetHandlers,
       }),
       renderLanguagePickerSheet(h, {

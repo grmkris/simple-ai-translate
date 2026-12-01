@@ -117,14 +117,6 @@ export const slidersIcon = <Msg>(h: Html.H<Msg>) =>
     paths: ['M4 21v-7', 'M4 10V3', 'M12 21v-9', 'M12 8V3', 'M20 21v-5', 'M20 12V3', 'M1 14h6', 'M9 8h6', 'M17 16h6'],
   })
 
-export const paperclipIcon = <Msg>(h: Html.H<Msg>) =>
-  iconGlyph(h, {
-    size: 18,
-    paths: [
-      'M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48',
-    ],
-  })
-
 export const chevronRightIcon = <Msg>(h: Html.H<Msg>) =>
   iconGlyph(h, {
     size: 15,

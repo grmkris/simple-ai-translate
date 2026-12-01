@@ -19,10 +19,6 @@ export const ui = {
   modelsTrigger: 'glass-pill relative inline-flex items-center justify-center size-[38px] text-ink shadow-control',
   statusPillLive:
     'inline-flex items-center gap-1.5 min-h-[30px] px-2.5 rounded-full text-[13px] font-semibold bg-live-bg text-live border-0 whitespace-nowrap',
-  statusPillMuted:
-    'inline-flex items-center gap-1.5 min-h-[30px] px-2.5 rounded-full text-[13px] font-medium bg-surface-muted text-ink-muted border-0 whitespace-nowrap',
-  statusPillButton:
-    'touch-hit inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-full text-[13px] font-semibold whitespace-nowrap bg-cobalt-bg text-cobalt border-0 cursor-pointer transition-[background-color,transform] duration-120 ease-standard active:scale-[0.96] hover:bg-cobalt-hover',
   speakAction:
     'inline-flex items-center gap-1.5 min-h-[40px] px-3.5 text-[14px] font-semibold bg-cobalt-bg text-cobalt border-0 rounded-full cursor-pointer transition-[background-color,transform] duration-120 ease-standard active:scale-[0.96] hover:bg-cobalt-hover',
   secondaryAction:
@@ -45,12 +41,6 @@ export const ui = {
     'inline-flex items-center gap-1 min-h-[32px] px-2.5 rounded-full border-0 bg-surface shadow-control text-ink-muted text-[13px] font-medium cursor-pointer transition-[background-color,color,transform] duration-120 ease-standard active:scale-[0.96] disabled:opacity-45 disabled:cursor-not-allowed hover:not-disabled:bg-surface-hover hover:not-disabled:text-ink',
   dotReady: 'inline-block size-[7px] rounded-full bg-live shrink-0',
   dotMuted: 'inline-block size-[7px] rounded-full bg-transparent border-[1.5px] border-ink-muted opacity-55 shrink-0',
-  thumbGrid: 'flex flex-wrap gap-2',
-  thumbWrap: 'relative size-[68px] rounded-inner overflow-clip outline-1 outline-image-outline -outline-offset-1',
-  thumbImage: 'block size-full object-cover',
-  pronunciationStrip:
-    'py-[9px] px-3 rounded-chip bg-phonetic-bg text-[14px] text-ink-muted leading-[1.45] wrap-anywhere',
-  sourceMeta: 'text-[13px] font-semibold text-ink-muted',
   actionGroup: 'flex flex-wrap items-center gap-2',
 } as const
 

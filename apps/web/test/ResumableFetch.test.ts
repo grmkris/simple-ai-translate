@@ -214,7 +214,7 @@ describe('OPFS resumable parallel Range fetcher', () => {
         value: { open: async () => fakeCache },
       })
       try {
-        const key = modelReadyKey('llm', 'gemma-3-270m')
+        const key = modelReadyKey('fast-translate')
         expect(await isModelMarkedReady('transformers-cache', key)).toBe(false)
         await markModelReady('transformers-cache', key)
         expect(await isModelMarkedReady('transformers-cache', key)).toBe(true)

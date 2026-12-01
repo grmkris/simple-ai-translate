@@ -1,23 +1,18 @@
 import {
   LANGUAGE_LABELS,
   MAX_EXTRA_TARGET_LANGUAGES,
-  MAX_IMAGES_PER_MESSAGE,
   MAX_MESSAGE_CHARS,
-  type ChatIntent,
   type ChatRequest,
   type ChatTurn,
   type LanguageCode,
 } from '@simple-ai-translate/protocol'
 import type { AppModel, OfflinePackKind, PersistedSession, ThreadMessage, VoiceReleaseMode } from './AppModel.ts'
-import { DEFAULT_LOCAL_LLM_ID, LOCAL_LLM_SPECS, type LocalLlmId } from './chat/LocalLlmCatalog.ts'
 import type { VoiceEngineKind } from './voice/SpeechInput.ts'
 
 const MAX_PERSISTED_MESSAGES = 80
 
 const toHistoryTurns = (messages: ReadonlyArray<ThreadMessage>): ReadonlyArray<ChatTurn> =>
-  messages
-    .filter((entry) => entry.status === 'done')
-    .map((entry) => ({ role: entry.role, text: entry.text, images: [...entry.images] }))
+  messages.filter((entry) => entry.status === 'done').map((entry) => ({ role: entry.role, text: entry.text }))
 
 export const updateMessage = (
   messages: ReadonlyArray<ThreadMessage>,
@@ -45,19 +40,6 @@ export const appendDraftText = (currentDraft: string, addition: string, separato
   if (clean.length === 0) return currentDraft
   const combined = existing.length > 0 ? `${existing}${separator}${clean}` : clean
   return combined.slice(0, MAX_MESSAGE_CHARS)
-}
-
-export const selectAttachableFiles = (files: ReadonlyArray<File>, currentImageCount: number): ReadonlyArray<File> => {
-  let imageBudget = Math.max(0, MAX_IMAGES_PER_MESSAGE - currentImageCount)
-  const selected: File[] = []
-  for (const file of files) {
-    if (file.type.startsWith('image/')) {
-      if (imageBudget <= 0) continue
-      imageBudget -= 1
-    }
-    selected.push(file)
-  }
-  return selected
 }
 
 export const toggleMicLanguage = (
@@ -140,7 +122,7 @@ export const idleVoicePatch = (model: Pick<AppModel, 'voiceAutoSend'>) => {
 
 export const recordingVoicePatch = (
   model: Pick<AppModel, 'voiceAutoSend'>,
-  extra: Pick<AppModel, 'activeVoiceLanguage' | 'voiceHandsFree' | 'voicePointerType' | 'voicePressOrigin'> & {
+  extra: Pick<AppModel, 'activeVoiceLanguage' | 'voiceHandsFree' | 'voicePressOrigin'> & {
     readonly voicePressAt?: number
     readonly announcement?: string
   },
@@ -166,10 +148,8 @@ export const toPersistedSession = (model: AppModel): PersistedSession => ({
   nativeLanguage: model.nativeLanguage,
   targetLanguage: model.targetLanguage,
   extraTargetLanguages: [...model.extraTargetLanguages],
-  mode: model.mode,
   autoSpeak: model.autoSpeak,
   voiceAutoSend: model.voiceAutoSend,
-  selectedLocalLlm: model.selectedLocalLlm,
   onboardingDismissed: model.onboardingDismissed,
   messages: model.messages.filter((entry) => entry.status === 'done').slice(-MAX_PERSISTED_MESSAGES),
   sequence: model.sequence,
@@ -186,10 +166,8 @@ export const applyPersistedSession = (model: AppModel, session: PersistedSession
     nativeLanguage: session.nativeLanguage,
     targetLanguage: session.targetLanguage,
     extraTargetLanguages: [...session.extraTargetLanguages],
-    mode: session.mode,
     autoSpeak: session.autoSpeak,
     voiceAutoSend: session.voiceAutoSend,
-    selectedLocalLlm: session.selectedLocalLlm ?? model.selectedLocalLlm,
     onboardingDismissed: session.onboardingDismissed ?? (model.onboardingDismissed || messages.length > 0),
     voiceReleaseMode: session.voiceAutoSend ? 'send' : 'edit',
     messages,
@@ -198,49 +176,29 @@ export const applyPersistedSession = (model: AppModel, session: PersistedSession
 }
 
 export const shouldShowOnboarding = (model: AppModel): boolean => {
-  if (!model.inventoryLoaded || !model.historyLoaded || model.localAiStatus === 'checking') return false
+  if (!model.inventoryLoaded || !model.historyLoaded) return false
   if (model.onboardingDismissed || model.messages.length > 0) return false
-  return model.localAiStatus !== 'ready' && !model.fastTranslateCached && model.cachedLocalLlms.length === 0
+  return !model.translatorCached
 }
 
 export const applyDownloadedPack = (model: AppModel, pack: OfflinePackKind): AppModel => {
-  const resumablePack = model.resumablePack?.pack === pack ? null : model.resumablePack
-  const base = { ...model, busyModelId: null, downloadProgress: null, resumablePack }
+  const base = { ...model, busyModelId: null, downloadProgress: null }
   if (pack === 'whisper') {
     return { ...base, whisperCached: true, voiceSupported: true, announcement: 'Whisper Base downloaded' }
   }
-  const onboardingDismissed = true
-  if (pack === 'fast-translate') {
-    return { ...base, fastTranslateCached: true, onboardingDismissed, announcement: 'Fast translator ready' }
-  }
-  const cachedLocalLlms = model.cachedLocalLlms.includes(pack)
-    ? model.cachedLocalLlms
-    : [...model.cachedLocalLlms, pack]
   return {
     ...base,
-    cachedLocalLlms,
-    selectedLocalLlm: pack,
-    onboardingDismissed,
-    announcement: `${LOCAL_LLM_SPECS[pack].label} ready`,
+    translatorCached: true,
+    resumableTranslatorBytes: 0,
+    onboardingDismissed: true,
+    announcement: 'Offline translator ready',
   }
 }
 
 export const applyRemovedPack = (model: AppModel, pack: OfflinePackKind): AppModel => {
-  const resumablePack = model.resumablePack?.pack === pack ? null : model.resumablePack
-  const base = { ...model, busyModelId: null, downloadProgress: null, resumablePack }
+  const base = { ...model, busyModelId: null, downloadProgress: null }
   if (pack === 'whisper') return { ...base, whisperCached: false, announcement: 'Whisper removed' }
-  if (pack === 'fast-translate') {
-    return { ...base, fastTranslateCached: false, announcement: 'Fast translator removed' }
-  }
-  const cachedLocalLlms = model.cachedLocalLlms.filter((id) => id !== pack)
-  const selectedLocalLlm: LocalLlmId =
-    model.selectedLocalLlm === pack ? (cachedLocalLlms[0] ?? DEFAULT_LOCAL_LLM_ID) : model.selectedLocalLlm
-  return {
-    ...base,
-    cachedLocalLlms,
-    selectedLocalLlm,
-    announcement: `${LOCAL_LLM_SPECS[pack].label} removed`,
-  }
+  return { ...base, translatorCached: false, resumableTranslatorBytes: 0, announcement: 'Offline translator removed' }
 }
 
 export const swapLanguagePair = (model: AppModel): AppModel => ({
@@ -250,27 +208,23 @@ export const swapLanguagePair = (model: AppModel): AppModel => ({
   extraTargetLanguages: model.extraTargetLanguages.filter(
     (code) => code !== model.targetLanguage && code !== model.nativeLanguage,
   ),
-  swapFlipped: !model.swapFlipped,
 })
 
 export interface SubmitOptions {
   readonly overridePrompt?: string
   readonly fromLanguage?: LanguageCode
-  readonly intent?: ChatIntent
 }
 
 export const startSubmit = (model: AppModel, options?: SubmitOptions) => {
   const overridePrompt = options?.overridePrompt
   const text = (overridePrompt ?? model.draft).trim()
-  const images = overridePrompt === undefined ? model.pendingImages : []
-  if (text.length === 0 && images.length === 0) return null
+  if (text.length === 0) return null
   const fromLanguage = options?.fromLanguage ?? model.nativeLanguage
   const active = activeLanguagesOf(model)
   const targets = active.filter((code) => code !== fromLanguage)
   const primaryTarget = targets[0] ?? model.targetLanguage
   const extraTargets = targets.slice(1)
   const incoming = fromLanguage !== model.nativeLanguage
-  const intent: ChatIntent = options?.intent ?? 'auto'
   const nextSeq = model.sequence + 1
   const userId = `u-${String(nextSeq)}`
   const assistantId = `a-${String(nextSeq)}`
@@ -278,12 +232,9 @@ export const startSubmit = (model: AppModel, options?: SubmitOptions) => {
     id: userId,
     role: 'user',
     text,
-    images: [...images],
     status: 'done',
     model: '',
-    source: 'local',
     speakText: '',
-    pronunciation: '',
     speakLanguage: fromLanguage,
     ...(incoming ? { incoming: true } : {}),
   }
@@ -291,28 +242,20 @@ export const startSubmit = (model: AppModel, options?: SubmitOptions) => {
     id: assistantId,
     role: 'assistant',
     text: '',
-    images: [],
     status: 'streaming',
     model: '',
-    source: 'local',
     speakText: '',
-    pronunciation: '',
     speakLanguage: primaryTarget,
-    intent,
     ...(incoming ? { incoming: true } : {}),
-    ...(intent === 'draft' ? { sourcePrompt: text } : {}),
   }
   const request: ChatRequest = {
-    messages: [...toHistoryTurns(model.messages), { role: 'user', text, images: [...images] }],
+    messages: [...toHistoryTurns(model.messages), { role: 'user', text }],
     nativeLanguage: fromLanguage,
     targetLanguage: primaryTarget,
     ...(extraTargets.length > 0 ? { extraTargetLanguages: extraTargets } : {}),
-    mode: model.mode,
-    intent,
   }
   return {
     draft: overridePrompt === undefined ? '' : model.draft,
-    pendingImages: overridePrompt === undefined ? [] : model.pendingImages,
     messages: [...model.messages, userEntry, assistantEntry],
     activeStream: { streamId: `stream-${String(nextSeq)}`, assistantId, request },
     errorBanner: null,
@@ -336,7 +279,7 @@ export const completeVoiceModel = (model: AppModel, transcript: string, engine: 
       lastVoiceEngine: engine,
     }
   }
-  const shouldSend = model.voiceReleaseMode === 'send' || model.voiceReleaseMode === 'draft'
+  const shouldSend = model.voiceReleaseMode === 'send'
   const baseModel: AppModel = {
     ...model,
     voicePhase: 'idle',
@@ -350,14 +293,9 @@ export const completeVoiceModel = (model: AppModel, transcript: string, engine: 
     draft: shouldSend ? model.draft : appendDraftText(model.draft, clean),
   }
   if (shouldSend && model.activeStream === null) {
-    const intent: ChatIntent = model.voiceReleaseMode === 'draft' ? 'draft' : 'translate'
-    const submitted = startSubmit(baseModel, { overridePrompt: clean, fromLanguage: voiceLang, intent })
+    const submitted = startSubmit(baseModel, { overridePrompt: clean, fromLanguage: voiceLang })
     if (submitted !== null) {
-      return {
-        ...baseModel,
-        ...submitted,
-        announcement: intent === 'draft' ? 'Drafting phrasing from voice' : 'Voice sent for translation',
-      }
+      return { ...baseModel, ...submitted, announcement: 'Voice sent for translation' }
     }
   }
   return { ...baseModel, announcement: 'Voice transcribed into message box' }

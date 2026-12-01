@@ -3,7 +3,6 @@ import type { Html } from '@effect/ui/html'
 import { MAX_EXTRA_TARGET_LANGUAGES } from '@simple-ai-translate/protocol'
 import type { LanguageCode } from '@simple-ai-translate/protocol'
 import type { AppModel, SettingsTab } from './AppModel.ts'
-import type { LocalAiStatus } from './chat/ChatClient.ts'
 import { renderExtraLangChip } from './ComposerView.ts'
 import { renderModelsContent, type ModelsPanelHandlers } from './ModelsSheetView.ts'
 import { renderDrawerSheet, ui } from './ui.ts'
@@ -21,7 +20,6 @@ const renderMultiLangSection = <Msg>(
   h: Html.H<Msg>,
   props: {
     readonly extraTargetLanguages: ReadonlyArray<LanguageCode>
-    readonly cachedVoices: ReadonlyArray<LanguageCode>
     readonly onOpenPicker: Msg
     readonly onRemove: (language: LanguageCode) => Msg
   },
@@ -36,9 +34,7 @@ const renderMultiLangSection = <Msg>(
           h.div
             .class('flex flex-wrap items-center gap-1.5 min-w-0')
             .children(
-              ...props.extraTargetLanguages.map((code) =>
-                renderExtraLangChip(h, code, props.cachedVoices.includes(code), props.onRemove(code)),
-              ),
+              ...props.extraTargetLanguages.map((code) => renderExtraLangChip(h, code, props.onRemove(code))),
               props.extraTargetLanguages.length < MAX_EXTRA_TARGET_LANGUAGES &&
                 Button(h, { onPress: props.onOpenPicker })
                   .class(
@@ -88,7 +84,7 @@ const renderSwitchRow = <Msg>(
   )
 
 const tabClass = (active: boolean) =>
-  `inline-flex items-center justify-center gap-1.5 min-h-[34px] px-3 border-0 rounded-full text-[13px] font-semibold cursor-pointer transition-[background-color,color] duration-160 ease-standard ${
+  `inline-flex items-center justify-center gap-1.5 min-h-[34px] px-3 border-0 rounded-full text-[13px] font-semibold cursor-pointer transition-[background-color,color] duration-120 ease-standard ${
     active ? 'bg-surface text-ink shadow-control' : 'bg-transparent text-ink-muted hover:text-ink'
   }`
 
@@ -144,11 +140,8 @@ const renderShortcutsHint = <Msg>(h: Html.H<Msg>) =>
 type SettingsSheetModel = Pick<
   AppModel,
   | 'extraTargetLanguages'
-  | 'cachedVoices'
+  | 'translatorCached'
   | 'whisperCached'
-  | 'fastTranslateCached'
-  | 'cachedLocalLlms'
-  | 'selectedLocalLlm'
   | 'busyModelId'
   | 'downloadProgress'
   | 'autoSpeak'
@@ -159,9 +152,7 @@ export const renderSettingsSheet = <Msg>(
   h: Html.H<Msg>,
   props: SettingsSheetModel & {
     readonly tab: SettingsTab | null
-    readonly activeLanguages: ReadonlyArray<LanguageCode>
     readonly loadedCount: number
-    readonly localStatus: LocalAiStatus
     readonly handlers: SettingsSheetHandlers<Msg>
   },
 ) => {
@@ -177,7 +168,6 @@ export const renderSettingsSheet = <Msg>(
         ? h.div.class('grid gap-4').children(
             renderMultiLangSection(h, {
               extraTargetLanguages: props.extraTargetLanguages,
-              cachedVoices: props.cachedVoices,
               onOpenPicker: props.handlers.onOpenExtraLanguagePicker,
               onRemove: props.handlers.onRemoveExtraLanguage,
             }),
@@ -185,7 +175,7 @@ export const renderSettingsSheet = <Msg>(
               h.span.class(ui.sheetSectionLabel).children('Voice & speech'),
               renderSwitchRow(h, {
                 title: 'Auto-send voice',
-                subtitle: 'Translate on release — slide up to draft, slide left to cancel',
+                subtitle: 'Tap to toggle or hold & release — slide left to cancel',
                 name: 'voice-auto-send',
                 ariaLabel: 'Auto-send voice translations',
                 checked: props.voiceAutoSend,
@@ -203,13 +193,8 @@ export const renderSettingsSheet = <Msg>(
             renderShortcutsHint(h),
           )
         : renderModelsContent(h, {
-            activeLanguages: props.activeLanguages,
-            cachedVoices: props.cachedVoices,
+            translatorCached: props.translatorCached,
             whisperCached: props.whisperCached,
-            fastTranslateCached: props.fastTranslateCached,
-            cachedLocalLlms: props.cachedLocalLlms,
-            selectedLocalLlm: props.selectedLocalLlm,
-            localStatus: props.localStatus,
             busyModelId: props.busyModelId,
             downloadProgress: props.downloadProgress,
             handlers: props.handlers,

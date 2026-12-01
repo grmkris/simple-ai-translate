@@ -2,15 +2,9 @@ import { Component, Mount } from '@effect/ui'
 import { Button } from '@effect/ui-kit'
 import type { Html } from '@effect/ui/html'
 import { LANGUAGE_LABELS, parseMultiTranslations } from '@simple-ai-translate/protocol'
-import type {
-  ChatIntent,
-  ImageAttachment,
-  LanguageCode,
-  TranslationParts,
-  TranslationSource,
-} from '@simple-ai-translate/protocol'
+import type { LanguageCode, TranslationSection } from '@simple-ai-translate/protocol'
 import { Effect, Schema, Stream } from 'effect'
-import type { ShowCardTarget } from './AppModel.ts'
+import type { ShowCardTarget, ThreadMessage } from './AppModel.ts'
 import {
   checkIcon,
   chevronRightIcon,
@@ -66,22 +60,6 @@ export const StickToBottom = Mount.make(
     }),
 )
 
-export interface ThreadMessageView {
-  readonly id: string
-  readonly role: 'user' | 'assistant'
-  readonly text: string
-  readonly images: ReadonlyArray<ImageAttachment>
-  readonly status: 'done' | 'streaming' | 'error'
-  readonly model: string
-  readonly source: TranslationSource
-  readonly speakText: string
-  readonly pronunciation: string
-  readonly speakLanguage: LanguageCode
-  readonly intent?: ChatIntent
-  readonly incoming?: boolean
-  readonly sourcePrompt?: string
-}
-
 export interface HeaderHandlers<Msg> {
   readonly onOpenSettings: Msg
   readonly onClear: Msg
@@ -92,29 +70,21 @@ export interface MessageHandlers<Msg> {
   readonly targetLanguage: LanguageCode
   readonly speakingMessageId: string | null
   readonly copiedKey: string | null
-  readonly canDownloadOfflineLlm: boolean
-  readonly downloadingOfflineLlm: boolean
+  readonly canDownloadTranslator: boolean
+  readonly downloadingTranslator: boolean
   readonly downloadProgress: DownloadProgress | null
   readonly onSpeak: (messageId: string, text: string, language: LanguageCode) => Msg
   readonly onStopSpeak: Msg
   readonly onCopy: (key: string, text: string) => Msg
   readonly onShowCard: (target: ShowCardTarget) => Msg
-  readonly onRefine: (instruction: string) => Msg
-  readonly onLiteralTranslate: (text: string, fromLanguage: LanguageCode) => Msg
-  readonly onDownloadOfflineLlm: Msg
+  readonly onDownloadTranslator: Msg
 }
 
 const STARTER_PROMPTS = [
   'Two espressos and still water, please.',
-  "I'm at hotel reception, our AC is broken — ask politely for another room or a fan.",
+  'Where is the nearest pharmacy?',
   'Does this dish contain nuts or dairy?',
   'Which platform does the next train leave from?',
-] as const
-
-const REFINE_ACTIONS = [
-  { label: 'More polite', prompt: 'Rewrite the previous phrase in a more polite register.' },
-  { label: 'Shorter', prompt: 'Make the previous phrase shorter and easier to say aloud.' },
-  { label: 'Firmer', prompt: 'Make the previous phrase slightly firmer while staying polite.' },
 ] as const
 
 export const renderHeader = <Msg>(
@@ -168,27 +138,12 @@ const renderEmptyState = <Msg>(
     ),
   )
 
-const renderUserTurn = <Msg>(
-  h: Html.H<Msg>,
-  message: ThreadMessageView,
-  activeLanguages: ReadonlyArray<LanguageCode>,
-) => {
+const renderUserTurn = <Msg>(h: Html.H<Msg>, message: ThreadMessage, activeLanguages: ReadonlyArray<LanguageCode>) => {
   const showDot = activeLanguages.length > 2 || message.incoming === true
   return h.div
     .class('grid gap-1.5 px-1 min-w-0')
     .key(message.id)
     .children(
-      message.images.length > 0 &&
-        h.div
-          .class(ui.thumbGrid)
-          .children(
-            ...message.images.map((image) =>
-              h.div
-                .class(ui.thumbWrap)
-                .key(image.id)
-                .children(h.img.class(ui.thumbImage).attr('src', image.dataUrl).attr('alt', image.name)),
-            ),
-          ),
       message.text.length > 0 &&
         h.p
           .class('flex items-baseline gap-2 text-[15.5px] text-ink-muted whitespace-pre-wrap wrap-anywhere')
@@ -203,20 +158,19 @@ const renderSectionActions = <Msg>(
   h: Html.H<Msg>,
   props: {
     readonly sectionKey: string
-    readonly primary: string
-    readonly pronunciation: string
+    readonly text: string
     readonly speakLanguage: LanguageCode
     readonly options: MessageHandlers<Msg>
   },
 ) => {
-  const { sectionKey, primary, pronunciation, speakLanguage, options } = props
-  if (primary.length === 0) return false
+  const { sectionKey, text, speakLanguage, options } = props
+  if (text.length === 0) return false
   const isSpeaking = options.speakingMessageId === sectionKey
   const isCopied = options.copiedKey === sectionKey
   return h.div.class('flex flex-wrap items-center justify-between gap-2 pt-0.5').children(
     h.div.class(ui.actionGroup).children(
       Button(h, {
-        onPress: isSpeaking ? options.onStopSpeak : options.onSpeak(sectionKey, primary, speakLanguage),
+        onPress: isSpeaking ? options.onStopSpeak : options.onSpeak(sectionKey, text, speakLanguage),
       })
         .class(ui.speakAction)
         .attr('aria-label', isSpeaking ? 'Stop audio' : `Speak ${LANGUAGE_LABELS[speakLanguage]}`)
@@ -225,12 +179,12 @@ const renderSectionActions = <Msg>(
           isSpeaking ? 'Stop' : 'Speak',
         ),
       Button(h, {
-        onPress: options.onShowCard({ messageId: sectionKey, text: primary, pronunciation, language: speakLanguage }),
+        onPress: options.onShowCard({ messageId: sectionKey, text, language: speakLanguage }),
       })
         .class(ui.secondaryAction)
         .attr('aria-label', `Show ${LANGUAGE_LABELS[speakLanguage]} big`)
         .children(expandIcon(h), 'Show'),
-      Button(h, { onPress: options.onCopy(sectionKey, primary) })
+      Button(h, { onPress: options.onCopy(sectionKey, text) })
         .class(ui.secondaryAction)
         .children(
           morphIcons(h, { active: isCopied, inactiveIcon: copyIcon(h), activeIcon: checkIcon(h) }),
@@ -242,7 +196,7 @@ const renderSectionActions = <Msg>(
 
 const renderCardBody = <Msg>(
   h: Html.H<Msg>,
-  message: ThreadMessageView,
+  message: ThreadMessage,
   bodyText: string,
   options: MessageHandlers<Msg>,
 ) => {
@@ -254,19 +208,19 @@ const renderCardBody = <Msg>(
       .attr('aria-live', 'polite')
       .children(bodyText)
   }
-  const dlLabel = options.downloadingOfflineLlm
+  const dlLabel = options.downloadingTranslator
     ? options.downloadProgress !== null && options.downloadProgress.phase === 'preparing'
       ? 'Preparing…'
       : options.downloadProgress !== null && options.downloadProgress.percent > 0
         ? `Downloading ${String(options.downloadProgress.percent)}%`
         : 'Downloading…'
-    : 'Download fast translator (~106 MB)'
+    : 'Download offline translator (~225 MB)'
   return h.div.class('grid gap-2.5 justify-items-start').children(
     h.p
       .class('w-full py-2.5 px-3.5 rounded-inner bg-danger-bg text-danger text-[14px] font-medium')
       .children(message.text),
-    options.canDownloadOfflineLlm &&
-      Button(h, { props: { disabled: options.downloadingOfflineLlm }, onPress: options.onDownloadOfflineLlm })
+    options.canDownloadTranslator &&
+      Button(h, { props: { disabled: options.downloadingTranslator }, onPress: options.onDownloadTranslator })
         .class(ui.primaryPill)
         .children(downloadIcon(h), dlLabel),
   )
@@ -275,22 +229,17 @@ const renderCardBody = <Msg>(
 const renderTranslationSection = <Msg>(
   h: Html.H<Msg>,
   props: {
-    readonly message: ThreadMessageView
-    readonly section: TranslationParts
+    readonly message: ThreadMessage
+    readonly section: TranslationSection
     readonly sectionKey: string
     readonly showLanguageLabel: boolean
     readonly showStreamingTag: boolean
-    readonly showLiteralFlip: boolean
     readonly options: MessageHandlers<Msg>
   },
 ) => {
   const { message, section, sectionKey, options } = props
-  const primary = section.primary
-  const pronunciation = section.pronunciation
-  const speakLanguage = section.speakLanguage
-  const bodyText = primary.length > 0 ? primary : 'Translating…'
-  const hasMeta = props.showLanguageLabel || props.showStreamingTag || props.showLiteralFlip
-  const sourcePrompt = message.sourcePrompt ?? ''
+  const bodyText = section.text.length > 0 ? section.text : 'Translating…'
+  const hasMeta = props.showLanguageLabel || props.showStreamingTag
 
   return h.div
     .class(
@@ -300,44 +249,28 @@ const renderTranslationSection = <Msg>(
     .key(sectionKey)
     .children(
       hasMeta &&
-        h.div.class('flex flex-wrap items-center justify-between gap-2').children(
-          props.showLanguageLabel
-            ? h.span
-                .class('inline-flex items-center gap-1.5 text-[13px] font-semibold text-ink-muted')
-                .children(
-                  h.span.class(micDotClass(speakLanguage, options.activeLanguages)).attr('aria-hidden', 'true'),
-                  LANGUAGE_LABELS[speakLanguage],
-                )
-            : h.span,
-          props.showStreamingTag
-            ? h.span.class('text-[13px] text-ink-muted tabular-nums').children('Translating…')
-            : props.showLiteralFlip &&
-                Button(h, {
-                  onPress: options.onLiteralTranslate(sourcePrompt, options.activeLanguages[0] ?? 'en'),
-                })
-                  .class(
-                    'px-2 py-1 rounded-full border-0 bg-transparent text-[12px] font-medium text-ink-muted cursor-pointer hover:bg-surface-muted hover:text-ink',
+        h.div
+          .class('flex flex-wrap items-center justify-between gap-2')
+          .children(
+            props.showLanguageLabel
+              ? h.span
+                  .class('inline-flex items-center gap-1.5 text-[13px] font-semibold text-ink-muted')
+                  .children(
+                    h.span
+                      .class(micDotClass(section.speakLanguage, options.activeLanguages))
+                      .attr('aria-hidden', 'true'),
+                    LANGUAGE_LABELS[section.speakLanguage],
                   )
-                  .children('Literal'),
-        ),
+              : h.span,
+            props.showStreamingTag && h.span.class('text-[13px] text-ink-muted tabular-nums').children('Translating…'),
+          ),
       renderCardBody(h, message, bodyText, options),
-      pronunciation.length > 0 &&
-        h.p.class(ui.pronunciationStrip).attr('aria-label', 'Pronunciation guide').children(pronunciation),
-      section.note.length > 0 &&
-        h.p
-          .class('pt-2.5 border-t border-border text-[14px] text-ink-muted whitespace-pre-wrap leading-normal')
-          .children(section.note),
       message.status !== 'error' &&
-        renderSectionActions(h, { sectionKey, primary, pronunciation, speakLanguage, options }),
+        renderSectionActions(h, { sectionKey, text: section.text, speakLanguage: section.speakLanguage, options }),
     )
 }
 
-const renderMessage = <Msg>(
-  h: Html.H<Msg>,
-  message: ThreadMessageView,
-  isLatest: boolean,
-  options: MessageHandlers<Msg>,
-) => {
+const renderMessage = <Msg>(h: Html.H<Msg>, message: ThreadMessage, options: MessageHandlers<Msg>) => {
   if (message.role === 'user') return renderUserTurn(h, message, options.activeLanguages)
   const sections = parseMultiTranslations(message.text, message.speakLanguage)
   return h.article
@@ -347,35 +280,14 @@ const renderMessage = <Msg>(
       ...sections.map((section, index) =>
         renderTranslationSection(h, {
           message,
-          section:
-            sections.length === 1 && message.pronunciation.length > 0 && section.pronunciation.length === 0
-              ? { ...section, pronunciation: message.pronunciation }
-              : section,
+          section,
           sectionKey: sections.length === 1 ? message.id : `${message.id}-${section.speakLanguage}-${String(index)}`,
           showLanguageLabel:
             sections.length > 1 || message.incoming === true || section.speakLanguage !== options.targetLanguage,
           showStreamingTag: index === 0 && message.status === 'streaming',
-          showLiteralFlip:
-            index === 0 &&
-            message.status === 'done' &&
-            message.intent === 'draft' &&
-            (message.sourcePrompt?.length ?? 0) > 0,
           options,
         }),
       ),
-      isLatest &&
-        message.status === 'done' &&
-        message.incoming !== true &&
-        h.div.class('flex flex-wrap gap-2').children(
-          ...REFINE_ACTIONS.map((action) =>
-            Button(h, { onPress: options.onRefine(action.prompt) })
-              .class(
-                'min-h-[36px] px-3 text-[13px] font-medium bg-surface text-ink-muted border-0 rounded-full shadow-control cursor-pointer transition-[background-color,color,transform] duration-120 ease-standard active:scale-[0.96] hover:bg-surface-muted hover:text-ink',
-              )
-              .key(action.label)
-              .children(action.label),
-          ),
-        ),
     )
 }
 
@@ -383,13 +295,11 @@ export const renderThread = <Msg>(
   h: Html.H<Msg>,
   props: MessageHandlers<Msg> & {
     readonly errorBanner: string | null
-    readonly messages: ReadonlyArray<ThreadMessageView>
+    readonly messages: ReadonlyArray<ThreadMessage>
     readonly onPickStarter: (prompt: string) => Msg
   },
 ) => {
-  const lastMessage = props.messages.at(-1)
-  const lastMessageId = lastMessage?.id
-  const tailLength = lastMessage?.text.length ?? 0
+  const tailLength = props.messages.at(-1)?.text.length ?? 0
   return h.main
     .onMount(StickToBottom({ messageCount: props.messages.length, tailLength }))
     .class('w-full min-w-0 min-h-0 overflow-y-auto overflow-x-clip overscroll-y-contain smooth-scroll pt-3 pb-7 px-3.5')
@@ -404,7 +314,7 @@ export const renderThread = <Msg>(
               .children(props.errorBanner),
           ...(props.messages.length === 0
             ? [renderEmptyState(h, { onPickStarter: props.onPickStarter })]
-            : props.messages.map((message) => renderMessage(h, message, message.id === lastMessageId, props))),
+            : props.messages.map((message) => renderMessage(h, message, props))),
         ),
     )
 }
@@ -432,7 +342,6 @@ export const renderShowCardModal = <Msg>(
             h.p
               .class('text-[clamp(34px,7vw,56px)] font-bold tracking-[-0.03em] leading-[1.12] wrap-anywhere')
               .children(target.text),
-            target.pronunciation.length > 0 && h.p.class(ui.pronunciationStrip).children(target.pronunciation),
             h.div.class(ui.actionGroup).children(
               Button(h, {
                 onPress: options.isSpeaking

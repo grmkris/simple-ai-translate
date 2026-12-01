@@ -1,6 +1,4 @@
 export {
-  ChatIntent,
-  ChatMode,
   ChatRequest,
   ChatRole,
   ChatStreamDelta,
@@ -8,28 +6,12 @@ export {
   ChatStreamError,
   ChatStreamEvent,
   ChatTurn,
-  ImageAttachment,
-  ImageMimeType,
   MAX_EXTRA_TARGET_LANGUAGES,
-  MAX_IMAGE_DATA_URL_CHARS,
-  MAX_IMAGES_PER_MESSAGE,
   MAX_MESSAGE_CHARS,
   ProviderUnavailable,
-  TranslationSource,
   allTargetLanguagesOf,
   parseMultiTranslations,
-  parseTranslationParts,
-  toTranslationEventStream,
   type ChatError,
-  type TranslationParts,
+  type TranslationSection,
 } from './Chat.ts'
-export {
-  LANGUAGE_LABELS,
-  LANGUAGES,
-  LanguageCode,
-  SUPPORTED_LANGUAGES,
-  localVoicePackOf,
-  type LanguageInfo,
-  type PiperVoiceSpec,
-} from './Language.ts'
-export { buildTranslatorSystemPrompt } from './Prompt.ts'
+export { LANGUAGE_LABELS, LANGUAGES, LanguageCode, SUPPORTED_LANGUAGES, type LanguageInfo } from './Language.ts'
