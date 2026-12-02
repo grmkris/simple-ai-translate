@@ -31,13 +31,6 @@ export const FocusTextarea = Mount.make('FocusKeyboardTextarea', { args: {} }, (
   }),
 )
 
-export const renderExtraLangChip = <Msg>(h: Html.H<Msg>, code: LanguageCode, onRemove: Msg) =>
-  Button(h, { onPress: onRemove })
-    .class(ui.extraLangChip)
-    .key(code)
-    .attr('aria-label', `Remove ${LANGUAGE_LABELS[code]}`)
-    .children(`${LANGUAGE_LABELS[code]} ×`)
-
 const renderActiveChips = <Msg>(
   h: Html.H<Msg>,
   props: {

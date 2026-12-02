@@ -11,6 +11,7 @@ export interface LanguagePickerHandlers<Msg> {
   readonly onQueryChange: (query: string) => Msg
   readonly onSelect: (language: LanguageCode) => Msg
   readonly onToggleMic: (language: LanguageCode) => Msg
+  readonly onStartReplace: (slot: 'native' | 'target') => Msg
 }
 
 export interface LanguagePickerProps<Msg> {
@@ -22,10 +23,10 @@ export interface LanguagePickerProps<Msg> {
   readonly handlers: LanguagePickerHandlers<Msg>
 }
 
-const titleForSlot = (slot: LanguagePickerSlot): string => {
+const titleForSlot = (slot: LanguagePickerSlot, nativeLanguage: LanguageCode, targetLanguage: LanguageCode): string => {
   if (slot === 'mics') return 'Languages'
-  if (slot === 'native') return 'Your language'
-  if (slot === 'target') return 'Destination language'
+  if (slot === 'native') return `Replace ${LANGUAGES[nativeLanguage].label}`
+  if (slot === 'target') return `Replace ${LANGUAGES[targetLanguage].label}`
   return 'Add target language'
 }
 
@@ -78,10 +79,43 @@ const renderLanguageOption = <Msg>(
           props.isMicsMode
             ? props.isSelected
               ? checkIcon(h)
-              : h.span.class('text-[12px] text-ink-muted font-medium').children(props.canAddMore ? '+ Mic' : 'Max 4')
+              : h.span.class('text-[12px] text-ink-muted font-medium').children(props.canAddMore ? '+ Add' : 'Max 4')
             : props.isSelected && checkIcon(h),
         ),
     )
+}
+
+const renderBottomSelectedChips = <Msg>(
+  h: Html.H<Msg>,
+  props: {
+    readonly activeSlot: LanguagePickerSlot
+    readonly activeLanguages: ReadonlyArray<LanguageCode>
+    readonly handlers: LanguagePickerHandlers<Msg>
+  },
+) => {
+  const canRemove = props.activeLanguages.length > 2
+  return h.div.class('grid gap-1.5').children(
+    h.div.class('flex flex-wrap items-center gap-1.5').children(
+      ...props.activeLanguages.map((code, index) => {
+        const replaceSlot: 'native' | 'target' = index === 0 ? 'native' : 'target'
+        const isReplacingThis =
+          (props.activeSlot === 'native' && index === 0) || (props.activeSlot === 'target' && index === 1)
+        const onPress = canRemove ? props.handlers.onToggleMic(code) : props.handlers.onStartReplace(replaceSlot)
+        return Button(h, { onPress })
+          .key(`active-${code}`)
+          .class(ui.extraLangChip, isReplacingThis && 'bg-cobalt-bg text-cobalt')
+          .attr('aria-label', canRemove ? `Remove ${LANGUAGES[code].label} mic` : `Replace ${LANGUAGES[code].label}`)
+          .children(
+            h.span.class(micDotClass(code, props.activeLanguages)).attr('aria-hidden', 'true'),
+            canRemove ? `${LANGUAGES[code].label} ×` : `${LANGUAGES[code].label} ⇄`,
+          )
+      }),
+    ),
+    !canRemove &&
+      h.span
+        .class('text-[12px] text-ink-muted px-0.5')
+        .children('Tap a selected language below to swap it, or pick another to add.'),
+  )
 }
 
 export const renderLanguagePickerSheet = <Msg>(h: Html.H<Msg>, props: LanguagePickerProps<Msg>) => {
@@ -98,28 +132,29 @@ export const renderLanguagePickerSheet = <Msg>(h: Html.H<Msg>, props: LanguagePi
   return renderDrawerSheet(h, {
     key: 'language-picker-drawer',
     open: props.slot !== null,
-    title: titleForSlot(activeSlot),
+    title: titleForSlot(activeSlot, props.nativeLanguage, props.targetLanguage),
     onClose: props.handlers.onClose,
-    pinned: (drawer) =>
-      h.div.class('grid gap-2.5').children(
-        isMicsMode &&
-          h.div.class('flex flex-wrap items-center gap-1.5').children(
-            ...props.activeLanguages.map((code) =>
-              Button(h, { onPress: props.handlers.onToggleMic(code) })
-                .key(`active-${code}`)
-                .class(ui.extraLangChip)
-                .attr(
-                  'aria-label',
-                  props.activeLanguages.length > 2
-                    ? `Remove ${LANGUAGES[code].label} mic`
-                    : `${LANGUAGES[code].label} active mic`,
-                )
-                .children(
-                  h.span.class(micDotClass(code, props.activeLanguages)).attr('aria-hidden', 'true'),
-                  props.activeLanguages.length > 2 ? `${LANGUAGES[code].label} ×` : LANGUAGES[code].label,
-                ),
-            ),
-          ),
+    body: () =>
+      h.div.class('grid gap-1 -mx-1 px-1').children(
+        ...(languages.length > 0
+          ? languages.map((code) =>
+              renderLanguageOption(h, {
+                code,
+                activeLanguages: props.activeLanguages,
+                isMicsMode,
+                isSelected: isMicsMode ? props.activeLanguages.includes(code) : code === selectedCode,
+                canAddMore,
+                onSelect: props.handlers.onSelect(code),
+              }),
+            )
+          : [
+              h.p
+                .class('py-6 text-center text-[14px] text-ink-muted')
+                .children(`No languages match "${props.query.trim()}".`),
+            ]),
+      ),
+    footer: (drawer) =>
+      h.div.class('grid gap-2.5 pt-2.5 border-t border-border').children(
         h.div.class('flex items-center gap-2 px-3 min-h-[44px] rounded-inner bg-surface-muted').children(
           h.span.class('text-ink-muted inline-flex shrink-0').children(searchIcon(h)),
           drawer
@@ -140,25 +175,11 @@ export const renderLanguagePickerSheet = <Msg>(h: Html.H<Msg>, props: LanguagePi
               { preventDefault: true },
             ),
         ),
-      ),
-    body: () =>
-      h.div.class('grid gap-1 -mx-1 px-1').children(
-        ...(languages.length > 0
-          ? languages.map((code) =>
-              renderLanguageOption(h, {
-                code,
-                activeLanguages: props.activeLanguages,
-                isMicsMode,
-                isSelected: isMicsMode ? props.activeLanguages.includes(code) : code === selectedCode,
-                canAddMore,
-                onSelect: props.handlers.onSelect(code),
-              }),
-            )
-          : [
-              h.p
-                .class('py-6 text-center text-[14px] text-ink-muted')
-                .children(`No languages match "${props.query.trim()}".`),
-            ]),
+        renderBottomSelectedChips(h, {
+          activeSlot,
+          activeLanguages: props.activeLanguages,
+          handlers: props.handlers,
+        }),
       ),
   })
 }

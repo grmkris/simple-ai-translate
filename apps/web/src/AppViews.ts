@@ -72,12 +72,15 @@ export interface MessageHandlers<Msg> {
   readonly copiedKey: string | null
   readonly canDownloadTranslator: boolean
   readonly downloadingTranslator: boolean
+  readonly canDownloadWhisper: boolean
+  readonly downloadingWhisper: boolean
   readonly downloadProgress: DownloadProgress | null
   readonly onSpeak: (messageId: string, text: string, language: LanguageCode) => Msg
   readonly onStopSpeak: Msg
   readonly onCopy: (key: string, text: string) => Msg
   readonly onShowCard: (target: ShowCardTarget) => Msg
   readonly onDownloadTranslator: Msg
+  readonly onDownloadWhisper: Msg
 }
 
 const STARTER_PROMPTS = [
@@ -304,18 +307,32 @@ export const renderThread = <Msg>(
     .onMount(StickToBottom({ messageCount: props.messages.length, tailLength }))
     .class('w-full min-w-0 min-h-0 overflow-y-auto overflow-x-clip overscroll-y-contain smooth-scroll pt-3 pb-7 px-3.5')
     .children(
-      h.div
-        .class('w-full min-h-full max-w-[680px] mx-auto flex flex-col gap-5 min-w-0')
-        .children(
-          props.errorBanner !== null &&
-            h.div
-              .class('py-2.5 px-3.5 rounded-inner bg-danger-bg text-danger text-[14px] font-medium')
-              .attr('role', 'alert')
-              .children(props.errorBanner),
-          ...(props.messages.length === 0
-            ? [renderEmptyState(h, { onPickStarter: props.onPickStarter })]
-            : props.messages.map((message) => renderMessage(h, message, props))),
-        ),
+      h.div.class('w-full min-h-full max-w-[680px] mx-auto flex flex-col gap-5 min-w-0').children(
+        props.errorBanner !== null &&
+          h.div
+            .class(
+              'py-2.5 px-3.5 rounded-inner bg-danger-bg text-danger text-[14px] font-medium grid gap-2 justify-items-start',
+            )
+            .attr('role', 'alert')
+            .children(
+              h.span.children(props.errorBanner),
+              props.canDownloadWhisper &&
+                props.errorBanner.includes('Whisper Base') &&
+                Button(h, { props: { disabled: props.downloadingWhisper }, onPress: props.onDownloadWhisper })
+                  .class(ui.primaryPill)
+                  .children(
+                    downloadIcon(h),
+                    props.downloadingWhisper
+                      ? props.downloadProgress !== null && props.downloadProgress.percent > 0
+                        ? `Downloading Whisper ${String(props.downloadProgress.percent)}%`
+                        : 'Downloading Whisper…'
+                      : 'Download Whisper Base (~78 MB)',
+                  ),
+            ),
+        ...(props.messages.length === 0
+          ? [renderEmptyState(h, { onPickStarter: props.onPickStarter })]
+          : props.messages.map((message) => renderMessage(h, message, props))),
+      ),
     )
 }
 

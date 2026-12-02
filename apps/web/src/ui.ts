@@ -79,6 +79,7 @@ export const renderDrawerSheet = <Msg>(
     readonly onClose: Msg
     readonly pinned?: (drawer: DrawerParts) => View.Content<Msg>
     readonly body: (drawer: DrawerParts) => View.Content<Msg>
+    readonly footer?: (drawer: DrawerParts) => View.Content<Msg>
   },
 ) =>
   Drawer(h, {
@@ -107,12 +108,14 @@ export const renderDrawerSheet = <Msg>(
                         'drawer-popup',
                         props.wide === true && 'drawer-popup-wide',
                         props.pinned !== undefined && 'drawer-popup-pinned',
+                        props.footer !== undefined && 'drawer-popup-footer',
                       ),
                     )
                     .children(
                       renderDrawerHeader(h, drawer, props),
                       props.pinned !== undefined && props.pinned(drawer),
                       drawer.content(h.div.class('drawer-scroll')).children(props.body(drawer)),
+                      props.footer !== undefined && props.footer(drawer),
                     ),
                 ),
             ),

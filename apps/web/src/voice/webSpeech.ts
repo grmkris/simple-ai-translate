@@ -107,12 +107,11 @@ const releaseAudioConflicts = (): void => {
 
 const mapRecognitionError = (code: string | undefined): string => {
   if (code === 'not-allowed') return 'Microphone access denied.'
-  if (code === 'service-not-allowed') return 'Speech recognition is blocked in this browser.'
-  if (code === 'language-not-supported') {
-    return 'Browser speech does not support this language — download Whisper Base in Offline models.'
+  if (code === 'service-not-allowed' || code === 'language-not-supported') {
+    return 'Apple voice does not support this language — download Whisper Base (~78 MB) for all 29 languages.'
   }
   if (code === 'network') {
-    return 'Speech service needs internet — or download Whisper Base for offline voice.'
+    return 'Speech service needs internet — or download Whisper Base (~78 MB) for offline voice.'
   }
   if (code === 'audio-capture') return 'Microphone is busy — try again in a second.'
   return 'Could not hear speech.'
@@ -147,6 +146,7 @@ const scheduleNextSegment = (ctx: RecognitionLoopOptions, delayMs: number): void
 
 const handleRecognitionError = (
   ctx: RecognitionLoopOptions,
+  rec: SpeechRecognitionInstance,
   code: string | undefined,
   markRecoverable: () => void,
 ): void => {
@@ -158,6 +158,9 @@ const handleRecognitionError = (
     return
   }
   ctx.session.errorReason = mapRecognitionError(code)
+  safeAbort(rec)
+  if (lingeringRecognition === rec) lingeringRecognition = undefined
+  markSessionEnded(ctx.session)
 }
 
 const handleRecognitionEnd = (
@@ -196,7 +199,7 @@ const spawnFreshRecognition = (ctx: RecognitionLoopOptions): SpeechRecognitionIn
   })
 
   rec.addEventListener('error', (event) => {
-    handleRecognitionError(ctx, event.error, () => {
+    handleRecognitionError(ctx, rec, event.error, () => {
       sawRecoverableError = true
     })
   })

@@ -1,17 +1,16 @@
 import { Button, Switch } from '@effect/ui-kit'
 import type { Html } from '@effect/ui/html'
-import { MAX_EXTRA_TARGET_LANGUAGES } from '@simple-ai-translate/protocol'
+import { LANGUAGES } from '@simple-ai-translate/protocol'
 import type { LanguageCode } from '@simple-ai-translate/protocol'
 import type { AppModel, SettingsTab } from './AppModel.ts'
-import { renderExtraLangChip } from './ComposerView.ts'
 import { renderModelsContent, type ModelsPanelHandlers } from './ModelsSheetView.ts'
-import { renderDrawerSheet, ui } from './ui.ts'
+import { micDotClass, renderDrawerSheet, ui } from './ui.ts'
 
 export interface SettingsSheetHandlers<Msg> extends ModelsPanelHandlers<Msg> {
   readonly onClose: Msg
   readonly onSelectTab: (tab: SettingsTab) => Msg
   readonly onOpenExtraLanguagePicker: Msg
-  readonly onRemoveExtraLanguage: (language: LanguageCode) => Msg
+  readonly onToggleLanguage: (language: LanguageCode) => Msg
   readonly onAutoSpeakChange: (enabled: boolean) => Msg
   readonly onVoiceAutoSendChange: (enabled: boolean) => Msg
 }
@@ -19,32 +18,36 @@ export interface SettingsSheetHandlers<Msg> extends ModelsPanelHandlers<Msg> {
 const renderMultiLangSection = <Msg>(
   h: Html.H<Msg>,
   props: {
-    readonly extraTargetLanguages: ReadonlyArray<LanguageCode>
+    readonly activeLanguages: ReadonlyArray<LanguageCode>
     readonly onOpenPicker: Msg
-    readonly onRemove: (language: LanguageCode) => Msg
+    readonly onToggle: (language: LanguageCode) => Msg
   },
-) =>
-  h.div
-    .class(ui.sheetSection)
-    .children(
-      h.span.class(ui.sheetSectionLabel).children('Multi-language mics'),
-      h.div
-        .class(ui.modelRow)
-        .children(
-          h.div
-            .class('flex flex-wrap items-center gap-1.5 min-w-0')
+) => {
+  const canRemove = props.activeLanguages.length > 2
+  return h.div.class(ui.sheetSection).children(
+    h.span.class(ui.sheetSectionLabel).children('Languages'),
+    h.div.class(ui.modelRow).children(
+      h.div.class('flex flex-wrap items-center gap-1.5 min-w-0').children(
+        ...props.activeLanguages.map((code) =>
+          Button(h, { onPress: canRemove ? props.onToggle(code) : props.onOpenPicker })
+            .class(ui.extraLangChip)
+            .key(code)
+            .attr('aria-label', canRemove ? `Remove ${LANGUAGES[code].label}` : `Edit ${LANGUAGES[code].label}`)
             .children(
-              ...props.extraTargetLanguages.map((code) => renderExtraLangChip(h, code, props.onRemove(code))),
-              props.extraTargetLanguages.length < MAX_EXTRA_TARGET_LANGUAGES &&
-                Button(h, { onPress: props.onOpenPicker })
-                  .class(
-                    'inline-flex items-center min-h-[32px] px-3 rounded-full border border-dashed border-border bg-surface text-ink text-[13px] font-medium cursor-pointer transition-[background-color,transform] duration-120 ease-standard hover:bg-surface-hover active:scale-[0.97]',
-                  )
-                  .attr('aria-label', 'Add target language')
-                  .children('+ Add language'),
+              h.span.class(micDotClass(code, props.activeLanguages)).attr('aria-hidden', 'true'),
+              canRemove ? `${LANGUAGES[code].label} ×` : LANGUAGES[code].label,
             ),
         ),
-    )
+        Button(h, { onPress: props.onOpenPicker })
+          .class(
+            'inline-flex items-center min-h-[32px] px-3 rounded-full border border-dashed border-border bg-surface text-ink text-[13px] font-medium cursor-pointer transition-[background-color,transform] duration-120 ease-standard hover:bg-surface-hover active:scale-[0.97]',
+          )
+          .attr('aria-label', 'Edit languages')
+          .children(props.activeLanguages.length < 4 ? '+ Add / edit' : 'Edit'),
+      ),
+    ),
+  )
+}
 
 const renderSwitchRow = <Msg>(
   h: Html.H<Msg>,
@@ -139,19 +142,14 @@ const renderShortcutsHint = <Msg>(h: Html.H<Msg>) =>
 
 type SettingsSheetModel = Pick<
   AppModel,
-  | 'extraTargetLanguages'
-  | 'translatorCached'
-  | 'whisperCached'
-  | 'busyModelId'
-  | 'downloadProgress'
-  | 'autoSpeak'
-  | 'voiceAutoSend'
+  'translatorCached' | 'whisperCached' | 'busyModelId' | 'downloadProgress' | 'autoSpeak' | 'voiceAutoSend'
 >
 
 export const renderSettingsSheet = <Msg>(
   h: Html.H<Msg>,
   props: SettingsSheetModel & {
     readonly tab: SettingsTab | null
+    readonly activeLanguages: ReadonlyArray<LanguageCode>
     readonly loadedCount: number
     readonly handlers: SettingsSheetHandlers<Msg>
   },
@@ -167,9 +165,9 @@ export const renderSettingsSheet = <Msg>(
       activeTab === 'general'
         ? h.div.class('grid gap-4').children(
             renderMultiLangSection(h, {
-              extraTargetLanguages: props.extraTargetLanguages,
+              activeLanguages: props.activeLanguages,
               onOpenPicker: props.handlers.onOpenExtraLanguagePicker,
-              onRemove: props.handlers.onRemoveExtraLanguage,
+              onToggle: props.handlers.onToggleLanguage,
             }),
             h.div.class(ui.sheetSection).children(
               h.span.class(ui.sheetSectionLabel).children('Voice & speech'),

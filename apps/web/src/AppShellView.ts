@@ -32,7 +32,7 @@ const settingsSheetHandlers = {
   onClose: AppMessage.ClosedSettingsSheet(),
   onSelectTab: (tab: SettingsTab) => AppMessage.OpenedSettingsSheet({ tab }),
   onOpenExtraLanguagePicker: AppMessage.OpenedLanguagePicker({ slot: 'mics' }),
-  onRemoveExtraLanguage: (language: AppModel['targetLanguage']) => AppMessage.RemovedExtraLanguage({ language }),
+  onToggleLanguage: (language: AppModel['targetLanguage']) => AppMessage.ToggledMicLanguage({ language }),
   onAutoSpeakChange: (enabled: boolean) => AppMessage.ToggledAutoSpeak({ enabled }),
   onVoiceAutoSendChange: (enabled: boolean) => AppMessage.ToggledVoiceAutoSend({ enabled }),
   onDownloadPack: (pack: OfflinePackKind) => AppMessage.ClickedDownloadPack({ pack }),
@@ -44,6 +44,7 @@ const languagePickerHandlers = {
   onQueryChange: (query: string) => AppMessage.UpdatedLanguageQuery({ query }),
   onSelect: (language: AppModel['targetLanguage']) => AppMessage.PickedLanguage({ language }),
   onToggleMic: (language: AppModel['targetLanguage']) => AppMessage.ToggledMicLanguage({ language }),
+  onStartReplace: (slot: 'native' | 'target') => AppMessage.OpenedLanguagePicker({ slot }),
 } as const
 
 const headerHandlers = {
@@ -112,6 +113,8 @@ export const renderAppShell = (h: Html.H<typeof AppMessage.Type>, model: AppMode
         copiedKey: model.copiedKey,
         canDownloadTranslator: !model.translatorCached,
         downloadingTranslator: model.busyModelId === 'pack:translator',
+        canDownloadWhisper: !model.whisperCached,
+        downloadingWhisper: model.busyModelId === 'pack:whisper',
         downloadProgress: model.downloadProgress,
         onPickStarter: (prompt) => AppMessage.SelectedStarterPrompt({ prompt }),
         onSpeak: (messageId, text, language) => AppMessage.ClickedSpeak({ messageId, text, language }),
@@ -119,6 +122,7 @@ export const renderAppShell = (h: Html.H<typeof AppMessage.Type>, model: AppMode
         onCopy: (key, text) => AppMessage.ClickedCopy({ key, text }),
         onShowCard: (target) => AppMessage.OpenedShowCard({ target }),
         onDownloadTranslator: AppMessage.ClickedDownloadPack({ pack: 'translator' }),
+        onDownloadWhisper: AppMessage.ClickedDownloadPack({ pack: 'whisper' }),
       }),
       renderComposer(h, {
         ...model,
@@ -129,6 +133,7 @@ export const renderAppShell = (h: Html.H<typeof AppMessage.Type>, model: AppMode
       renderSettingsSheet(h, {
         ...model,
         tab: model.settingsTab,
+        activeLanguages,
         loadedCount,
         handlers: settingsSheetHandlers,
       }),
