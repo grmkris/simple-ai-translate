@@ -46,11 +46,9 @@ export interface ActiveSpeechRecognition {
   aborted: boolean
   ended: boolean
   errorReason: string | undefined
-  retryTimer: ReturnType<typeof setTimeout> | undefined
   onFinished: (() => void) | undefined
 }
 
-const MAX_TRANSIENT_RETRIES = 2
 let lingeringRecognition: SpeechRecognitionInstance | undefined
 
 const isRecognitionConstructor = (value: unknown): value is SpeechRecognitionConstructor => typeof value === 'function'
@@ -117,115 +115,22 @@ const mapRecognitionError = (code: string | undefined): string => {
   return 'Could not hear speech.'
 }
 
-const isRecoverableWhileHolding = (code: string | undefined): boolean =>
-  code === 'no-speech' || code === 'aborted' || code === 'audio-capture'
-
-interface RecognitionLoopOptions {
-  readonly Recognition: SpeechRecognitionConstructor
-  readonly bcp47: string
-  readonly onInterim: (text: string) => void
-  readonly session: ActiveSpeechRecognition
-  retriesLeft: number
-}
-
 const markSessionEnded = (session: ActiveSpeechRecognition): void => {
   session.ended = true
   session.onFinished?.()
 }
 
-const scheduleNextSegment = (ctx: RecognitionLoopOptions, delayMs: number): void => {
-  ctx.session.retryTimer = setTimeout(() => {
-    ctx.session.retryTimer = undefined
-    if (ctx.session.stopping || ctx.session.aborted) {
-      markSessionEnded(ctx.session)
-      return
-    }
-    startSegment(ctx)
-  }, delayMs)
-}
-
 const handleRecognitionError = (
-  ctx: RecognitionLoopOptions,
+  session: ActiveSpeechRecognition,
   rec: SpeechRecognitionInstance,
   code: string | undefined,
-  markRecoverable: () => void,
 ): void => {
-  if (ctx.session.aborted) return
-  if (ctx.session.stopping && (code === 'aborted' || code === 'no-speech')) return
-  if (!ctx.session.stopping && isRecoverableWhileHolding(code) && ctx.retriesLeft > 0) {
-    markRecoverable()
-    ctx.retriesLeft -= 1
-    return
-  }
-  ctx.session.errorReason = mapRecognitionError(code)
+  if (session.aborted) return
+  if (session.stopping && (code === 'aborted' || code === 'no-speech')) return
+  session.errorReason = mapRecognitionError(code)
   safeAbort(rec)
   if (lingeringRecognition === rec) lingeringRecognition = undefined
-  markSessionEnded(ctx.session)
-}
-
-const handleRecognitionEnd = (
-  ctx: RecognitionLoopOptions,
-  rec: SpeechRecognitionInstance,
-  sawRecoverableError: boolean,
-): void => {
-  if (lingeringRecognition === rec) lingeringRecognition = undefined
-  if (ctx.session.currentSegment.length > 0) {
-    ctx.session.committedTranscript = combineTranscript(ctx.session.committedTranscript, ctx.session.currentSegment)
-    ctx.session.currentSegment = ''
-  }
-  if (!ctx.session.stopping && !ctx.session.aborted && ctx.session.errorReason === undefined) {
-    scheduleNextSegment(ctx, sawRecoverableError ? 220 : 80)
-    return
-  }
-  markSessionEnded(ctx.session)
-}
-
-const spawnFreshRecognition = (ctx: RecognitionLoopOptions): SpeechRecognitionInstance => {
-  const rec = new ctx.Recognition()
-  rec.lang = ctx.bcp47
-  rec.interimResults = true
-  rec.continuous = false
-  rec.maxAlternatives = 1
-  ctx.session.recognition = rec
-  lingeringRecognition = rec
-  let sawRecoverableError = false
-
-  rec.addEventListener('result', (event) => {
-    const text = extractTranscript(event)
-    if (text.length > 0) {
-      ctx.session.currentSegment = text
-      ctx.onInterim(combineTranscript(ctx.session.committedTranscript, ctx.session.currentSegment))
-    }
-  })
-
-  rec.addEventListener('error', (event) => {
-    handleRecognitionError(ctx, rec, event.error, () => {
-      sawRecoverableError = true
-    })
-  })
-
-  rec.addEventListener('end', () => {
-    handleRecognitionEnd(ctx, rec, sawRecoverableError)
-  })
-
-  return rec
-}
-
-const startSegment = (ctx: RecognitionLoopOptions): void => {
-  const rec = spawnFreshRecognition(ctx)
-  try {
-    rec.start()
-  } catch {
-    safeAbort(rec)
-    if (lingeringRecognition === rec) lingeringRecognition = undefined
-    if (!ctx.session.stopping && !ctx.session.aborted && ctx.retriesLeft > 0) {
-      ctx.retriesLeft -= 1
-      scheduleNextSegment(ctx, 220)
-      return
-    }
-    ctx.session.errorReason = 'Microphone is busy — try again in a second.'
-    markSessionEnded(ctx.session)
-  }
+  markSessionEnded(session)
 }
 
 export const startSpeechRecognitionSession = (
@@ -234,32 +139,63 @@ export const startSpeechRecognitionSession = (
 ): ActiveSpeechRecognition => {
   const Recognition = recognitionConstructor()
   if (Recognition === undefined) {
-    throw new Error('Voice input is not supported in this browser — download Whisper Base in Offline models.')
+    throw new Error('Voice input is not supported in this browser — download Whisper Base (~78 MB) in Settings.')
   }
   releaseAudioConflicts()
+  const rec = new Recognition()
+  rec.lang = bcp47
+  rec.interimResults = true
+  rec.continuous = false
+  rec.maxAlternatives = 1
+
   const session: ActiveSpeechRecognition = {
     kind: 'browser-speech',
-    recognition: undefined,
+    recognition: rec,
     committedTranscript: '',
     currentSegment: '',
     stopping: false,
     aborted: false,
     ended: false,
     errorReason: undefined,
-    retryTimer: undefined,
     onFinished: undefined,
   }
-  startSegment({ Recognition, bcp47, onInterim, session, retriesLeft: MAX_TRANSIENT_RETRIES })
+  lingeringRecognition = rec
+
+  rec.addEventListener('result', (event) => {
+    const text = extractTranscript(event)
+    if (text.length > 0) {
+      session.currentSegment = text
+      onInterim(combineTranscript(session.committedTranscript, session.currentSegment))
+    }
+  })
+
+  rec.addEventListener('error', (event) => {
+    handleRecognitionError(session, rec, event.error)
+  })
+
+  rec.addEventListener('end', () => {
+    if (lingeringRecognition === rec) lingeringRecognition = undefined
+    if (session.currentSegment.length > 0) {
+      session.committedTranscript = combineTranscript(session.committedTranscript, session.currentSegment)
+      session.currentSegment = ''
+    }
+    markSessionEnded(session)
+  })
+
+  try {
+    rec.start()
+  } catch {
+    safeAbort(rec)
+    if (lingeringRecognition === rec) lingeringRecognition = undefined
+    session.errorReason = 'Microphone is busy — try again in a second.'
+    markSessionEnded(session)
+  }
   return session
 }
 
 export const abortSpeechSession = (session: ActiveSpeechRecognition): void => {
   session.aborted = true
   session.stopping = true
-  if (session.retryTimer !== undefined) {
-    clearTimeout(session.retryTimer)
-    session.retryTimer = undefined
-  }
   safeAbort(session.recognition)
   if (lingeringRecognition === session.recognition) lingeringRecognition = undefined
   session.ended = true
@@ -268,11 +204,6 @@ export const abortSpeechSession = (session: ActiveSpeechRecognition): void => {
 export const finishSpeechSession = (session: ActiveSpeechRecognition): Promise<string> =>
   new Promise((resolve, reject) => {
     session.stopping = true
-    if (session.retryTimer !== undefined) {
-      clearTimeout(session.retryTimer)
-      session.retryTimer = undefined
-      session.ended = true
-    }
     let settled = false
     const finalize = (forceAbort: boolean) => {
       if (settled) return
@@ -293,7 +224,7 @@ export const finishSpeechSession = (session: ActiveSpeechRecognition): Promise<s
       finalize(false)
       return
     }
-    const timer = setTimeout(() => finalize(true), 1200)
+    const timer = setTimeout(() => finalize(true), 1000)
     session.onFinished = () => {
       clearTimeout(timer)
       finalize(false)

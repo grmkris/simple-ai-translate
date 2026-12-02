@@ -147,14 +147,15 @@ export const App = Html.component({
         }
         return $.model.voicePhase !== 'idle'
           ? $.model
-          : $.evolve(
-              recordingVoicePatch($.model, {
+          : $.evolve({
+              ...recordingVoicePatch($.model, {
                 activeVoiceLanguage: voiceLang,
                 voiceHandsFree: false,
                 voicePressAt: at ?? 0,
                 voicePressOrigin: { x, y },
               }),
-            ).run(startVoiceCommand(voiceLang))
+              speakingMessageId: null,
+            }).run(...($.model.speakingMessageId !== null ? [StopSpeaking.make({})] : []), startVoiceCommand(voiceLang))
       },
       MovedHoldVoice: ($, { x, y }) => {
         if ($.model.voicePhase !== 'recording' || $.model.voiceHandsFree) return $.model
@@ -192,7 +193,10 @@ export const App = Html.component({
             voicePressOrigin: null,
             announcement: 'Hands-free listening active',
           })
-          return $.evolve(patch).run(startVoiceCommand($.model.nativeLanguage))
+          return $.evolve(patch).run(
+            ...($.model.speakingMessageId !== null ? [StopSpeaking.make({})] : []),
+            startVoiceCommand($.model.nativeLanguage),
+          )
         }
         return $.evolve(transcribingVoicePatch(defaultVoiceReleaseMode($.model.voiceAutoSend))).run(
           releaseVoiceCommand(),
