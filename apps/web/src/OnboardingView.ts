@@ -215,7 +215,7 @@ const renderDownloadStep = <Msg>(h: Html.H<Msg>, props: OnboardingScreenProps<Ms
                     .children(
                       savedMb !== null
                         ? `${String(savedMb)} MB saved · ready to resume`
-                        : '30 languages · Two-way Opus-MT · Instant on CPU',
+                        : '29 languages · Two-way Opus-MT · Instant on CPU',
                     ),
                 ),
               h.span

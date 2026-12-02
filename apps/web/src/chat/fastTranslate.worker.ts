@@ -1,4 +1,4 @@
-import { Match, Option, Schema } from 'effect'
+import { Match, Schema } from 'effect'
 import { clearPartialDownloads, installResumableFetch } from '../workers/resumableFetch.ts'
 import {
   bindWorkerHandler,
@@ -37,27 +37,9 @@ const WorkerRequest = Schema.Union([
 ])
 const decodeWorkerRequest = Schema.decodeUnknownOption(WorkerRequest)
 
-const SingleTranslation = Schema.Struct({ translation_text: Schema.String })
-const ListTranslation = Schema.Array(SingleTranslation)
-const decodeSingleTranslation = Schema.decodeUnknownOption(SingleTranslation)
-const decodeListTranslation = Schema.decodeUnknownOption(ListTranslation)
-
-type RunTranslate = (text: string) => Promise<string>
+type RunTranslate = (text: string, targetTag?: string) => Promise<string>
 
 const loadedModels = new Map<string, Promise<RunTranslate>>()
-
-const extractTranslatedText = (value: unknown): string => {
-  const single = decodeSingleTranslation(value)
-  if (Option.isSome(single)) return single.value.translation_text.trim()
-  const list = decodeListTranslation(value)
-  if (Option.isSome(list)) {
-    return list.value
-      .map((item) => item.translation_text)
-      .join(' ')
-      .trim()
-  }
-  return ''
-}
 
 const isFastTranslateCached = () => isModelMarkedReady(CACHE_NAME, FAST_TRANSLATE_READY_KEY)
 
@@ -70,6 +52,29 @@ const clearFastTranslateCache = async (): Promise<void> => {
   ])
 }
 
+const resolveTagPrefixIds = (
+  tokenizer: {
+    readonly convert_tokens_to_ids: (tokens: string[]) => number[]
+    readonly unk_token_id: number | null
+  },
+  targetTag: string | undefined,
+): ReadonlyArray<bigint> => {
+  if (targetTag === undefined) return []
+  const tagId = tokenizer.convert_tokens_to_ids([targetTag])[0]
+  if (tagId === undefined || tagId < 0 || tagId === tokenizer.unk_token_id) {
+    throw new Error(`Offline translator does not support ${targetTag}.`)
+  }
+  return [BigInt(tagId)]
+}
+
+const extractSequenceTensor = <T>(output: unknown, isTensor: (value: unknown) => value is T): T | null => {
+  if (isTensor(output)) return output
+  if (typeof output === 'object' && output !== null && 'sequences' in output && isTensor(output.sequences)) {
+    return output.sequences
+  }
+  return null
+}
+
 const loadDirection = (
   modelId: string,
   requestId: string,
@@ -78,18 +83,25 @@ const loadDirection = (
   const existing = loadedModels.get(modelId)
   if (existing !== undefined) return existing
   const reporter = onProgress ?? makeWorkerProgressReporter(requestId, 113_000_000)
+  const report = (info: ProgressInfo) => {
+    reporter(info.file !== undefined ? { ...info, file: `${modelId}/${info.file}` } : info)
+  }
   const promise = (async (): Promise<RunTranslate> => {
-    const { env, pipeline } = await import('@huggingface/transformers')
+    const { AutoModelForSeq2SeqLM, AutoTokenizer, Tensor, env } = await import('@huggingface/transformers')
     installResumableFetch(env)
-    const translator = await pipeline('translation', modelId, {
-      dtype: 'q8',
-      progress_callback: (info: ProgressInfo) => {
-        reporter(info.file !== undefined ? { ...info, file: `${modelId}/${info.file}` } : info)
-      },
-    })
-    return async (input: string) => {
-      const result: unknown = await translator(input)
-      return extractTranslatedText(result)
+    const [tokenizer, model] = await Promise.all([
+      AutoTokenizer.from_pretrained(modelId, { progress_callback: report }),
+      AutoModelForSeq2SeqLM.from_pretrained(modelId, { dtype: 'q8', progress_callback: report }),
+    ])
+    const isTensor = (value: unknown): value is InstanceType<typeof Tensor> => value instanceof Tensor
+    return async (input: string, targetTag?: string) => {
+      const fullIds = [...resolveTagPrefixIds(tokenizer, targetTag), ...tokenizer.encode(input).map((id) => BigInt(id))]
+      const input_ids = new Tensor('int64', BigInt64Array.from(fullIds), [1, fullIds.length])
+      const attention_mask = new Tensor('int64', BigInt64Array.from(fullIds.map(() => 1n)), [1, fullIds.length])
+      const output: unknown = await model.generate({ input_ids, attention_mask, max_new_tokens: 256 })
+      const sequences = extractSequenceTensor(output, isTensor)
+      if (sequences === null) return ''
+      return (tokenizer.batch_decode(sequences, { skip_special_tokens: true })[0] ?? '').trim()
     }
   })().catch((error: unknown) => {
     loadedModels.delete(modelId)
@@ -112,7 +124,7 @@ const translateSingleTarget = async (
     throw new Error(`Offline translator does not support ${target.code}.`)
   }
   const enToMul = await loadDirection(EN_TO_MUL_ID, requestId)
-  return enToMul(`${target.opusCode} ${englishText}`)
+  return enToMul(englishText, target.opusCode)
 }
 
 const cacheHooks = {

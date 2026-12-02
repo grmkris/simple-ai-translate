@@ -91,7 +91,7 @@ export const renderModelsContent = <Msg>(
     h.div.class(ui.sheetSection).children(
       h.span.class(ui.sheetSectionLabel).children('Offline translation'),
       renderPackRow(h, {
-        title: 'Offline Translator (30 languages)',
+        title: 'Offline Translator (29 languages)',
         subtitle: '~225 MB · Two-way Opus-MT, runs locally on CPU',
         isCached: props.translatorCached,
         isBusy: props.busyModelId === 'pack:translator',

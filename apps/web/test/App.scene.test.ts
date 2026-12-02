@@ -78,7 +78,7 @@ describe('App scene', () => {
           .expect(HtmlLocator.role('switch', { name: 'Auto-send voice translations', hidden: true }))
           .toExist()
           .click(HtmlLocator.role('tab', { name: 'Models (1)', hidden: true }))
-          .expect(Locator.text('Offline Translator (30 languages)'))
+          .expect(Locator.text('Offline Translator (29 languages)'))
           .toExist()
           .expect(Locator.text('Whisper Base (Multilingual)'))
           .toExist()

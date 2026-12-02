@@ -6,7 +6,7 @@ Complete and verified:
 
 - **Core Stack & Edge Host**: Bun 1.4.4 + Effect 4.1.5 + Effect UI (`87a704b`) + Tailwind CSS v4 (`oklch()` semantic tokens) + Vite 8 + Alchemy v2 single-origin Cloudflare Worker (`TranslateWorker` serving Static Assets + `/api/health`).
 - **Lean 2-Worker Offline Architecture**:
-  - **Translation (`fastTranslate.worker.ts` + `FastTranslateClient.ts`)**: Two-way `Xenova/opus-mt-en-mul` + `Xenova/opus-mt-mul-en` (`q8`, ~225 MB total) covering all 30 supported languages locally on CPU/WASM with sub-second latency and zero LLM formatting drift.
+  - **Translation (`fastTranslate.worker.ts` + `FastTranslateClient.ts`)**: Two-way `Xenova/opus-mt-en-mul` + `Xenova/opus-mt-mul-en` (`q8`, ~225 MB total) via `AutoTokenizer` + `AutoModelForSeq2SeqLM` with explicit prepended language token IDs covering all 29 supported languages locally on CPU/WASM.
   - **Voice Input (`whisper.worker.ts` + `pcmCapture.ts` + `webSpeech.ts`)**: Optional `onnx-community/whisper-base` (~78 MB `q8`) via 16 kHz `AudioWorkletNode` PCM capture for deterministic airplane-mode STT, with Safari-hardened `webkitSpeechRecognition` fallback.
   - **Speech Output (`TtsService.ts`)**: Zero-download native OS `speechSynthesis` voices (removed `kokoro-js` and `@mintplex-labs/piper-tts-web` workers).
 - **Resumable Mobile Downloads (`resumableFetch.ts` + `webgpu.ts`)**:
